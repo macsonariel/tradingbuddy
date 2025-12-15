@@ -21,6 +21,8 @@ from testing.indicators.swing_detection import detect_swing_structure
 from testing.indicators.phase_detection import detect_market_phases
 from testing.indicators.momentum_detection import calculate_momentum
 from testing.indicators.volume_detection import calculate_volume_analysis, VolumeConfig
+from testing.indicators.ema_indicator import calculate_double_ema, EMAConfig
+from testing.indicators.consolidation_zones import calculate_consolidation_zones, ConsolidationConfig
 
 router = APIRouter(prefix="/api/indicators", tags=["indicators"])
 
@@ -46,8 +48,9 @@ class SwingDetectionRequest(BaseModel):
 
 class PhaseDetectionRequest(BaseModel):
     """Phase detection request model"""
-    swings: List[Dict[str, Any]]
-    chartData: Optional[ChartDataRequest] = None
+    chartData: ChartDataRequest  # Required - chart data with OHLCV
+    emaData: Optional[Dict[str, Any]] = None  # Optional - EMA data with ema1 and ema2 arrays
+    consolidationZones: Optional[Dict[str, Any]] = None  # Optional - consolidation zones with zones array
     options: Optional[Dict[str, Any]] = None
 
 
@@ -71,6 +74,24 @@ class VolumeDetectionRequest(BaseModel):
     use_percentile_thresholds: bool = False
     min_score: float = 0.3  # Minimum score to highlight
     min_volume_ratio: float = 1.2  # Minimum volume ratio to average (e.g., 1.2 = 20% above average)
+
+
+class EMADetectionRequest(BaseModel):
+    """EMA indicator request model"""
+    chartData: ChartDataRequest
+    length1: int = 25  # First EMA length
+    length2: int = 30  # Second EMA length (applied to first EMA)
+    source: str = "close"  # Source for first EMA
+    offset1: int = 0  # Offset for first EMA
+    offset2: int = 0  # Offset for second EMA
+
+
+class ConsolidationZonesRequest(BaseModel):
+    """Consolidation zones request model"""
+    chartData: ChartDataRequest
+    loopback_period: int = 10  # Period to look back for highest/lowest bars
+    min_consolidation_length: int = 5  # Minimum bars for a consolidation zone
+    max_bars_back: int = 1100  # Maximum bars to look back
 
 
 @router.post("/swing-detection")
@@ -133,10 +154,10 @@ async def detect_swings(request: SwingDetectionRequest):
 @router.post("/phase-detection")
 async def detect_phases(request: PhaseDetectionRequest):
     """
-    Detect market phases from swing points
+    Detect market phases from chart data using consolidation zones and EMAs
     
     Args:
-        request: PhaseDetectionRequest with swings array, optional chartData, and optional options
+        request: PhaseDetectionRequest with chartData, optional emaData, optional consolidationZones, and optional options
     
     Returns:
         Array of phase objects with type, startIndex, endIndex, confidence
@@ -144,34 +165,43 @@ async def detect_phases(request: PhaseDetectionRequest):
     try:
         from testing.indicators.phase_detection import PhaseConfig, detect_market_phases
         
-        # Prepare swings for phase detection
-        swings = request.swings
+        # Prepare chart data (required)
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or []
+        }
         
-        # Prepare chart data if provided
-        chart_data = None
-        if request.chartData:
-            chart_data = {
-                "x": request.chartData.x,
-                "open": request.chartData.open,
-                "high": request.chartData.high,
-                "low": request.chartData.low,
-                "close": request.chartData.close,
-                "volume": request.chartData.volume or []
-            }
+        # Prepare EMA data (optional)
+        ema_data = request.emaData or {}
         
-        # Create config from options (basic phase detection)
+        # Prepare consolidation zones (optional)
+        consolidation_zones = request.consolidationZones or {}
+        
+        # Create config from options
         options = request.options or {}
         config = PhaseConfig(
-            verbose=options.get("verbose", True)  # Enable verbose by default for debugging
+            verbose=options.get("verbose", False),
+            smoothing_period=options.get("smoothing_period", 5),
+            min_phase_length=options.get("min_phase_length", 3)
         )
         
         # Call Python phase detection
         try:
-            # Log first few swings for debugging
             if config.verbose:
-                print(f"Phase detection - First 3 swings: {[{'index': s.get('index'), 'type': s.get('type'), 'structure': s.get('structure'), 'swingType': s.get('swingType')} for s in swings[:3]]}")
+                print(f"Phase detection - Chart data: {len(chart_data['close'])} candles")
+                print(f"  EMA data: {'present' if ema_data else 'missing'}")
+                print(f"  Consolidation zones: {len(consolidation_zones.get('zones', []))} zones")
             
-            phase_results = detect_market_phases(swings, chart_data=chart_data, config=config)
+            phase_results = detect_market_phases(
+                chart_data=chart_data,
+                ema_data=ema_data,
+                consolidation_zones=consolidation_zones,
+                config=config
+            )
         except KeyError as ke:
             # Handle KeyError specifically
             error_msg = f"Missing key in phase detection: {ke}"
@@ -199,26 +229,27 @@ async def detect_phases(request: PhaseDetectionRequest):
             if "type" not in phase_result:
                 raise HTTPException(status_code=500, detail=f"Phase result at index {i} missing 'type' key. Keys: {list(phase_result.keys())}")
         
-        # Phase results already have startIndex and endIndex as swing indices
-        # (The phase detection works directly with swing indices)
+        # Phase results have startIndex and endIndex as candle indices
         # Just ensure they're valid and return the results
         converted_phases = []
+        n_candles = len(chart_data["close"])
+        
         for phase_result in phase_results:
             phase_type = phase_result.get("type", "Uptrend")
-            start_swing_idx = phase_result.get("startIndex", 0)
-            end_swing_idx = phase_result.get("endIndex", 0)
+            start_candle_idx = phase_result.get("startIndex", 0)
+            end_candle_idx = phase_result.get("endIndex", 0)
             confidence = phase_result.get("confidence", 0.7)
             
-            # Ensure valid swing indices
-            if (start_swing_idx >= 0 and end_swing_idx >= 0 and 
-                start_swing_idx < len(swings) and end_swing_idx < len(swings) and 
-                end_swing_idx >= start_swing_idx):
+            # Ensure valid candle indices
+            if (start_candle_idx >= 0 and end_candle_idx >= 0 and 
+                start_candle_idx < n_candles and end_candle_idx < n_candles and 
+                end_candle_idx >= start_candle_idx):
                 phase_dict = {
                     "type": phase_type,
-                    "startIndex": start_swing_idx,
-                    "endIndex": end_swing_idx,
+                    "startIndex": start_candle_idx,
+                    "endIndex": end_candle_idx,
                     "confidence": float(confidence),
-                    "layer": phase_result.get("layer", "macro")  # Preserve layer info
+                    "layer": phase_result.get("layer", "candle")  # Candle-based detection
                 }
                 # Include strength and supportingSignals if available
                 if "strength" in phase_result:
@@ -371,6 +402,97 @@ async def detect_volume(request: VolumeDetectionRequest):
         error_traceback = traceback.format_exc()
         print(f"Volume detection error traceback:\n{error_traceback}")
         raise HTTPException(status_code=500, detail=f"Volume detection error: {str(e)}")
+
+
+@router.post("/ema")
+async def calculate_ema(request: EMADetectionRequest):
+    """
+    Calculate double EMA indicator
+    
+    Args:
+        request: EMADetectionRequest with chartData and EMA configuration
+    
+    Returns:
+        Dictionary with 'ema1' and 'ema2' arrays, plus config metadata
+    """
+    try:
+        # Convert request to dictionary format
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or []
+        }
+        
+        # Create EMA config
+        config = EMAConfig(
+            length1=request.length1,
+            length2=request.length2,
+            source=request.source,
+            offset1=request.offset1,
+            offset2=request.offset2
+        )
+        
+        # Call Python EMA calculation
+        ema_results = calculate_double_ema(chart_data, config)
+        
+        # Ensure all values are JSON serializable (handle None values)
+        result = {
+            "ema1": [v if v is not None else None for v in ema_results["ema1"]],
+            "ema2": [v if v is not None else None for v in ema_results["ema2"]],
+            "config": ema_results["config"]
+        }
+        
+        return result
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"EMA calculation error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=f"EMA calculation error: {str(e)}")
+
+
+@router.post("/consolidation-zones")
+async def calculate_consolidation_zones_endpoint(request: ConsolidationZonesRequest):
+    """
+    Calculate consolidation zones from chart data
+    
+    Args:
+        request: ConsolidationZonesRequest with chartData and configuration
+    
+    Returns:
+        Dictionary with 'zones' array and 'config' metadata
+    """
+    try:
+        # Convert request to dictionary format
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or []
+        }
+        
+        # Create config
+        config = ConsolidationConfig(
+            loopback_period=request.loopback_period,
+            min_consolidation_length=request.min_consolidation_length,
+            max_bars_back=request.max_bars_back
+        )
+        
+        # Call Python consolidation zones calculation
+        zones_result = calculate_consolidation_zones(chart_data, config)
+        
+        return zones_result
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Consolidation zones calculation error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=f"Consolidation zones calculation error: {str(e)}")
 
 
 @router.get("/health")

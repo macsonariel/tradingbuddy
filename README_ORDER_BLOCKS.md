@@ -42,3 +42,6 @@ The Order Blocks indicator is:
 Once published and added, it will appear automatically on the chart just like RSI and MA!
 
 
+
+
+

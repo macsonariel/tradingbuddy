@@ -32,6 +32,27 @@
                 <button id="startStopBtn" class="btn btn-primary">Start</button>
                 <button id="resetBtn" class="btn btn-secondary">Reset</button>
             </div>
+            <!-- EMA controls disabled -->
+            <div class="ema-controls" style="display: none;">
+                <div class="ema-control-group">
+                    <label for="emaALength">EMA A Length:</label>
+                    <input type="number" id="emaALength" min="1" max="200" value="26" class="ema-input">
+                </div>
+                <div class="ema-control-group">
+                    <label for="emaBLength">EMA B Length:</label>
+                    <input type="number" id="emaBLength" min="1" max="200" value="15" class="ema-input">
+                </div>
+                <div class="ema-control-group">
+                    <label>
+                        <input type="checkbox" id="showEMA_A" checked> Show A
+                    </label>
+                </div>
+                <div class="ema-control-group">
+                    <label>
+                        <input type="checkbox" id="showEMA_B" checked> Show B
+                    </label>
+                </div>
+            </div>
         </header>
 
         <div class="chart-container">

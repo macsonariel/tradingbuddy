@@ -197,3 +197,4 @@ Edit `PhaseConfig` dataclass in `phase_detection.py` (lines 37-64)
 | `relative_volume_threshold` | Easier volume-based detection | Harder volume-based detection |
 | `breakout_strength` | Easier breakouts, faster transitions | Harder breakouts, slower transitions |
 
+

@@ -13,44 +13,46 @@
 
 /**
  * Phase color configuration
- * Colors with 30% opacity for background rectangles (Macro phases)
- * Colors with 15% opacity for micro phases (lighter, more subtle)
+ * Colors with 30% opacity for background rectangles
  */
 const PHASE_COLORS = {
-    // Basic trend phases
-    'Uptrend': 'rgba(16, 185, 129, 0.30)',            // Green - uptrend (HH and HL)
-    'Downtrend': 'rgba(239, 68, 68, 0.30)',          // Red - downtrend (LL and LH)
-    // Macro phases (Wyckoff-based) - for future use
-    'Accumulation': 'rgba(59, 130, 246, 0.30)',      // Blue - accumulation (after downtrend)
-    'Mark-Up': 'rgba(16, 185, 129, 0.30)',            // Green - mark-up (follows accumulation)
-    'Distribution': 'rgba(245, 158, 11, 0.30)',       // Orange - distribution (after uptrend)
-    'Mark-Down': 'rgba(239, 68, 68, 0.30)',          // Red - mark-down (follows distribution)
-    // Micro phases (Behavioral, short-term) - lighter opacity
-    'Micro-Accumulation': 'rgba(59, 130, 246, 0.15)',  // Light blue - micro accumulation
-    'Micro-Distribution': 'rgba(245, 158, 11, 0.15)',  // Light orange - micro distribution
-    // Legacy support
+    // Trend phases (EMA-based)
+    'Uptrend': 'rgba(16, 185, 129, 0.30)',            // Green - price above both EMAs
+    'Downtrend': 'rgba(239, 68, 68, 0.30)',          // Red - price below both EMAs
+    'Pre-Uptrend': 'rgba(34, 197, 94, 0.25)',       // Light green - price above EMA A but below EMA B
+    'Pre-Downtrend': 'rgba(248, 113, 113, 0.25)',    // Light red - price below EMA A but above EMA B
+    'Range': 'rgba(147, 197, 253, 0.30)',            // Light blue - consolidation zone (structured range)
+    'Indecision': 'rgba(156, 163, 175, 0.25)',      // Gray - fallback state
+    // Legacy phases (for backward compatibility)
+    'Accumulation': 'rgba(59, 130, 246, 0.30)',
+    'Mark-Up': 'rgba(16, 185, 129, 0.30)',
+    'Distribution': 'rgba(245, 158, 11, 0.30)',
+    'Mark-Down': 'rgba(239, 68, 68, 0.30)',
+    'Micro-Accumulation': 'rgba(59, 130, 246, 0.15)',
+    'Micro-Distribution': 'rgba(245, 158, 11, 0.15)',
     'Advancing': 'rgba(16, 185, 129, 0.30)',
     'Declining': 'rgba(239, 68, 68, 0.30)'
 };
 
 /**
  * Phase border color configuration
- * Colors with 75% opacity for rectangle borders (Macro phases)
- * Colors with 40% opacity for micro phases (thinner, more subtle)
+ * Colors with 75% opacity for rectangle borders
  */
 const PHASE_BORDER_COLORS = {
-    // Basic trend phases
+    // Trend phases (EMA-based)
     'Uptrend': 'rgba(16, 185, 129, 0.75)',
     'Downtrend': 'rgba(239, 68, 68, 0.75)',
-    // Macro phases
+    'Pre-Uptrend': 'rgba(34, 197, 94, 0.70)',      // Light green border
+    'Pre-Downtrend': 'rgba(248, 113, 113, 0.70)',   // Light red border
+    'Range': 'rgba(59, 130, 246, 0.75)',            // Blue border for consolidation range
+    'Indecision': 'rgba(156, 163, 175, 0.60)',      // Gray border for fallback state
+    // Legacy phases (for backward compatibility)
     'Accumulation': 'rgba(59, 130, 246, 0.75)',
     'Mark-Up': 'rgba(16, 185, 129, 0.75)',
     'Distribution': 'rgba(245, 158, 11, 0.75)',
     'Mark-Down': 'rgba(239, 68, 68, 0.75)',
-    // Micro phases - lighter borders
     'Micro-Accumulation': 'rgba(59, 130, 246, 0.40)',
     'Micro-Distribution': 'rgba(245, 158, 11, 0.40)',
-    // Legacy support
     'Advancing': 'rgba(16, 185, 129, 0.75)',
     'Declining': 'rgba(239, 68, 68, 0.75)'
 };
@@ -90,59 +92,88 @@ function calculatePhasePriceRange(swings, startIndex, endIndex, paddingPercent =
 /**
  * Create a rectangle shape for a phase
  * @param {Object} phase - Phase object with type, startIndex, endIndex, confidence
- * @param {Array} swings - Array of swing objects
+ * @param {Object} chartData - Chart data with x, high, low, close arrays (for candle-based phases)
  * @param {number} index - Phase index (for naming)
  * @param {Object} options - Rendering options
  * @returns {Object|null} Plotly rectangle shape or null if invalid
  */
-function createPhaseRectangle(phase, swings, index, options = {}) {
+function createPhaseRectangle(phase, chartData, index, options = {}) {
     const {
         paddingPercent = 5,
         borderWidth = 2,
         opacity = 0.3
     } = options;
 
-    const startSwing = swings[phase.startIndex];
-    const endSwing = swings[phase.endIndex];
-
-    if (!startSwing || !endSwing || !startSwing.timestamp || !endSwing.timestamp) {
+    // For candle-based phases, use chartData directly
+    const startIndex = phase.startIndex;
+    const endIndex = phase.endIndex;
+    
+    if (!chartData || !chartData.x || startIndex < 0 || endIndex >= chartData.x.length || startIndex > endIndex) {
         return null;
     }
 
-    const priceRange = calculatePhasePriceRange(swings, phase.startIndex, phase.endIndex, paddingPercent);
+    // Get timestamps
+    const startTime = new Date(chartData.x[startIndex]);
+    const endTime = new Date(chartData.x[endIndex]);
     
-    if (priceRange.top === 0 && priceRange.bottom === 0) {
+    // Get price range from high/low of candles in this phase
+    const phaseHighs = chartData.high.slice(startIndex, endIndex + 1).filter(h => h != null);
+    const phaseLows = chartData.low.slice(startIndex, endIndex + 1).filter(l => l != null);
+    
+    if (phaseHighs.length === 0 || phaseLows.length === 0) {
         return null;
     }
+    
+    const minPrice = Math.min(...phaseLows);
+    const maxPrice = Math.max(...phaseHighs);
+    const priceRange = maxPrice - minPrice;
+    
+    // Add padding
+    const padding = priceRange * (paddingPercent / 100) || (maxPrice * 0.01);
+    const rectTop = maxPrice + padding;
+    const rectBottom = minPrice - padding;
 
-    // Use different styling for micro phases
-    const isMicro = phase.layer === 'micro' || phase.type?.startsWith('Micro-');
-    const baseColor = PHASE_COLORS[phase.type] || 'rgba(128, 128, 128, 0.15)';
-    const baseBorderColor = PHASE_BORDER_COLORS[phase.type] || 'rgba(128, 128, 128, 0.6)';
+    // Get base colors
+    let baseColor = PHASE_COLORS[phase.type] || 'rgba(128, 128, 128, 0.15)';
+    let baseBorderColor = PHASE_BORDER_COLORS[phase.type] || 'rgba(128, 128, 128, 0.6)';
     
-    // Micro phases: thinner borders, lighter colors
-    const effectiveBorderWidth = isMicro ? Math.max(1, borderWidth * 0.5) : borderWidth;
-    const effectiveOpacity = isMicro ? opacity * 0.5 : opacity;
+    // Adjust opacity based on confidence (lighter for low confidence)
+    const confidence = phase.confidence != null ? phase.confidence : 1.0;
+    const confidenceMultiplier = 0.3 + (confidence * 0.7); // Scale from 0.3 to 1.0 based on confidence
     
-    const color = baseColor;
-    const borderColor = baseBorderColor;
+    // Adjust rgba opacity values based on confidence
+    const adjustOpacity = (rgbaString, multiplier) => {
+        const match = rgbaString.match(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)/);
+        if (match) {
+            const r = parseInt(match[1]);
+            const g = parseInt(match[2]);
+            const b = parseInt(match[3]);
+            const originalOpacity = parseFloat(match[4]);
+            const newOpacity = originalOpacity * multiplier;
+            return `rgba(${r}, ${g}, ${b}, ${newOpacity.toFixed(2)})`;
+        }
+        return rgbaString;
+    };
+    
+    baseColor = adjustOpacity(baseColor, confidenceMultiplier);
+    baseBorderColor = adjustOpacity(baseBorderColor, confidenceMultiplier);
 
     return {
         type: 'rect',
         xref: 'x',
         yref: 'y',
-        x0: startSwing.timestamp,
-        y0: priceRange.bottom,
-        x1: endSwing.timestamp,
-        y1: priceRange.top,
-        fillcolor: color,
+        x0: startTime,
+        y0: rectBottom,
+        x1: endTime,
+        y1: rectTop,
+        fillcolor: baseColor,
         line: {
-            color: borderColor,
-            width: effectiveBorderWidth
+            color: baseBorderColor,
+            width: borderWidth
         },
         layer: 'below',
-        name: `phase-${index}-${isMicro ? 'micro' : 'macro'}`,
-        opacity: effectiveOpacity
+        name: `phase-${index}-${phase.type.toLowerCase()}`,
+        opacity: opacity * confidenceMultiplier
     };
 }
 
@@ -291,14 +322,14 @@ function createMicroPhaseStartEndLabels(phase, swings, index, options = {}, char
 }
 
 /**
- * Create a label annotation for a phase (legacy function, kept for compatibility)
+ * Create a label annotation for a phase (candle-based)
  * @param {Object} phase - Phase object with type, startIndex, endIndex
- * @param {Array} swings - Array of swing objects
+ * @param {Object} chartData - Chart data with x, high, low, close arrays
  * @param {number} index - Phase index (for naming)
  * @param {Object} options - Rendering options
  * @returns {Object|null} Plotly annotation or null if invalid
  */
-function createPhaseLabel(phase, swings, index, options = {}) {
+function createPhaseLabel(phase, chartData, index, options = {}) {
     const {
         paddingPercent = 5,
         fontSize = 14,
@@ -307,24 +338,39 @@ function createPhaseLabel(phase, swings, index, options = {}) {
         showConfidence = false
     } = options;
 
-    const startSwing = swings[phase.startIndex];
-    const endSwing = swings[phase.endIndex];
-
-    if (!startSwing || !endSwing || !startSwing.timestamp || !endSwing.timestamp) {
-        return null;
-    }
-
-    const priceRange = calculatePhasePriceRange(swings, phase.startIndex, phase.endIndex, paddingPercent);
+    const startIndex = phase.startIndex;
+    const endIndex = phase.endIndex;
     
-    if (priceRange.top === 0 && priceRange.bottom === 0) {
+    if (!chartData || !chartData.x || startIndex < 0 || endIndex >= chartData.x.length || startIndex > endIndex) {
         return null;
     }
+
+    // Get timestamps
+    const startTime = new Date(chartData.x[startIndex]);
+    const endTime = new Date(chartData.x[endIndex]);
+    
+    // Get price range from high/low of candles in this phase
+    const phaseHighs = chartData.high.slice(startIndex, endIndex + 1).filter(h => h != null);
+    const phaseLows = chartData.low.slice(startIndex, endIndex + 1).filter(l => l != null);
+    
+    if (phaseHighs.length === 0 || phaseLows.length === 0) {
+        return null;
+    }
+    
+    const minPrice = Math.min(...phaseLows);
+    const maxPrice = Math.max(...phaseHighs);
+    const priceRange = maxPrice - minPrice;
+    
+    // Add padding
+    const padding = priceRange * (paddingPercent / 100) || (maxPrice * 0.01);
+    const rectTop = maxPrice + padding;
+    const rectBottom = minPrice - padding;
 
     // Calculate midpoint timestamp and price
     const midTimestamp = new Date(
-        (new Date(startSwing.timestamp).getTime() + new Date(endSwing.timestamp).getTime()) / 2
+        (startTime.getTime() + endTime.getTime()) / 2
     );
-    const midPrice = (priceRange.top + priceRange.bottom) / 2;
+    const midPrice = (rectTop + rectBottom) / 2;
 
     // Build label text
     let labelText = phase.type;
@@ -333,7 +379,22 @@ function createPhaseLabel(phase, swings, index, options = {}) {
     }
 
     const borderColor = PHASE_BORDER_COLORS[phase.type] || 'rgba(128, 128, 128, 0.6)';
-    const bgColor = borderColor.replace('0.75', '0.9'); // Slightly more opaque for label background
+    // Make background more opaque for better visibility
+    // Extract RGB values and create a more opaque background
+    let bgColor = borderColor;
+    if (borderColor.startsWith('rgba')) {
+        // Extract RGB values and set alpha to 0.9
+        const match = borderColor.match(/rgba\((\d+),\s*(\d+),\s*(\d+),\s*[\d.]+\)/);
+        if (match) {
+            bgColor = `rgba(${match[1]}, ${match[2]}, ${match[3]}, 0.9)`;
+        }
+    } else if (borderColor.startsWith('rgb')) {
+        // Convert rgb to rgba with 0.9 opacity
+        const match = borderColor.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+        if (match) {
+            bgColor = `rgba(${match[1]}, ${match[2]}, ${match[3]}, 0.9)`;
+        }
+    }
 
     return {
         x: midTimestamp,
@@ -343,6 +404,7 @@ function createPhaseLabel(phase, swings, index, options = {}) {
         bgcolor: bgColor,
         bordercolor: borderColor,
         borderwidth: 2,
+        borderpad: 4,
         font: {
             color: fontColor,
             size: fontSize,
@@ -351,7 +413,9 @@ function createPhaseLabel(phase, swings, index, options = {}) {
         },
         name: `phase-label-${index}`,
         xref: 'x',
-        yref: 'y'
+        yref: 'y',
+        xanchor: 'center',
+        yanchor: 'middle'
     };
 }
 
@@ -382,27 +446,24 @@ function removePhaseDrawings(chartLayout) {
  * Takes phase results from Python backend (phase_detection.py) and renders them
  * 
  * @param {Array} phases - Array of phase objects from Python backend
- *   Format: [{type: "Accumulation", startIndex: 2, endIndex: 5, confidence: 0.7, layer: "micro"}, ...]
- * @param {Array} swings - Array of swing objects (for timestamp/price lookup)
+ *   Format: [{type: "Uptrend", startIndex: 2, endIndex: 5, confidence: 0.7, layer: "candle"}, ...]
+ * @param {Object} chartData - Chart data with x, high, low, close arrays (required for candle-based phases)
  * @param {Object} chartLayout - Plotly chart layout object to modify
  * @param {Object} options - Rendering options
- * @param {Object} options.chartData - Chart data with x, high, low, close arrays (for micro phase price points)
  * @param {number} options.paddingPercent - Padding percentage for rectangles (default: 5)
  * @param {number} options.borderWidth - Border width for rectangles (default: 2)
  * @param {number} options.opacity - Rectangle opacity (default: 0.3)
- * @param {number} options.fontSize - Label font size (default: 14)
- * @param {boolean} options.showConfidence - Show confidence percentage in labels (default: false)
  * @param {boolean} options.clearExisting - Clear existing phase drawings first (default: true)
  * 
  * @returns {Object} { rectangles: Array, labels: Array, count: number }
  */
-function renderPhases(phases, swings, chartLayout, options = {}) {
+function renderPhases(phases, chartData, chartLayout, options = {}) {
     if (!phases || !Array.isArray(phases) || phases.length === 0) {
         return { rectangles: [], labels: [], count: 0 };
     }
 
-    if (!swings || !Array.isArray(swings) || swings.length === 0) {
-        console.warn('Cannot render phases: no swings provided');
+    if (!chartData || !chartData.x || !chartData.high || !chartData.low) {
+        console.warn('Cannot render phases: no chart data provided');
         return { rectangles: [], labels: [], count: 0 };
     }
 
@@ -413,6 +474,9 @@ function renderPhases(phases, swings, chartLayout, options = {}) {
 
     const {
         clearExisting = true,
+        showLabels = true,
+        showConfidence = false,
+        fontSize = 14,
         ...renderOptions
     } = options;
 
@@ -432,53 +496,51 @@ function renderPhases(phases, swings, chartLayout, options = {}) {
     const rectangles = [];
     const labels = [];
 
-    // Filter to only show micro phases
-    const microPhases = phases.filter(phase => phase.layer === 'micro');
-    
-    if (microPhases.length === 0) {
-        console.log('No micro phases to render');
-        return { rectangles: [], labels: [], count: 0 };
-    }
-
-    // Render each micro phase
-    microPhases.forEach((phase, index) => {
+    // Render all phases (candle-based detection)
+    phases.forEach((phase, index) => {
         // Validate phase object
         if (!phase.type || phase.startIndex == null || phase.endIndex == null) {
             console.warn(`Skipping invalid phase at index ${index}:`, phase);
             return;
         }
 
-        // Validate swing indices
-        if (phase.startIndex < 0 || phase.startIndex >= swings.length ||
-            phase.endIndex < 0 || phase.endIndex >= swings.length ||
+        // Validate candle indices
+        if (phase.startIndex < 0 || phase.startIndex >= chartData.x.length ||
+            phase.endIndex < 0 || phase.endIndex >= chartData.x.length ||
             phase.startIndex > phase.endIndex) {
-            console.warn(`Skipping phase ${index} with invalid swing indices: ${phase.startIndex}-${phase.endIndex}`);
+            console.warn(`Skipping phase ${index} with invalid candle indices: ${phase.startIndex}-${phase.endIndex}`);
             return;
         }
 
-        const isMicro = phase.layer === 'micro' || phase.type?.startsWith('Micro-');
-        
-        // Only render micro phases (macro phases are filtered out above)
-        if (!isMicro) {
-            return; // Skip if somehow not micro
-        }
-
-        // Create rectangle for micro phase
-        const rectangle = createPhaseRectangle(phase, swings, index, renderOptions);
+        // Create rectangle for phase
+        const rectangle = createPhaseRectangle(phase, chartData, index, renderOptions);
         if (rectangle) {
             chartLayout.shapes.push(rectangle);
             rectangles.push(rectangle);
-            console.log(`  ✅ Created rectangle for ${phase.type} phase: ${phase.startIndex}-${phase.endIndex}`);
+            console.log(`  ✅ Created rectangle for ${phase.type} phase: candles ${phase.startIndex}-${phase.endIndex}`);
         } else {
             console.warn(`  ⚠️ Failed to create rectangle for phase ${index}:`, phase);
+        }
+
+        // Create label for phase if enabled
+        if (showLabels) {
+            const label = createPhaseLabel(phase, chartData, index, {
+                ...renderOptions,
+                showConfidence: showConfidence,
+                fontSize: fontSize
+            });
+            if (label) {
+                chartLayout.annotations.push(label);
+                labels.push(label);
+                console.log(`  ✅ Created label for ${phase.type} phase`);
+            }
         }
     });
 
     return {
         rectangles,
         labels,
-        count: rectangles.length + labels.length,
-        microCount: microPhases.length
+        count: rectangles.length + labels.length
     };
 }
 

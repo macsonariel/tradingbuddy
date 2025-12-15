@@ -4,7 +4,7 @@
  * Replaces local JS modules with backend API calls
  */
 
-const INDICATORS_API_BASE = 'http://localhost:8000/api/indicators';
+const INDICATORS_API_BASE = 'http://localhost:8001/api/indicators';
 
 /**
  * Detect swing structure from chart data using Python backend
@@ -52,6 +52,10 @@ async function detectSwingStructure(chartData, timeframe, isHigherTF = false, se
         });
     } catch (error) {
         console.error('❌ Error detecting swings:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
         throw error;
     }
 }
@@ -64,38 +68,23 @@ async function detectSwingStructure(chartData, timeframe, isHigherTF = false, se
  * @param {number} options.windowSize - Sliding window size for phase detection (default: 7)
  * @returns {Promise<Array>} Array of phase objects with type, startIndex, endIndex, confidence
  */
-async function detectMarketPhases(swings, chartData = null, options = {}) {
+async function detectMarketPhases(chartData, emaData = null, consolidationZones = null, options = {}) {
     try {
-        // Prepare swings for API (ensure timestamps are strings if they're Date objects)
-        const swingsForAPI = swings.map((swing, idx) => {
-            const swingCopy = {
-                index: swing.index !== undefined ? swing.index : idx,
-                type: swing.type,
-                price: swing.price,
-                timestamp: swing.timestamp instanceof Date 
-                    ? swing.timestamp.toISOString() 
-                    : swing.timestamp,
-                volume: swing.volume || 0,
-                bos: swing.bos || swing.BOS || false,
-                BOS: swing.bos || swing.BOS || false,
-                choch: swing.choch || false,
-                structure: swing.structure || null
-            };
-            return swingCopy;
-        });
+        // Prepare chart data (required)
+        const chartDataForAPI = {
+            x: chartData.x || [],
+            open: chartData.open || [],
+            high: chartData.high || [],
+            low: chartData.low || [],
+            close: chartData.close || [],
+            volume: chartData.volume || []
+        };
 
-        // Prepare chart data if provided
-        let chartDataForAPI = null;
-        if (chartData) {
-            chartDataForAPI = {
-                x: chartData.x || [],
-                open: chartData.open || [],
-                high: chartData.high || [],
-                low: chartData.low || [],
-                close: chartData.close || [],
-                volume: chartData.volume || []
-            };
-        }
+        // Prepare EMA data if provided
+        const emaDataForAPI = emaData || null;
+
+        // Prepare consolidation zones if provided
+        const consolidationZonesForAPI = consolidationZones || null;
 
         const response = await fetch(`${INDICATORS_API_BASE}/phase-detection`, {
             method: 'POST',
@@ -103,8 +92,9 @@ async function detectMarketPhases(swings, chartData = null, options = {}) {
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
-                swings: swingsForAPI,
                 chartData: chartDataForAPI,
+                emaData: emaDataForAPI,
+                consolidationZones: consolidationZonesForAPI,
                 options: options
             })
         });
@@ -118,6 +108,10 @@ async function detectMarketPhases(swings, chartData = null, options = {}) {
         return phases;
     } catch (error) {
         console.error('❌ Error detecting phases:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
         throw error;
     }
 }
@@ -176,6 +170,10 @@ async function detectMomentum(chartData, options = {}) {
         });
     } catch (error) {
         console.error('❌ Error detecting momentum:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
         throw error;
     }
 }
@@ -238,6 +236,116 @@ async function detectVolume(chartData, options = {}) {
         });
     } catch (error) {
         console.error('❌ Error detecting volume:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+/**
+ * Calculate EMA indicator from chart data using Python backend
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {Object} options - EMA configuration options
+ * @param {number} options.length1 - First EMA length (default: 25)
+ * @param {number} options.length2 - Second EMA length (default: 30)
+ * @param {string} options.source - Source for first EMA: "close", "open", "high", "low" (default: "close")
+ * @param {number} options.offset1 - Offset for first EMA (default: 0)
+ * @param {number} options.offset2 - Offset for second EMA (default: 0)
+ * @returns {Promise<Object>} Object with ema1, ema2 arrays and config
+ */
+async function calculateEMA(chartData, options = {}) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/ema`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x || [],
+                    open: chartData.open || [],
+                    high: chartData.high || [],
+                    low: chartData.low || [],
+                    close: chartData.close || [],
+                    volume: chartData.volume || []
+                },
+                length1: options.length1 || 25,
+                length2: options.length2 || 30,
+                source: options.source || "close",
+                offset1: options.offset1 || 0,
+                offset2: options.offset2 || 0
+            })
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(`EMA endpoint not found. Please restart the backend server to register the new endpoint.`);
+            }
+            const error = await response.json();
+            throw new Error(`EMA calculation failed: ${error.detail || response.statusText}`);
+        }
+
+        const emaData = await response.json();
+        return emaData;
+    } catch (error) {
+        console.error('❌ Error calculating EMA:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+/**
+ * Calculate consolidation zones from chart data using Python backend
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {Object} options - Consolidation zones configuration options
+ * @param {number} options.loopback_period - Period to look back for highest/lowest bars (default: 10)
+ * @param {number} options.min_consolidation_length - Minimum bars for a consolidation zone (default: 5)
+ * @param {number} options.max_bars_back - Maximum bars to look back (default: 1100)
+ * @returns {Promise<Object>} Object with zones array and config
+ */
+async function calculateConsolidationZones(chartData, options = {}) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/consolidation-zones`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x || [],
+                    open: chartData.open || [],
+                    high: chartData.high || [],
+                    low: chartData.low || [],
+                    close: chartData.close || [],
+                    volume: chartData.volume || []
+                },
+                loopback_period: options.loopback_period || 10,
+                min_consolidation_length: options.min_consolidation_length || 5,
+                max_bars_back: options.max_bars_back || 1100
+            })
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(`Consolidation zones endpoint not found. Please restart the backend server to register the new endpoint.`);
+            }
+            const error = await response.json();
+            throw new Error(`Consolidation zones calculation failed: ${error.detail || response.statusText}`);
+        }
+
+        const zonesData = await response.json();
+        return zonesData;
+    } catch (error) {
+        console.error('❌ Error calculating consolidation zones:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
         throw error;
     }
 }

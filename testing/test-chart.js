@@ -107,7 +107,7 @@ let chartLayout = {
     },
     margin: { l: 60, r: 80, t: 70, b: 60 },
     showlegend: true,
-    height: 600,
+    autosize: true, // Use container size instead of fixed height
     dragmode: 'pan', // Enable drag to pan
     hovermode: 'x unified', // Show hover on x-axis
     hoverlabel: {
@@ -191,14 +191,15 @@ async function detectAndDrawSwings() {
 
     // Render swings using the rendering module
     // This takes results from swing_detection.py and draws them on the chart
+    // DISABLED: Swing drawings are disabled
     const renderResult = swingRenderer.renderSwings(
         detectedSwings,
         chartLayout,
         {
-            showLabels: true,
-            showBOS: true,
-            showCHOCH: true,
-            showLines: true,
+            showLabels: false,
+            showBOS: false,
+            showCHOCH: false,
+            showLines: false,
             clearExisting: true
         }
     );
@@ -216,7 +217,14 @@ async function detectAndDrawSwings() {
     }
     
     // Detect and draw market phases
+    // DISABLED: Phase detection disabled
     await detectAndDrawPhases();
+    
+    // Detect and draw EMA indicators
+    await detectAndDrawEMAs();
+    
+    // Detect and draw consolidation zones
+    await detectAndDrawConsolidationZones();
     
     // Detect and draw momentum highlights
     // COMMENTED OUT: Momentum rectangles disabled
@@ -488,7 +496,12 @@ async function detectAndDrawMomentum() {
 
 /**
  * Detect and draw market phases on the chart
+ * DISABLED: Phase detection is currently disabled
  */
+// Store EMA and consolidation zone data for phase detection
+let storedEMAData = null;
+let storedConsolidationZones = null;
+
 async function detectAndDrawPhases() {
     // Check if phase rendering module is loaded
     if (typeof renderPhases === 'undefined' && typeof PhaseRenderer === 'undefined') {
@@ -505,82 +518,447 @@ async function detectAndDrawPhases() {
         return;
     }
 
-    if (!detectedSwings || detectedSwings.length < 3) {
+    if (!chartData || !chartData.close || chartData.close.length < 5) {
+        console.warn('⚠️ Not enough chart data for phase detection');
         return;
     }
 
-    // Prepare swings for phase detection (include all necessary fields)
-    const swingsForPhaseDetection = detectedSwings.map((swing, idx) => ({
-        index: swing.index !== undefined ? swing.index : idx,
-        type: swing.type,
-        price: swing.price,
-        timestamp: swing.timestamp,
-        volume: swing.volume || 0,
-        bos: swing.bos || swing.BOS || false,
-        BOS: swing.bos || swing.BOS || false,
-        choch: swing.choch || false,
-        structure: swing.structure || null,
-        swingType: swing.swingType || null  // Include swingType for macro/micro detection
-    }));
+    // Fetch EMA data if not already stored
+    if (!storedEMAData) {
+        try {
+            if (typeof calculateEMA === 'function') {
+                storedEMAData = await calculateEMA(chartData, {
+                    length1: 25,
+                    length2: 30,
+                    source: "close",
+                    offset1: 0,
+                    offset2: 0
+                });
+            }
+        } catch (error) {
+            console.warn('⚠️ Could not fetch EMA data for phase detection:', error);
+        }
+    }
 
-    // Debug: Check swing structure
-    const microSwings = swingsForPhaseDetection.filter(s => s.swingType === 'micro');
-    const macroSwings = swingsForPhaseDetection.filter(s => s.swingType === 'macro');
-    console.log(`📊 Phase Detection - Total swings: ${swingsForPhaseDetection.length}, Micro: ${microSwings.length}, Macro: ${macroSwings.length}`);
-    if (microSwings.length > 0) {
-        console.log(`📊 Sample micro swings:`, microSwings.slice(0, 3).map(s => ({
-            type: s.type,
-            structure: s.structure,
-            swingType: s.swingType
-        })));
+    // Fetch consolidation zones if not already stored
+    if (!storedConsolidationZones) {
+        try {
+            if (typeof calculateConsolidationZones === 'function') {
+                storedConsolidationZones = await calculateConsolidationZones(chartData, {
+                    loopback_period: 14,
+                    min_consolidation_length: 5,
+                    max_bars_back: 1100
+                });
+            }
+        } catch (error) {
+            console.warn('⚠️ Could not fetch consolidation zones for phase detection:', error);
+        }
     }
 
     try {
-        // Detect phases using Python backend API (pass chart data for volume/momentum calculation)
-        // This calls phase_detection.py via the backend API
-        detectedPhases = await detectMarketPhases(swingsForPhaseDetection, chartData);
+        // Detect phases using Python backend API with EMA and consolidation zone data
+        detectedPhases = await detectMarketPhases(
+            chartData,
+            storedEMAData,
+            storedConsolidationZones,
+            {
+                verbose: false,
+                smoothing_period: 5,
+                min_phase_length: 3
+            }
+        );
     } catch (error) {
         console.error('❌ Error in phase detection:', error);
         return;
     }
 
-    console.log(`📊 Detected ${detectedPhases.length} total phases`);
+    // Log phase detection summary
+    console.log(`\n📊 ===== PHASE DETECTION SUMMARY =====`);
+    console.log(`Total phases detected: ${detectedPhases.length}`);
+    
     if (detectedPhases.length === 0) {
-        console.log('⚠️ No phases detected. Check if swings have enough HH/HL or LL/LH patterns.');
+        console.log('⚠️ No phases detected.');
         return;
     }
 
-            // Render phases using the rendering module
-            // This takes results from phase_detection.py and draws them on the chart
-            // Pass chartData for accurate price points in micro phases
-            const renderResult = phaseRenderer.renderPhases(
-                detectedPhases,
-                detectedSwings,
-                chartLayout,
-                {
-                    chartData: chartData, // Pass chart data for accurate micro phase price points
-                    paddingPercent: 5,
-                    borderWidth: 2,
-                    opacity: 0.3,
-                    fontSize: 12,
-                    showConfidence: false,
-                    clearExisting: true
-                }
-            );
-
-    console.log(`✅ Rendered ${renderResult.count} market phases from Python backend`);
-    console.log(`   Rectangles: ${renderResult.rectangles.length}, Labels: ${renderResult.labels.length}, Micro phases: ${renderResult.microCount || 0}`);
-    detectedPhases.forEach((phase, index) => {
-        console.log(`  Phase ${index + 1}: ${phase.type} (layer: ${phase.layer}, swings ${phase.startIndex}-${phase.endIndex}, confidence: ${(phase.confidence * 100).toFixed(0)}%)`);
+    // Count phases by type
+    const phaseCounts = {};
+    detectedPhases.forEach(phase => {
+        const phaseType = phase.type || 'Unknown';
+        phaseCounts[phaseType] = (phaseCounts[phaseType] || 0) + 1;
     });
+
+    // Log phase type breakdown
+    console.log(`\n📋 Phase Types Detected:`);
+    Object.entries(phaseCounts).forEach(([phaseType, count]) => {
+        console.log(`   • ${phaseType}: ${count} phase${count > 1 ? 's' : ''}`);
+    });
+
+    // Log detailed phase information
+    console.log(`\n📝 Detailed Phase Information:`);
+    detectedPhases.forEach((phase, index) => {
+        const phaseType = phase.type || 'Unknown';
+        const confidence = phase.confidence != null ? `${(phase.confidence * 100).toFixed(0)}%` : 'N/A';
+        console.log(`   ${index + 1}. ${phaseType} - Candles: ${phase.startIndex} to ${phase.endIndex}, Confidence: ${confidence}`);
+    });
+
+    // Render phases using the rendering module
+    // This takes results from phase_detection.py and draws them on the chart
+    const renderResult = phaseRenderer.renderPhases(
+        detectedPhases,
+        chartData,
+        chartLayout,
+        {
+            paddingPercent: 5,
+            borderWidth: 2,
+            opacity: 0.3,
+            clearExisting: true,
+            showLabels: true,
+            showConfidence: false,
+            fontSize: 14
+        }
+    );
+
+    console.log(`\n✅ Rendering Summary:`);
+    console.log(`   • Total rendered: ${renderResult.count}`);
+    console.log(`   • Rectangles: ${renderResult.rectangles.length}`);
+    console.log(`   • Labels: ${renderResult.labels.length}`);
+    console.log(`========================================\n`);
     
-    // Update the chart to show the new rectangles
-    if (renderResult.rectangles.length > 0) {
-        Plotly.relayout('candlestickChart', {
-            shapes: chartLayout.shapes
-        }).catch(err => {
-            console.error('❌ Error updating phase rectangles:', err);
+    // Update the chart to show the new rectangles and labels
+    if (renderResult.rectangles.length > 0 || renderResult.labels.length > 0) {
+        const updateData = {};
+        if (renderResult.rectangles.length > 0) {
+            updateData.shapes = chartLayout.shapes;
+        }
+        if (renderResult.labels.length > 0) {
+            updateData.annotations = chartLayout.annotations;
+        }
+        Plotly.relayout('candlestickChart', updateData).catch(err => {
+            console.error('❌ Error updating phase rectangles and labels:', err);
         });
+    }
+}
+
+// Track if EMA update is in progress to prevent duplicate calls
+let emaUpdateInProgress = false;
+
+/**
+ * Detect and draw EMA indicators on the chart
+ */
+async function detectAndDrawEMAs() {
+    // EMA drawings disabled
+    return;
+    
+    if (typeof calculateEMA !== 'function') {
+        console.error('EMA calculation function not loaded. Make sure indicators-api.js is included.');
+        return;
+    }
+
+    // Get EMA lengths to determine minimum candles needed
+    const emaALength = parseInt(document.getElementById('emaALength')?.value || 26, 10);
+    const emaBLength = parseInt(document.getElementById('emaBLength')?.value || 15, 10);
+    const minCandles = Math.max(emaALength, emaALength + emaBLength - 1);
+    
+    if (!chartData || !chartData.close || chartData.close.length < minCandles) {
+        return; // Need enough candles for both EMAs
+    }
+
+    // Prevent duplicate updates
+    if (emaUpdateInProgress) {
+        return;
+    }
+    
+    emaUpdateInProgress = true;
+
+    try {
+        // Get EMA lengths from controls
+        const emaALength = parseInt(document.getElementById('emaALength')?.value || 26, 10);
+        const emaBLength = parseInt(document.getElementById('emaBLength')?.value || 15, 10);
+        
+        // Calculate EMAs using Python backend API
+        const emaData = await calculateEMA(chartData, {
+            length1: emaALength,
+            length2: emaBLength,
+            source: "close",
+            offset1: 0,
+            offset2: 0
+        });
+
+        if (!emaData || !emaData.ema1 || !emaData.ema2) {
+            console.warn('⚠️ No EMA data returned from backend');
+            return;
+        }
+
+        // Get chart element
+        const chartElement = document.getElementById('candlestickChart');
+        if (!chartElement || !chartElement.data) {
+            return;
+        }
+
+        // Filter out None/null values and create valid data arrays
+        const ema1Data = [];
+        const ema2Data = [];
+        const ema1X = [];
+        const ema2X = [];
+
+        for (let i = 0; i < chartData.x.length; i++) {
+            if (emaData.ema1[i] != null && !isNaN(emaData.ema1[i])) {
+                ema1X.push(chartData.x[i]);
+                ema1Data.push(emaData.ema1[i]);
+            }
+            if (emaData.ema2[i] != null && !isNaN(emaData.ema2[i])) {
+                ema2X.push(chartData.x[i]);
+                ema2Data.push(emaData.ema2[i]);
+            }
+        }
+
+        // Check if EMA traces already exist
+        let ema1TraceIndex = -1;
+        let ema2TraceIndex = -1;
+        
+        chartElement.data.forEach((trace, index) => {
+            if (trace.name === 'A') {
+                ema1TraceIndex = index;
+            }
+            if (trace.name === 'B') {
+                ema2TraceIndex = index;
+            }
+        });
+
+        // Create or update EMA traces
+        const ema1Trace = {
+            x: ema1X,
+            y: ema1Data,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'A',
+            line: {
+                color: '#3b82f6', // Blue
+                width: 2
+            },
+            xaxis: 'x',
+            yaxis: 'y'
+        };
+
+        const ema2Trace = {
+            x: ema2X,
+            y: ema2Data,
+            type: 'scatter',
+            mode: 'lines',
+            name: 'B',
+            line: {
+                color: '#f59e0b', // Orange/Amber
+                width: 2
+            },
+            xaxis: 'x',
+            yaxis: 'y'
+        };
+
+        // Get visibility from checkboxes
+        const showEMA_A = document.getElementById('showEMA_A')?.checked !== false;
+        const showEMA_B = document.getElementById('showEMA_B')?.checked !== false;
+        
+        // Update or add traces
+        if (ema1TraceIndex >= 0) {
+            // Update existing trace
+            Plotly.restyle('candlestickChart', {
+                x: [ema1Trace.x],
+                y: [ema1Trace.y],
+                visible: showEMA_A
+            }, ema1TraceIndex);
+        } else {
+            // Add new trace with visibility
+            ema1Trace.visible = showEMA_A;
+            Plotly.addTraces('candlestickChart', ema1Trace);
+        }
+
+        if (ema2TraceIndex >= 0) {
+            // Update existing trace
+            Plotly.restyle('candlestickChart', {
+                x: [ema2Trace.x],
+                y: [ema2Trace.y],
+                visible: showEMA_B
+            }, ema2TraceIndex);
+        } else {
+            // Add new trace with visibility
+            ema2Trace.visible = showEMA_B;
+            Plotly.addTraces('candlestickChart', ema2Trace);
+        }
+
+        console.log(`✅ EMA indicators calculated and rendered`);
+        console.log(`   A (EMA ${emaALength}): ${ema1Data.length} points`);
+        console.log(`   B (EMA ${emaBLength} of EMA ${emaALength}): ${ema2Data.length} points`);
+    } catch (error) {
+        console.error('❌ Error in EMA calculation:', error);
+    } finally {
+        emaUpdateInProgress = false;
+    }
+}
+
+/**
+ * Toggle EMA visibility on the chart
+ * @param {string} emaName - 'A' or 'B'
+ * @param {boolean} visible - Whether to show or hide the EMA
+ */
+function toggleEMAVisibility(emaName, visible) {
+    const chartElement = document.getElementById('candlestickChart');
+    if (!chartElement || !chartElement.data) {
+        return;
+    }
+    
+    // Find the EMA trace
+    const traceIndex = chartElement.data.findIndex(trace => trace.name === emaName);
+    
+    if (traceIndex >= 0) {
+        // Update visibility
+        Plotly.restyle('candlestickChart', {
+            visible: visible
+        }, traceIndex);
+    }
+}
+
+/**
+ * Detect and draw consolidation zones on the chart
+ */
+async function detectAndDrawConsolidationZones() {
+    if (typeof calculateConsolidationZones !== 'function') {
+        console.error('Consolidation zones calculation function not loaded. Make sure indicators-api.js is included.');
+        return;
+    }
+
+    if (!chartData || !chartData.close || chartData.close.length < 20) {
+        return; // Need at least 20 candles for consolidation zones
+    }
+
+    try {
+        // Calculate consolidation zones using Python backend API
+        const zonesData = await calculateConsolidationZones(chartData, {
+            loopback_period: 14,
+            min_consolidation_length: 5,
+            max_bars_back: 1100
+        });
+
+        if (!zonesData || !zonesData.zones || zonesData.zones.length === 0) {
+            return;
+        }
+
+        // Get chart element
+        const chartElement = document.getElementById('candlestickChart');
+        if (!chartElement || !chartLayout) {
+            return;
+        }
+
+        // Remove existing consolidation zone shapes and annotations
+        if (chartLayout.shapes) {
+            chartLayout.shapes = chartLayout.shapes.filter(shape => 
+                !shape.name || !shape.name.startsWith('consolidation-')
+            );
+        }
+        if (chartLayout.annotations) {
+            chartLayout.annotations = chartLayout.annotations.filter(annotation => 
+                !annotation.name || !annotation.name.startsWith('consolidation-label-')
+            );
+        }
+
+        // Draw consolidation zones as rectangles
+        zonesData.zones.forEach((zone, index) => {
+            const startIndex = zone.startIndex;
+            const endIndex = zone.endIndex;
+            
+            if (startIndex < 0 || endIndex < 0 || 
+                startIndex >= chartData.x.length || endIndex >= chartData.x.length ||
+                startIndex > endIndex) {
+                return;
+            }
+
+            const startTime = new Date(chartData.x[startIndex]);
+            const endTime = new Date(chartData.x[endIndex]);
+            const zoneHigh = zone.high;
+            const zoneLow = zone.low;
+
+            // Determine color based on breakout
+            let fillColor = 'rgba(59, 130, 246, 0.15)'; // Blue (default)
+            let borderColor = 'rgba(59, 130, 246, 0.6)';
+            
+            if (zone.breakoutUp) {
+                fillColor = 'rgba(16, 185, 129, 0.15)'; // Green for upward breakout
+                borderColor = 'rgba(16, 185, 129, 0.6)';
+            } else if (zone.breakoutDown) {
+                fillColor = 'rgba(239, 68, 68, 0.15)'; // Red for downward breakout
+                borderColor = 'rgba(239, 68, 68, 0.6)';
+            }
+
+            // Add rectangle shape for consolidation zone
+            chartLayout.shapes.push({
+                type: 'rect',
+                xref: 'x',
+                yref: 'y',
+                x0: startTime,
+                y0: zoneLow,
+                x1: endTime,
+                y1: zoneHigh,
+                fillcolor: fillColor,
+                line: {
+                    color: borderColor,
+                    width: 2,
+                    dash: 'dash' // Dashed line like the Pine Script
+                },
+                layer: 'below',
+                name: `consolidation-${index}`,
+                opacity: 0.3
+            });
+
+            // Add text label "Range" for consolidation zone
+            // Position label at the middle of the zone, at the top
+            const midTime = new Date((startTime.getTime() + endTime.getTime()) / 2);
+            const labelY = zoneHigh + (zoneHigh - zoneLow) * 0.05; // Slightly above the zone
+            
+            if (!chartLayout.annotations) {
+                chartLayout.annotations = [];
+            }
+            
+            chartLayout.annotations.push({
+                x: midTime,
+                y: labelY,
+                text: 'Range',
+                showarrow: false,
+                xref: 'x',
+                yref: 'y',
+                xanchor: 'center',
+                yanchor: 'bottom',
+                font: {
+                    color: borderColor,
+                    size: 12,
+                    family: 'Arial, sans-serif',
+                    weight: 'bold'
+                },
+                bgcolor: 'rgba(255, 255, 255, 0.8)',
+                bordercolor: borderColor,
+                borderwidth: 1,
+                borderpad: 4,
+                name: `consolidation-label-${index}`
+            });
+        });
+
+        // Update chart with consolidation zones (shapes and annotations)
+        const updateData = {};
+        if (chartLayout.shapes && chartLayout.shapes.length > 0) {
+            updateData.shapes = chartLayout.shapes;
+        }
+        if (chartLayout.annotations && chartLayout.annotations.length > 0) {
+            updateData.annotations = chartLayout.annotations;
+        }
+        
+        if (Object.keys(updateData).length > 0) {
+            Plotly.relayout('candlestickChart', updateData).catch(err => {
+                console.error('❌ Error updating consolidation zones:', err);
+            });
+        }
+
+        console.log(`✅ Consolidation zones calculated and rendered: ${zonesData.zones.length} zones`);
+    } catch (error) {
+        console.error('❌ Error in consolidation zones calculation:', error);
     }
 }
 
@@ -778,13 +1156,29 @@ async function initializeChart() {
     // Detect and draw swings
     await detectAndDrawSwings();
 
-    Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(() => {
+    // Calculate dynamic height based on viewport
+    const chartElement = document.getElementById('candlestickChart');
+    if (chartElement) {
+        // Use container's available height (viewport height minus header and info panel)
+        const headerHeight = document.querySelector('header')?.offsetHeight || 100;
+        const infoPanelHeight = document.querySelector('.info-panel')?.offsetHeight || 100;
+        const availableHeight = window.innerHeight - headerHeight - infoPanelHeight - 40; // 40px for padding
+        chartLayout.height = Math.max(400, availableHeight); // Minimum 400px
+    }
+    
+    Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(async () => {
         // Ensure shapes are applied after initial plot
         if (chartLayout.shapes && chartLayout.shapes.length > 0) {
             Plotly.relayout('candlestickChart', { shapes: chartLayout.shapes });
         }
         // Adjust draglayer after chart is rendered
         adjustDragLayerSize();
+        
+        // Draw EMA indicators after chart is created
+        await detectAndDrawEMAs();
+        
+        // Draw consolidation zones after chart is created
+        await detectAndDrawConsolidationZones();
         
         // Also adjust on relayout events (when zooming/panning)
         const chartElement = document.getElementById('candlestickChart');
@@ -829,6 +1223,34 @@ function setupEventListeners() {
 
     startStopBtn.addEventListener('click', toggleUpdate);
     resetBtn.addEventListener('click', resetChart);
+    
+    // EMA controls event listeners
+    const emaALengthInput = document.getElementById('emaALength');
+    const emaBLengthInput = document.getElementById('emaBLength');
+    const showEMA_A = document.getElementById('showEMA_A');
+    const showEMA_B = document.getElementById('showEMA_B');
+    
+    // Update EMAs when length changes
+    emaALengthInput.addEventListener('change', async () => {
+        if (chartData && chartData.close.length > 0) {
+            await detectAndDrawEMAs();
+        }
+    });
+    
+    emaBLengthInput.addEventListener('change', async () => {
+        if (chartData && chartData.close.length > 0) {
+            await detectAndDrawEMAs();
+        }
+    });
+    
+    // Toggle EMA visibility
+    showEMA_A.addEventListener('change', () => {
+        toggleEMAVisibility('A', showEMA_A.checked);
+    });
+    
+    showEMA_B.addEventListener('change', () => {
+        toggleEMAVisibility('B', showEMA_B.checked);
+    });
 }
 
 /**
@@ -1136,6 +1558,8 @@ async function updateChartDisplay() {
         console.log('Chart not initialized, creating new chart');
         Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(() => {
             adjustDragLayerSize();
+            // Draw EMA indicators after chart is created
+            detectAndDrawEMAs();
         });
         return;
     }
@@ -1145,29 +1569,47 @@ async function updateChartDisplay() {
     
     // Detect and draw swings
     await detectAndDrawSwings();
-
+    
     // Use Plotly.react for better updates (recreates the chart efficiently)
     try {
         if (typeof Plotly.react === 'function') {
-            Plotly.react('candlestickChart', traces, chartLayout, chartConfig).then(() => {
+            Plotly.react('candlestickChart', traces, chartLayout, chartConfig).then(async () => {
                 adjustDragLayerSize();
                 // Ensure shapes are applied after chart update
                 if (chartLayout.shapes && chartLayout.shapes.length > 0) {
                     Plotly.relayout('candlestickChart', { shapes: chartLayout.shapes });
                 }
+                // Update EMA indicators after chart update (async)
+        await detectAndDrawEMAs();
+        // Update consolidation zones after chart update (async)
+        await detectAndDrawConsolidationZones();
+        // Update phase detection after chart update (async)
+        await detectAndDrawPhases();
             });
         } else {
             // Fallback: use Plotly.redraw or recreate chart
             // Plotly.update doesn't work well with candlestick charts
-            Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(() => {
+            Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(async () => {
                 adjustDragLayerSize();
+                // Update EMA indicators after chart update (async)
+        await detectAndDrawEMAs();
+        // Update consolidation zones after chart update (async)
+        await detectAndDrawConsolidationZones();
+        // Update phase detection after chart update (async)
+        await detectAndDrawPhases();
             });
         }
     } catch (error) {
         console.error('Error updating chart:', error);
         // Last resort: recreate the chart
-        Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(() => {
+        Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(async () => {
             adjustDragLayerSize();
+            // Update EMA indicators after chart update (async)
+        await detectAndDrawEMAs();
+        // Update consolidation zones after chart update (async)
+        await detectAndDrawConsolidationZones();
+            // Update phase detection after chart update (async)
+            await detectAndDrawPhases();
         });
     }
 }
@@ -1535,8 +1977,16 @@ function setupYAxisZoomControls() {
 
 // Handle window resize
 window.addEventListener('resize', () => {
-    if (document.getElementById('candlestickChart')) {
+    const chartElement = document.getElementById('candlestickChart');
+    if (chartElement) {
+        // Recalculate height on resize
+        const headerHeight = document.querySelector('header')?.offsetHeight || 100;
+        const infoPanelHeight = document.querySelector('.info-panel')?.offsetHeight || 100;
+        const availableHeight = window.innerHeight - headerHeight - infoPanelHeight - 40;
+        chartLayout.height = Math.max(400, availableHeight);
+        
         Plotly.Plots.resize('candlestickChart');
+        Plotly.relayout('candlestickChart', { height: chartLayout.height });
     }
 });
 

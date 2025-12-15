@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-time Candlestick Dashboard</title>
+    <link rel="stylesheet" href="test-chart.css">
+    <!-- Plotly.js CDN -->
+    <script src="https://cdn.plot.ly/plotly-2.26.0.min.js"></script>
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <h1>Real-time Candlestick Dashboard</h1>
+            <div class="controls">
+                <select id="symbolSelect">
+                    <option value="BTCUSDT">BTC/USDT</option>
+                    <option value="ETHUSDT">ETH/USDT</option>
+                    <option value="XAUUSD">XAU/USD</option>
+                    <option value="EURUSD">EUR/USD</option>
+                </select>
+                <select id="timeframeSelect">
+                    <option value="1m">1 Minute</option>
+                    <option value="5m">5 Minutes</option>
+                    <option value="15m">15 Minutes</option>
+                    <option value="1h" selected>1 Hour</option>
+                    <option value="4h">4 Hours</option>
+                    <option value="1d">1 Day</option>
+                </select>
+                <button id="startStopBtn" class="btn btn-primary">Start</button>
+                <button id="resetBtn" class="btn btn-secondary">Reset</button>
+            </div>
+        </header>
+
+        <div class="chart-container">
+            <div id="candlestickChart"></div>
+        </div>
+
+        <div class="info-panel">
+            <div class="info-card">
+                <h3>Current Price</h3>
+                <p id="currentPrice" class="price">--</p>
+            </div>
+            <div class="info-card">
+                <h3>24h Change</h3>
+                <p id="priceChange" class="change">--</p>
+            </div>
+            <div class="info-card">
+                <h3>Volume</h3>
+                <p id="volume">--</p>
+            </div>
+            <div class="info-card">
+                <h3>Status</h3>
+                <p id="status" class="status">Stopped</p>
+            </div>
+        </div>
+    </div>
+    <script src="indicators/swing-detection.js"></script>
+    <script src="indicators/phase-detection.js"></script>
+    <script src="indicators-api.js"></script>
+    <script src="test-chart.js"></script>
+</body>
+
+</html>

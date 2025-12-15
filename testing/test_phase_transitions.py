@@ -10,7 +10,7 @@ import os
 project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, project_root)
 
-from testing.indicators.phase_detection import detect_market_phases, PhaseConfig
+from testing.algos.phase_detection import detect_market_phases, PhaseConfig
 
 def test_phase_transitions():
     """Test that phase detection follows the expected cycle"""

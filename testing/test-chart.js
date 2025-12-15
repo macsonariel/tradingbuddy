@@ -216,17 +216,21 @@ async function detectAndDrawSwings() {
         console.log(`📊 Found ${chochCount} Change of Character (CHOCH) events`);
     }
     
-    // Detect and draw market phases
-    // DISABLED: Phase detection disabled
-    await detectAndDrawPhases();
+    // DISABLED: All other drawings disabled for volatility testing
+    // await detectAndDrawPhases();
+    // await detectAndDrawEMAs();
+    // await detectAndDrawConsolidationZones();
     
-    // Detect and draw EMA indicators
-    await detectAndDrawEMAs();
+    // DISABLED: Volatility detection drawings
+    // await detectAndDrawVolatility();
     
-    // Detect and draw consolidation zones
-    await detectAndDrawConsolidationZones();
+    // Detect and draw key levels
+    await detectAndDrawKeyLevels();
     
-    // Detect and draw momentum highlights
+    // Detect and draw events
+    await detectAndDrawEvents();
+    
+    // DISABLED: Momentum and volume highlights
     // COMMENTED OUT: Momentum rectangles disabled
     // await detectAndDrawMomentum();
     
@@ -243,6 +247,304 @@ async function detectAndDrawSwings() {
         }).catch(err => {
             console.error('❌ Error updating swings:', err);
         });
+    }
+}
+
+/**
+ * Detect and draw key price levels on the chart
+ */
+async function detectAndDrawKeyLevels() {
+    if (typeof detectKeyLevels !== 'function') {
+        console.error('Key levels detection function not loaded. Make sure indicators-api.js is included.');
+        return;
+    }
+
+    if (!chartData || !chartData.close || chartData.close.length < 20) {
+        return; // Need at least 20 candles for key levels analysis
+    }
+
+    try {
+        // Detect key levels using Python backend API
+        const keyLevelsData = await detectKeyLevels(chartData, {
+            timeframe: "1h",
+            lookback_period: 50,
+            consolidation_lookback: 20,
+            min_touches: 2,
+            price_tolerance: 0.002,
+            structural_swing_sensitivity: 1.0,
+            consolidation_distance_pct: 0.005  // 0.5% - consolidate levels within this distance
+        });
+
+        if (!keyLevelsData || !keyLevelsData.keyLevels) {
+            console.log('No key levels data to display');
+            return;
+        }
+
+        // Check if key levels rendering module is loaded
+        if (typeof renderKeyLevels === 'undefined') {
+            console.error('Key levels rendering module not loaded. Make sure key-levels-detection.js is included.');
+            return;
+        }
+
+        // Remove existing key level shapes and annotations
+        if (chartLayout.shapes) {
+            chartLayout.shapes = chartLayout.shapes.filter(shape => 
+                !shape.name || !shape.name.startsWith('key-level-')
+            );
+        }
+        if (chartLayout.annotations) {
+            chartLayout.annotations = chartLayout.annotations.filter(annotation => 
+                !annotation.name || !annotation.name.startsWith('key-level-label-')
+            );
+        }
+
+        // Render key levels using the rendering module
+        const renderResult = renderKeyLevels(
+            keyLevelsData,
+            chartData,
+            chartLayout,
+            {
+                showImmediateResistance: true,
+                showImmediateSupport: true,
+                showStructuralHigh: true,
+                showStructuralLow: true,
+                showLabels: true,
+                lineWidth: 2,
+                fontSize: 11
+            }
+        );
+
+        console.log(`\n✅ Key Levels Summary:`);
+        console.log(`   • Total levels: ${renderResult.count}`);
+        console.log(`   • Immediate Resistance: ${renderResult.immediateResistance}`);
+        console.log(`   • Immediate Support: ${renderResult.immediateSupport}`);
+        console.log(`   • Structural Highs: ${renderResult.structuralHigh}`);
+        console.log(`   • Structural Lows: ${renderResult.structuralLow}`);
+        console.log(`========================================\n`);
+
+        // Update the chart to show the new shapes and annotations
+        const updateData = {};
+        if (renderResult.shapes.length > 0) {
+            updateData.shapes = chartLayout.shapes;
+        }
+        if (renderResult.annotations.length > 0) {
+            updateData.annotations = chartLayout.annotations;
+        }
+        
+        if (Object.keys(updateData).length > 0) {
+            Plotly.relayout('candlestickChart', updateData).catch(err => {
+                console.error('❌ Error updating key levels:', err);
+            });
+        }
+    } catch (error) {
+        console.error('❌ Error in key levels detection:', error);
+    }
+}
+
+/**
+ * Detect and draw trading events on the chart
+ */
+async function detectAndDrawEvents() {
+    if (typeof detectEvents !== 'function') {
+        console.error('Events detection function not loaded. Make sure indicators-api.js is included.');
+        return;
+    }
+
+    if (!chartData || !chartData.close || chartData.close.length < 20) {
+        return; // Need at least 20 candles for events analysis
+    }
+
+    try {
+        // Detect events using Python backend API
+        const eventsData = await detectEvents(chartData, {
+            timeframe: "1h",
+            swing_sensitivity: 1.0,
+            structure_break_lookback: 10,
+            range_break_attempt_lookback: 5,
+            momentum_shift_lookback: 5,
+            momentum_threshold: 0.02,
+            consolidation_lookback: 20,
+            min_consolidation_length: 5,
+            price_tolerance: 0.002,
+            detect_multiple_range_attempts: false,
+            recent_threshold: 3,
+            use_volume_for_range_confidence: false
+        });
+
+        if (!eventsData || !eventsData.eventDetails) {
+            console.log('No events data to display');
+            return;
+        }
+
+        // Check if events rendering module is loaded
+        if (typeof renderEvents === 'undefined') {
+            console.error('Events rendering module not loaded. Make sure events-detection.js is included.');
+            return;
+        }
+
+        // Remove existing event shapes and annotations
+        if (chartLayout.shapes) {
+            chartLayout.shapes = chartLayout.shapes.filter(shape => 
+                !shape.name || !shape.name.startsWith('event-')
+            );
+        }
+        if (chartLayout.annotations) {
+            chartLayout.annotations = chartLayout.annotations.filter(annotation => 
+                !annotation.name || !annotation.name.startsWith('event-label-')
+            );
+        }
+
+        // Render events using the rendering module
+        const renderResult = renderEvents(
+            eventsData,
+            chartData,
+            chartLayout,
+            {
+                showStructureBreaks: true,
+                showRangeBreakAttempts: true,
+                showMomentumShifts: true,
+                showLabels: true,
+                markerSize: 12,
+                fontSize: 10
+            }
+        );
+
+        console.log(`\n✅ Events Summary:`);
+        console.log(`   • Total events: ${renderResult.count}`);
+        console.log(`   • Structure Breaks: ${renderResult.structureBreaks} (BOS/CHOCH)`);
+        console.log(`   • Range Break Attempts: ${renderResult.rangeBreakAttempts} (Up/Down)`);
+        console.log(`   • Momentum Shifts: ${renderResult.momentumShifts} (Bullish/Bearish/Neutral)`);
+        console.log(`   • Active Events: ${eventsData.events.structureBreak ? 'Structure Break ' : ''}${eventsData.events.rangeBreakAttempt ? 'Range Break ' : ''}${eventsData.events.momentumShift ? 'Momentum Shift' : ''}`);
+        
+        // Log detailed event breakdown
+        if (eventsData.eventDetails) {
+            if (eventsData.eventDetails.structureBreaks && eventsData.eventDetails.structureBreaks.length > 0) {
+                console.log(`   • Structure Break Details:`);
+                eventsData.eventDetails.structureBreaks.forEach(evt => {
+                    console.log(`     - ${evt.subtype} at bar ${evt.index} (${evt.barsAgo} bars ago)`);
+                });
+            }
+            if (eventsData.eventDetails.rangeBreakAttempts && eventsData.eventDetails.rangeBreakAttempts.length > 0) {
+                console.log(`   • Range Break Details:`);
+                eventsData.eventDetails.rangeBreakAttempts.forEach(evt => {
+                    console.log(`     - ${evt.subtype} at bar ${evt.index} (${evt.barsAgo} bars ago)`);
+                });
+            }
+            if (eventsData.eventDetails.momentumShifts && eventsData.eventDetails.momentumShifts.length > 0) {
+                console.log(`   • Momentum Shift Details:`);
+                eventsData.eventDetails.momentumShifts.forEach(evt => {
+                    console.log(`     - ${evt.subtype} at bar ${evt.index} (${evt.barsAgo} bars ago)`);
+                });
+            }
+        }
+        console.log(`========================================\n`);
+
+        // Update the chart to show the new shapes and annotations
+        const updateData = {};
+        if (renderResult.shapes.length > 0) {
+            updateData.shapes = chartLayout.shapes;
+        }
+        if (renderResult.annotations.length > 0) {
+            updateData.annotations = chartLayout.annotations;
+        }
+        
+        if (Object.keys(updateData).length > 0) {
+            Plotly.relayout('candlestickChart', updateData).catch(err => {
+                console.error('❌ Error updating events:', err);
+            });
+        }
+    } catch (error) {
+        console.error('❌ Error in events detection:', error);
+    }
+}
+
+/**
+ * Detect and draw volatility analysis on the chart (DISABLED)
+ */
+async function detectAndDrawVolatility() {
+    if (typeof calculateVolatility !== 'function') {
+        console.error('Volatility calculation function not loaded. Make sure indicators-api.js is included.');
+        return;
+    }
+
+    if (!chartData || !chartData.close || chartData.close.length < 20) {
+        return; // Need at least 20 candles for volatility analysis
+    }
+
+    try {
+        // Calculate volatility using Python backend API
+        const volatilityResults = await calculateVolatility(chartData, {
+            vol_window: 20,
+            atr_window: 14,
+            regime_window: 100,
+            compression_threshold: 0.6,
+            expansion_threshold: 1.4,
+            annualization_factor: 252.0
+        });
+
+        if (!volatilityResults || volatilityResults.length === 0) {
+            console.log('No volatility results to display');
+            return;
+        }
+
+        // Check if volatility rendering module is loaded
+        if (typeof renderVolatility === 'undefined') {
+            console.error('Volatility rendering module not loaded. Make sure volatility-detection.js is included.');
+            return;
+        }
+
+        // Remove existing volatility shapes and annotations
+        if (chartLayout.shapes) {
+            chartLayout.shapes = chartLayout.shapes.filter(shape => 
+                !shape.name || !shape.name.startsWith('volatility-')
+            );
+        }
+        if (chartLayout.annotations) {
+            chartLayout.annotations = chartLayout.annotations.filter(annotation => 
+                !annotation.name || !annotation.name.startsWith('volatility-')
+            );
+        }
+
+        // Render volatility using the rendering module
+        const renderResult = renderVolatility(
+            volatilityResults,
+            chartData,
+            chartLayout,
+            {
+                showRegimeHighlights: true,
+                showCompression: true,
+                showExpansion: true,
+                showBreakout: true,
+                showLabels: true,
+                opacity: 0.3,
+                paddingPercent: 2
+            }
+        );
+
+        console.log(`\n✅ Volatility Analysis Summary:`);
+        console.log(`   • Total highlights: ${renderResult.count}`);
+        console.log(`   • Regimes: ${renderResult.regimeCount}`);
+        console.log(`   • Compressions: ${renderResult.compressionCount}`);
+        console.log(`   • Expansions: ${renderResult.expansionCount}`);
+        console.log(`   • Breakouts: ${renderResult.breakoutCount}`);
+        console.log(`========================================\n`);
+
+        // Update the chart to show the new shapes and annotations
+        const updateData = {};
+        if (renderResult.shapes.length > 0) {
+            updateData.shapes = chartLayout.shapes;
+        }
+        if (renderResult.annotations.length > 0) {
+            updateData.annotations = chartLayout.annotations;
+        }
+        
+        if (Object.keys(updateData).length > 0) {
+            Plotly.relayout('candlestickChart', updateData).catch(err => {
+                console.error('❌ Error updating volatility highlights:', err);
+            });
+        }
+    } catch (error) {
+        console.error('❌ Error in volatility detection:', error);
     }
 }
 
@@ -1153,8 +1455,8 @@ async function initializeChart() {
     // Supply/demand zones disabled for now
     // drawStored1hZones();
     
-    // Detect and draw swings
-    await detectAndDrawSwings();
+    // DISABLED: All other drawings disabled for volatility testing
+    // await detectAndDrawSwings();
 
     // Calculate dynamic height based on viewport
     const chartElement = document.getElementById('candlestickChart');
@@ -1174,11 +1476,19 @@ async function initializeChart() {
         // Adjust draglayer after chart is rendered
         adjustDragLayerSize();
         
-        // Draw EMA indicators after chart is created
-        await detectAndDrawEMAs();
+        // DISABLED: All other drawings disabled for volatility testing
+        // await detectAndDrawEMAs();
+        // await detectAndDrawConsolidationZones();
         
-        // Draw consolidation zones after chart is created
-        await detectAndDrawConsolidationZones();
+        // Draw volatility detection after chart is created
+        // DISABLED: Volatility detection
+        // await detectAndDrawVolatility();
+        
+        // Draw key levels after chart update
+        await detectAndDrawKeyLevels();
+        
+        // Draw events after chart is created
+        await detectAndDrawEvents();
         
         // Also adjust on relayout events (when zooming/panning)
         const chartElement = document.getElementById('candlestickChart');
@@ -1556,10 +1866,20 @@ async function updateChartDisplay() {
     const chartElement = document.getElementById('candlestickChart');
     if (!chartElement || !chartElement.data) {
         console.log('Chart not initialized, creating new chart');
-        Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(() => {
+        Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(async () => {
             adjustDragLayerSize();
-            // Draw EMA indicators after chart is created
-            detectAndDrawEMAs();
+            // DISABLED: All other drawings disabled for volatility testing
+            // detectAndDrawEMAs();
+            
+            // Draw volatility detection after chart is created
+            // DISABLED: Volatility detection
+        // await detectAndDrawVolatility();
+        
+        // Draw key levels after chart update
+        await detectAndDrawKeyLevels();
+        
+        // Draw events after chart is created
+        await detectAndDrawEvents();
         });
         return;
     }
@@ -1567,8 +1887,8 @@ async function updateChartDisplay() {
     // Supply/demand zones disabled for now
     // drawStored1hZones();
     
-    // Detect and draw swings
-    await detectAndDrawSwings();
+    // DISABLED: All other drawings disabled for volatility testing
+    // await detectAndDrawSwings();
     
     // Use Plotly.react for better updates (recreates the chart efficiently)
     try {
@@ -1579,24 +1899,38 @@ async function updateChartDisplay() {
                 if (chartLayout.shapes && chartLayout.shapes.length > 0) {
                     Plotly.relayout('candlestickChart', { shapes: chartLayout.shapes });
                 }
-                // Update EMA indicators after chart update (async)
-        await detectAndDrawEMAs();
-        // Update consolidation zones after chart update (async)
-        await detectAndDrawConsolidationZones();
-        // Update phase detection after chart update (async)
-        await detectAndDrawPhases();
+                // DISABLED: All other drawings disabled for volatility testing
+                // await detectAndDrawEMAs();
+                // await detectAndDrawConsolidationZones();
+                // await detectAndDrawPhases();
+                
+                // DISABLED: Volatility detection
+                // await detectAndDrawVolatility();
+                
+                // Draw key levels after chart update
+                await detectAndDrawKeyLevels();
+        
+        // Draw events after chart is created
+        await detectAndDrawEvents();
             });
         } else {
             // Fallback: use Plotly.redraw or recreate chart
             // Plotly.update doesn't work well with candlestick charts
             Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(async () => {
                 adjustDragLayerSize();
-                // Update EMA indicators after chart update (async)
-        await detectAndDrawEMAs();
-        // Update consolidation zones after chart update (async)
-        await detectAndDrawConsolidationZones();
-        // Update phase detection after chart update (async)
-        await detectAndDrawPhases();
+                // DISABLED: All other drawings disabled for volatility testing
+                // await detectAndDrawEMAs();
+                // await detectAndDrawConsolidationZones();
+                // await detectAndDrawPhases();
+                
+                // DISABLED: Volatility detection
+                // await detectAndDrawVolatility();
+                
+                // Draw key levels after chart update
+                await detectAndDrawKeyLevels();
+        
+        // Draw events after chart is created
+        await detectAndDrawEvents();
             });
         }
     } catch (error) {
@@ -1604,12 +1938,20 @@ async function updateChartDisplay() {
         // Last resort: recreate the chart
         Plotly.newPlot('candlestickChart', traces, chartLayout, chartConfig).then(async () => {
             adjustDragLayerSize();
-            // Update EMA indicators after chart update (async)
-        await detectAndDrawEMAs();
-        // Update consolidation zones after chart update (async)
-        await detectAndDrawConsolidationZones();
-            // Update phase detection after chart update (async)
-            await detectAndDrawPhases();
+            // DISABLED: All other drawings disabled for volatility testing
+            // await detectAndDrawEMAs();
+            // await detectAndDrawConsolidationZones();
+            // await detectAndDrawPhases();
+            
+            // Update volatility detection after chart update
+            // DISABLED: Volatility detection
+        // await detectAndDrawVolatility();
+        
+        // Draw key levels after chart update
+        await detectAndDrawKeyLevels();
+        
+        // Draw events after chart is created
+        await detectAndDrawEvents();
         });
     }
 }

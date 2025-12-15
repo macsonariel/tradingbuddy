@@ -566,7 +566,7 @@ def calculate_multi_timeframe_momentum(
     Returns:
         Dictionary with timeframe keys and momentum arrays as values
     """
-    from testing.indicators.swing_detection import aggregate_candles, TIMEFRAME_TO_MINUTES
+    from testing.algos.swing_detection import aggregate_candles, TIMEFRAME_TO_MINUTES
     
     result = {}
     

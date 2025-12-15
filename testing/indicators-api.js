@@ -351,6 +351,190 @@ async function calculateConsolidationZones(chartData, options = {}) {
 }
 
 /**
+ * Calculate volatility analysis from chart data using Python backend
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {Object} options - Volatility detection configuration options
+ * @param {number} options.vol_window - Window for realized volatility calculation (default: 20)
+ * @param {number} options.atr_window - Window for ATR calculation (default: 14)
+ * @param {number} options.regime_window - Window for baseline volatility calculation (default: 100)
+ * @param {number} options.compression_threshold - Threshold for compression detection (default: 0.6)
+ * @param {number} options.expansion_threshold - Threshold for expansion detection (default: 1.4)
+ * @param {number} options.annualization_factor - Trading days per year (default: 252.0)
+ * @returns {Promise<Array>} Array of volatility result objects
+ */
+/**
+ * Detect key price levels (immediate support/resistance and structural highs/lows) using Python backend
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {Object} options - Key levels configuration options
+ * @param {string} options.timeframe - Timeframe (default: "1h")
+ * @param {number} options.lookback_period - Lookback period (default: 50)
+ * @param {number} options.consolidation_lookback - Consolidation lookback (default: 20)
+ * @param {number} options.min_touches - Minimum touches (default: 2)
+ * @param {number} options.price_tolerance - Price tolerance (default: 0.002)
+ * @param {number} options.structural_swing_sensitivity - Structural swing sensitivity (default: 1.0)
+ * @returns {Promise<Object>} Object with keyLevels containing immediateResistance, immediateSupport, structuralHigh, structuralLow
+ */
+async function detectKeyLevels(chartData, options = {}) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/key-levels-detection`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x || [],
+                    open: chartData.open || [],
+                    high: chartData.high || [],
+                    low: chartData.low || [],
+                    close: chartData.close || [],
+                    volume: chartData.volume || []
+                },
+                timeframe: options.timeframe || "1h",
+                lookback_period: options.lookback_period || 50,
+                consolidation_lookback: options.consolidation_lookback || 20,
+                min_touches: options.min_touches || 2,
+                price_tolerance: options.price_tolerance || 0.002,
+                structural_swing_sensitivity: options.structural_swing_sensitivity || 1.0,
+                consolidation_distance_pct: options.consolidation_distance_pct || 0.005
+            })
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(`Key levels detection endpoint not found. Please restart the backend server to register the new endpoint.`);
+            }
+            const error = await response.json();
+            throw new Error(`Key levels detection failed: ${error.detail || response.statusText}`);
+        }
+
+        const keyLevels = await response.json();
+        return keyLevels;
+    } catch (error) {
+        console.error('❌ Error detecting key levels:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+/**
+ * Detect trading events (structure breaks, range break attempts, momentum shifts) using Python backend
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {Object} options - Events detection configuration options
+ * @param {string} options.timeframe - Timeframe (default: "1h")
+ * @param {number} options.swing_sensitivity - Swing sensitivity (default: 1.0)
+ * @param {number} options.structure_break_lookback - Structure break lookback (default: 10)
+ * @param {number} options.range_break_attempt_lookback - Range break lookback (default: 5)
+ * @param {number} options.momentum_shift_lookback - Momentum shift lookback (default: 5)
+ * @param {number} options.momentum_threshold - Momentum threshold (default: 0.02)
+ * @param {number} options.consolidation_lookback - Consolidation lookback (default: 20)
+ * @param {number} options.min_consolidation_length - Min consolidation length (default: 5)
+ * @param {number} options.price_tolerance - Price tolerance (default: 0.002)
+ * @param {boolean} options.detect_multiple_range_attempts - Detect multiple attempts (default: false)
+ * @param {number} options.recent_threshold - Recent threshold (default: 3)
+ * @param {boolean} options.use_volume_for_range_confidence - Use volume for confidence (default: false)
+ * @returns {Promise<Object>} Object with events and eventDetails
+ */
+async function detectEvents(chartData, options = {}) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/events-detection`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x || [],
+                    open: chartData.open || [],
+                    high: chartData.high || [],
+                    low: chartData.low || [],
+                    close: chartData.close || [],
+                    volume: chartData.volume || []
+                },
+                timeframe: options.timeframe || "1h",
+                swing_sensitivity: options.swing_sensitivity || 1.0,
+                structure_break_lookback: options.structure_break_lookback || 10,
+                range_break_attempt_lookback: options.range_break_attempt_lookback || 5,
+                momentum_shift_lookback: options.momentum_shift_lookback || 5,
+                momentum_threshold: options.momentum_threshold || 0.02,
+                consolidation_lookback: options.consolidation_lookback || 20,
+                min_consolidation_length: options.min_consolidation_length || 5,
+                price_tolerance: options.price_tolerance || 0.002,
+                detect_multiple_range_attempts: options.detect_multiple_range_attempts || false,
+                recent_threshold: options.recent_threshold || 3,
+                use_volume_for_range_confidence: options.use_volume_for_range_confidence || false
+            })
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(`Events detection endpoint not found. Please restart the backend server to register the new endpoint.`);
+            }
+            const error = await response.json();
+            throw new Error(`Events detection failed: ${error.detail || response.statusText}`);
+        }
+
+        const events = await response.json();
+        return events;
+    } catch (error) {
+        console.error('❌ Error detecting events:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+async function calculateVolatility(chartData, options = {}) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/volatility-detection`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x || [],
+                    open: chartData.open || [],
+                    high: chartData.high || [],
+                    low: chartData.low || [],
+                    close: chartData.close || [],
+                    volume: chartData.volume || []
+                },
+                vol_window: options.vol_window || 20,
+                atr_window: options.atr_window || 14,
+                regime_window: options.regime_window || 100,
+                compression_threshold: options.compression_threshold || 0.6,
+                expansion_threshold: options.expansion_threshold || 1.4,
+                annualization_factor: options.annualization_factor || 252.0
+            })
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(`Volatility detection endpoint not found. Please restart the backend server to register the new endpoint.`);
+            }
+            const error = await response.json();
+            throw new Error(`Volatility detection failed: ${error.detail || response.statusText}`);
+        }
+
+        const volatilityData = await response.json();
+        return volatilityData;
+    } catch (error) {
+        console.error('❌ Error calculating volatility:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+/**
  * Check if indicators API is available
  * @returns {Promise<boolean>} True if API is available
  */

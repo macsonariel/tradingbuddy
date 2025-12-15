@@ -17,10 +17,13 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 # Import Python detection modules
-from testing.indicators.swing_detection import detect_swing_structure
-from testing.indicators.phase_detection import detect_market_phases
-from testing.indicators.momentum_detection import calculate_momentum
-from testing.indicators.volume_detection import calculate_volume_analysis, VolumeConfig
+from testing.algos.swing_detection import detect_swing_structure
+from testing.algos.phase_detection import detect_market_phases
+from testing.algos.momentum_detection import calculate_momentum
+from testing.algos.volume_detection import calculate_volume_analysis, VolumeConfig
+from testing.algos.volatility_detection import calculate_volatility_analysis, VolatilityConfig
+from testing.algos.key_levels_detection import detect_key_levels, KeyLevelsConfig
+from testing.algos.events_detection import detect_events, EventsConfig
 from testing.indicators.ema_indicator import calculate_double_ema, EMAConfig
 from testing.indicators.consolidation_zones import calculate_consolidation_zones, ConsolidationConfig
 
@@ -94,6 +97,17 @@ class ConsolidationZonesRequest(BaseModel):
     max_bars_back: int = 1100  # Maximum bars to look back
 
 
+class VolatilityDetectionRequest(BaseModel):
+    """Volatility detection request model"""
+    chartData: ChartDataRequest
+    vol_window: int = 20  # Window for realized volatility calculation
+    atr_window: int = 14  # Window for ATR calculation
+    regime_window: int = 100  # Window for baseline volatility calculation
+    compression_threshold: float = 0.6  # Threshold for compression detection
+    expansion_threshold: float = 1.4  # Threshold for expansion detection
+    annualization_factor: float = 252.0  # Trading days per year
+
+
 @router.post("/swing-detection")
 async def detect_swings(request: SwingDetectionRequest):
     """
@@ -163,7 +177,7 @@ async def detect_phases(request: PhaseDetectionRequest):
         Array of phase objects with type, startIndex, endIndex, confidence
     """
     try:
-        from testing.indicators.phase_detection import PhaseConfig, detect_market_phases
+        from testing.algos.phase_detection import PhaseConfig, detect_market_phases
         
         # Prepare chart data (required)
         chart_data = {
@@ -493,6 +507,201 @@ async def calculate_consolidation_zones_endpoint(request: ConsolidationZonesRequ
         error_traceback = traceback.format_exc()
         print(f"Consolidation zones calculation error traceback:\n{error_traceback}")
         raise HTTPException(status_code=500, detail=f"Consolidation zones calculation error: {str(e)}")
+
+
+@router.post("/volatility-detection")
+async def detect_volatility(request: VolatilityDetectionRequest):
+    """
+    Calculate volatility analysis
+    
+    Args:
+        request: VolatilityDetectionRequest with chartData and volatility configuration
+    
+    Returns:
+        List of VolatilityResult objects with volatility metrics for each candle
+    """
+    try:
+        # Convert request to dictionary format
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or []
+        }
+        
+        # Create volatility config
+        config = VolatilityConfig(
+            vol_window=request.vol_window,
+            atr_window=request.atr_window,
+            regime_window=request.regime_window,
+            compression_threshold=request.compression_threshold,
+            expansion_threshold=request.expansion_threshold,
+            annualization_factor=request.annualization_factor,
+            verbose=False
+        )
+        
+        # Call Python volatility calculation
+        volatility_results = calculate_volatility_analysis(chart_data, config)
+        
+        # Convert results to JSON-serializable format
+        result = []
+        for vol_result in volatility_results:
+            result.append({
+                "index": vol_result.get("index"),
+                "logReturn": vol_result.get("logReturn"),
+                "realizedVol": vol_result.get("realizedVol"),
+                "atr": vol_result.get("atr"),
+                "atrPct": vol_result.get("atrPct"),
+                "volRatio": vol_result.get("volRatio"),
+                "volRegime": vol_result.get("volRegime"),
+                "volCompression": vol_result.get("volCompression", False),
+                "volExpansion": vol_result.get("volExpansion", False),
+                "volatilityBreakout": vol_result.get("volatilityBreakout", False),
+                "timestamp": vol_result.get("timestamp")
+            })
+        
+        return result
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Volatility detection error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=f"Volatility detection error: {str(e)}")
+
+
+class KeyLevelsDetectionRequest(BaseModel):
+    """Key levels detection request model"""
+    chartData: ChartDataRequest
+    timeframe: str = "1h"
+    lookback_period: int = 50
+    consolidation_lookback: int = 20
+    min_touches: int = 2
+    price_tolerance: float = 0.002
+    structural_swing_sensitivity: float = 1.0
+    consolidation_distance_pct: float = 0.005  # 0.5% - distance threshold for consolidating nearby levels
+    invalidate_broken_levels: bool = True  # Remove levels that are broken by price action
+    respect_bounce_bars: int = 3  # Bars to look ahead for bounce after touch
+    respect_min_bounce_pct: float = 0.001  # 0.1% minimum bounce to count as respect
+    strength_decay_enabled: bool = True  # Enable strength decay for old levels
+    strength_decay_period: int = 20  # Bars after which decay starts
+    strength_decay_rate: float = 0.05  # Strength reduction per decay period
+    min_strength_threshold: float = 0.2  # Minimum strength to keep a level
+
+
+@router.post("/key-levels-detection")
+async def detect_key_levels_endpoint(request: KeyLevelsDetectionRequest):
+    """
+    Detect key price levels (immediate support/resistance and structural highs/lows)
+    
+    Args:
+        request: KeyLevelsDetectionRequest with chartData and configuration
+    
+    Returns:
+        Dictionary with keyLevels containing immediateResistance, immediateSupport,
+        structuralHigh, and structuralLow arrays
+    """
+    try:
+        # Convert request to dictionary format expected by Python module
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume if request.chartData.volume else []
+        }
+        
+        # Create config from request
+        config = KeyLevelsConfig(
+            timeframe=request.timeframe,
+            lookback_period=request.lookback_period,
+            consolidation_lookback=request.consolidation_lookback,
+            min_touches=request.min_touches,
+            price_tolerance=request.price_tolerance,
+            structural_swing_sensitivity=request.structural_swing_sensitivity,
+            consolidation_distance_pct=request.consolidation_distance_pct,
+            invalidate_broken_levels=request.invalidate_broken_levels,
+            respect_bounce_bars=request.respect_bounce_bars,
+            respect_min_bounce_pct=request.respect_min_bounce_pct,
+            strength_decay_enabled=request.strength_decay_enabled,
+            strength_decay_period=request.strength_decay_period,
+            strength_decay_rate=request.strength_decay_rate,
+            min_strength_threshold=request.min_strength_threshold
+        )
+        
+        # Call Python key levels detection
+        result = detect_key_levels(chart_data, config)
+        
+        return result
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Key levels detection error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=f"Key levels detection error: {str(e)}")
+
+
+class EventsDetectionRequest(BaseModel):
+    """Events detection request model"""
+    chartData: ChartDataRequest
+    timeframe: str = "1h"
+    swing_sensitivity: float = 1.0
+    structure_break_lookback: int = 10
+    range_break_attempt_lookback: int = 5
+    momentum_shift_lookback: int = 5
+    momentum_threshold: float = 0.02
+    consolidation_lookback: int = 20
+    min_consolidation_length: int = 5
+    price_tolerance: float = 0.002
+
+
+@router.post("/events-detection")
+async def detect_events_endpoint(request: EventsDetectionRequest):
+    """
+    Detect trading events (structure breaks, range break attempts, momentum shifts)
+    
+    Args:
+        request: EventsDetectionRequest with chartData and configuration
+    
+    Returns:
+        Dictionary with events containing structureBreak, rangeBreakAttempt, momentumShift
+    """
+    try:
+        # Convert request to dictionary format expected by Python module
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume if request.chartData.volume else []
+        }
+        
+        # Create config from request
+        config = EventsConfig(
+            timeframe=request.timeframe,
+            swing_sensitivity=request.swing_sensitivity,
+            structure_break_lookback=request.structure_break_lookback,
+            range_break_attempt_lookback=request.range_break_attempt_lookback,
+            momentum_shift_lookback=request.momentum_shift_lookback,
+            momentum_threshold=request.momentum_threshold,
+            consolidation_lookback=request.consolidation_lookback,
+            min_consolidation_length=request.min_consolidation_length,
+            price_tolerance=request.price_tolerance
+        )
+        
+        # Call Python events detection
+        result = detect_events(chart_data, config)
+        
+        return result
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Events detection error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=f"Events detection error: {str(e)}")
 
 
 @router.get("/health")

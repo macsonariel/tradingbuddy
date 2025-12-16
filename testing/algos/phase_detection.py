@@ -32,6 +32,10 @@ class PhaseResult(TypedDict, total=False):
     strength: float  # 0.0-1.0
     supportingSignals: Dict[str, Any]
     layer: str  # Always 'candle' since we're using candle-based detection
+    startPrice: float  # Price at phase start
+    endPrice: float  # Price at phase end
+    high: float  # Highest price during phase
+    low: float  # Lowest price during phase
 
 
 @dataclass
@@ -77,6 +81,8 @@ def detect_market_phases(
         return []
     
     close_prices = chart_data.get("close", [])
+    high_prices = chart_data.get("high", [])
+    low_prices = chart_data.get("low", [])
     n_candles = len(close_prices)
     
     if n_candles < config.smoothing_period:
@@ -337,18 +343,33 @@ def detect_market_phases(
                             
                             # Only add phase if it passes RSI validation
                             if validate_phase_with_rsi(current_phase, phase_rsi):
+                                # Calculate price information for the phase
+                                phase_end_idx = i - config.confidence_stabilization_bars - 1
+                                phase_start_price = close_prices[current_phase_start] if current_phase_start < len(close_prices) else None
+                                phase_end_price = close_prices[phase_end_idx] if phase_end_idx < len(close_prices) else None
+                                
+                                # Calculate high and low during phase
+                                phase_highs = [high_prices[j] for j in range(current_phase_start, phase_end_idx + 1) if j < len(high_prices) and high_prices[j] is not None]
+                                phase_lows = [low_prices[j] for j in range(current_phase_start, phase_end_idx + 1) if j < len(low_prices) and low_prices[j] is not None]
+                                phase_high = max(phase_highs) if phase_highs else (phase_start_price if phase_start_price else 0.0)
+                                phase_low = min(phase_lows) if phase_lows else (phase_start_price if phase_start_price else 0.0)
+                                
                                 # Use stored confidences for the phase (before stabilization period)
                                 phases.append({
                                     "type": current_phase,
                                     "startIndex": current_phase_start,
-                                    "endIndex": i - config.confidence_stabilization_bars - 1,
+                                    "endIndex": phase_end_idx,
                                     "confidence": sum(phase_confidences) / len(phase_confidences) if phase_confidences else 0.8,
                                     "strength": sum(phase_confidences) / len(phase_confidences) if phase_confidences else 0.8,
                                     "supportingSignals": {
                                         "reason": f"{current_phase} phase detected",
                                         "rsi": phase_rsi
                                     },
-                                    "layer": "candle"
+                                    "layer": "candle",
+                                    "startPrice": phase_start_price if phase_start_price else 0.0,
+                                    "endPrice": phase_end_price if phase_end_price else 0.0,
+                                    "high": phase_high,
+                                    "low": phase_low
                                 })
                             elif config.verbose:
                                 logger.debug(f"Skipping {current_phase} phase (candles {current_phase_start}-{i - config.confidence_stabilization_bars - 1}) - failed RSI validation (RSI={phase_rsi:.2f if phase_rsi else None})")
@@ -379,17 +400,32 @@ def detect_market_phases(
                 # Use confidences from the current phase period
                 avg_phase_confidence = sum(phase_confidences) / len(phase_confidences) if phase_confidences else 0.8
                 
+                # Calculate price information for the phase
+                phase_end_idx = n_candles - 1
+                phase_start_price = close_prices[current_phase_start] if current_phase_start < len(close_prices) else None
+                phase_end_price = close_prices[phase_end_idx] if phase_end_idx < len(close_prices) else None
+                
+                # Calculate high and low during phase
+                phase_highs = [high_prices[j] for j in range(current_phase_start, phase_end_idx + 1) if j < len(high_prices) and high_prices[j] is not None]
+                phase_lows = [low_prices[j] for j in range(current_phase_start, phase_end_idx + 1) if j < len(low_prices) and low_prices[j] is not None]
+                phase_high = max(phase_highs) if phase_highs else (phase_start_price if phase_start_price else 0.0)
+                phase_low = min(phase_lows) if phase_lows else (phase_start_price if phase_start_price else 0.0)
+                
                 phases.append({
                     "type": current_phase,
                     "startIndex": current_phase_start,
-                    "endIndex": n_candles - 1,
+                    "endIndex": phase_end_idx,
                     "confidence": avg_phase_confidence,
                     "strength": avg_phase_confidence,
                     "supportingSignals": {
                         "reason": f"{current_phase} phase detected",
                         "rsi": phase_rsi
                     },
-                    "layer": "candle"
+                    "layer": "candle",
+                    "startPrice": phase_start_price if phase_start_price else 0.0,
+                    "endPrice": phase_end_price if phase_end_price else 0.0,
+                    "high": phase_high,
+                    "low": phase_low
                 })
             elif config.verbose:
                 logger.debug(f"Skipping final {current_phase} phase (candles {current_phase_start}-{n_candles - 1}) - failed RSI validation (RSI={phase_rsi:.2f if phase_rsi else None})")
@@ -425,6 +461,12 @@ def detect_market_phases(
             length_score = min(1.0, zone_length / 20.0)
             confidence = 0.5 + (length_score * 0.2)  # Range: 0.5-0.7
             
+            # Calculate price information for Range phase
+            zone_start_price = close_prices[zone_start] if zone_start < len(close_prices) else zone.get("low", 0)
+            zone_end_price = close_prices[zone_end] if zone_end < len(close_prices) else zone.get("high", 0)
+            zone_high = zone.get("high", 0)
+            zone_low = zone.get("low", 0)
+            
             range_phases.append({
                 "type": "Range",
                 "startIndex": zone_start,
@@ -436,7 +478,11 @@ def detect_market_phases(
                     "zone_high": zone.get("high"),
                     "zone_low": zone.get("low")
                 },
-                "layer": "candle"
+                "layer": "candle",
+                "startPrice": zone_start_price,
+                "endPrice": zone_end_price,
+                "high": zone_high,
+                "low": zone_low
             })
     
     # Add Range phases to the phases list
@@ -466,6 +512,14 @@ def detect_market_phases(
             if current_gap_start is not None:
                 gap_length = i - current_gap_start
                 if gap_length >= config.min_phase_length:
+                    # Calculate price information for Indecision phase
+                    indecision_start_price = close_prices[current_gap_start] if current_gap_start < len(close_prices) else None
+                    indecision_end_price = close_prices[i - 1] if (i - 1) < len(close_prices) else None
+                    indecision_highs = [high_prices[j] for j in range(current_gap_start, i) if j < len(high_prices) and high_prices[j] is not None]
+                    indecision_lows = [low_prices[j] for j in range(current_gap_start, i) if j < len(low_prices) and low_prices[j] is not None]
+                    indecision_high = max(indecision_highs) if indecision_highs else (indecision_start_price if indecision_start_price else 0.0)
+                    indecision_low = min(indecision_lows) if indecision_lows else (indecision_start_price if indecision_start_price else 0.0)
+                    
                     indecision_phases.append({
                         "type": "Indecision",
                         "startIndex": current_gap_start,
@@ -475,7 +529,11 @@ def detect_market_phases(
                         "supportingSignals": {
                             "reason": "Fallback state - not in trend or range"
                         },
-                        "layer": "candle"
+                        "layer": "candle",
+                        "startPrice": indecision_start_price if indecision_start_price else 0.0,
+                        "endPrice": indecision_end_price if indecision_end_price else 0.0,
+                        "high": indecision_high,
+                        "low": indecision_low
                     })
                 current_gap_start = None
     
@@ -483,6 +541,14 @@ def detect_market_phases(
     if current_gap_start is not None:
         gap_length = n_candles - current_gap_start
         if gap_length >= config.min_phase_length:
+            # Calculate price information for Indecision phase
+            indecision_start_price = close_prices[current_gap_start] if current_gap_start < len(close_prices) else None
+            indecision_end_price = close_prices[n_candles - 1] if (n_candles - 1) < len(close_prices) else None
+            indecision_highs = [high_prices[j] for j in range(current_gap_start, n_candles) if j < len(high_prices) and high_prices[j] is not None]
+            indecision_lows = [low_prices[j] for j in range(current_gap_start, n_candles) if j < len(low_prices) and low_prices[j] is not None]
+            indecision_high = max(indecision_highs) if indecision_highs else (indecision_start_price if indecision_start_price else 0.0)
+            indecision_low = min(indecision_lows) if indecision_lows else (indecision_start_price if indecision_start_price else 0.0)
+            
             indecision_phases.append({
                 "type": "Indecision",
                 "startIndex": current_gap_start,
@@ -492,7 +558,11 @@ def detect_market_phases(
                 "supportingSignals": {
                     "reason": "Fallback state - not in trend or range"
                 },
-                "layer": "candle"
+                "layer": "candle",
+                "startPrice": indecision_start_price if indecision_start_price else 0.0,
+                "endPrice": indecision_end_price if indecision_end_price else 0.0,
+                "high": indecision_high,
+                "low": indecision_low
             })
     
     # Add Indecision phases

@@ -609,6 +609,15 @@ def detect_swing_structure(
         Complete swing analysis with structure:
         - Macro swings: uppercase (HH, HL, LH, LL) from next higher TF
         - Micro swings: lowercase (hh, hl, lh, ll) from current TF
+        
+        Each swing is guaranteed to have:
+        - "price": float - The swing price (high for swing highs, low for swing lows)
+        - "timestamp": Any - The timestamp/date when the swing occurred
+        - "type": str - "high" or "low"
+        - "index": int - Candle index
+        - "swingType": str - "macro" or "micro"
+        - "structure": str - Market structure label (HH, HL, LH, LL for macro; hh, hl, lh, ll for micro)
+        - Other optional fields: bos, choch, timeframe, isHigherTF, label
     """
     all_swings = []
     
@@ -746,7 +755,47 @@ def detect_swing_structure(
     # Sort all swings by index to maintain chronological order
     all_swings.sort(key=lambda s: s.get("index", 0))
     
-    return all_swings
+    # Normalize swings to ensure price and timestamp are always present
+    normalized_swings = []
+    for swing in all_swings:
+        normalized_swing = swing.copy()
+        
+        # Ensure price is always present
+        if "price" not in normalized_swing or normalized_swing["price"] is None:
+            # Fallback: get price from candle if available
+            if "candle" in normalized_swing and normalized_swing["candle"]:
+                candle = normalized_swing["candle"]
+                if normalized_swing["type"] == "high":
+                    normalized_swing["price"] = candle.get("high")
+                elif normalized_swing["type"] == "low":
+                    normalized_swing["price"] = candle.get("low")
+            # If still no price, try to get from chart_data
+            if ("price" not in normalized_swing or normalized_swing["price"] is None) and "index" in normalized_swing:
+                swing_index = normalized_swing["index"]
+                if swing_index is not None and swing_index < len(chart_data.get("high", [])):
+                    if normalized_swing["type"] == "high":
+                        normalized_swing["price"] = chart_data["high"][swing_index]
+                    elif normalized_swing["type"] == "low":
+                        normalized_swing["price"] = chart_data["low"][swing_index]
+        
+        # Ensure timestamp is always present
+        if "timestamp" not in normalized_swing or normalized_swing["timestamp"] is None:
+            # Fallback: get timestamp from chart_data using index
+            if "index" in normalized_swing:
+                swing_index = normalized_swing["index"]
+                if swing_index is not None and swing_index < len(chart_data.get("x", [])):
+                    normalized_swing["timestamp"] = chart_data["x"][swing_index]
+        
+        # Ensure both price and timestamp are present before adding
+        if normalized_swing.get("price") is not None and normalized_swing.get("timestamp") is not None:
+            normalized_swings.append(normalized_swing)
+        else:
+            # Log warning if we can't guarantee price/timestamp
+            import logging
+            logger = logging.getLogger(__name__)
+            logger.warning(f"Swing at index {normalized_swing.get('index')} missing price or timestamp, skipping")
+    
+    return normalized_swings
 
 
 def detect_multi_timeframe_swings(

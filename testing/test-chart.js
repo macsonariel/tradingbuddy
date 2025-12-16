@@ -40,6 +40,21 @@ let detectedSwings = [];
 // Store detected phases
 let detectedPhases = [];
 
+// Algorithm render toggles - track which renders are enabled
+const renderStates = {
+    swings: false,
+    macroSwings: false,
+    microSwings: false,
+    phases: false,
+    keyLevels: true,  // Default enabled
+    events: false,
+    volatility: false,
+    momentum: false,
+    volume: false,
+    emas: false,
+    consolidation: false
+};
+
 // Binance API configuration
 const BINANCE_API_BASE = 'https://api.binance.com/api/v3';
 const BINANCE_WS_BASE = 'wss://stream.binance.com:9443/ws';
@@ -141,6 +156,7 @@ const statusEl = document.getElementById('status');
 document.addEventListener('DOMContentLoaded', async () => {
     await initializeChart();
     setupEventListeners();
+    initializeRenderToggles();  // Initialize render toggle buttons
     adjustDragLayerSize();
     setupYAxisZoomControls();
     
@@ -152,7 +168,207 @@ document.addEventListener('DOMContentLoaded', async () => {
 /**
  * Detect and draw swings on the chart
  */
+/**
+ * Initialize render toggle buttons
+ */
+function initializeRenderToggles() {
+    // Set initial button states
+    updateToggleButtonStates();
+    
+    // Add event listeners to all toggle buttons
+    document.getElementById('toggleSwings').addEventListener('click', () => toggleRender('swings'));
+    document.getElementById('toggleMacroSwings').addEventListener('click', () => toggleRender('macroSwings'));
+    document.getElementById('toggleMicroSwings').addEventListener('click', () => toggleRender('microSwings'));
+    document.getElementById('togglePhases').addEventListener('click', () => toggleRender('phases'));
+    document.getElementById('toggleKeyLevels').addEventListener('click', () => toggleRender('keyLevels'));
+    document.getElementById('toggleEvents').addEventListener('click', () => toggleRender('events'));
+    document.getElementById('toggleVolatility').addEventListener('click', () => toggleRender('volatility'));
+    document.getElementById('toggleMomentum').addEventListener('click', () => toggleRender('momentum'));
+    document.getElementById('toggleVolume').addEventListener('click', () => toggleRender('volume'));
+    document.getElementById('toggleEMAs').addEventListener('click', () => toggleRender('emas'));
+    document.getElementById('toggleConsolidation').addEventListener('click', () => toggleRender('consolidation'));
+}
+
+/**
+ * Toggle render state for an algorithm
+ */
+function toggleRender(algoName) {
+    renderStates[algoName] = !renderStates[algoName];
+    updateToggleButtonStates();
+    
+    // If disabling, clear the render from chart
+    if (!renderStates[algoName]) {
+        clearRender(algoName);
+    } else {
+        // If enabling, trigger a redraw
+        updateChartDisplay();
+    }
+}
+
+/**
+ * Update toggle button visual states
+ */
+function updateToggleButtonStates() {
+    const buttonMap = {
+        'swings': 'toggleSwings',
+        'macroSwings': 'toggleMacroSwings',
+        'microSwings': 'toggleMicroSwings',
+        'phases': 'togglePhases',
+        'keyLevels': 'toggleKeyLevels',
+        'events': 'toggleEvents',
+        'volatility': 'toggleVolatility',
+        'momentum': 'toggleMomentum',
+        'volume': 'toggleVolume',
+        'emas': 'toggleEMAs',
+        'consolidation': 'toggleConsolidation'
+    };
+    
+    for (const [algo, buttonId] of Object.entries(buttonMap)) {
+        const button = document.getElementById(buttonId);
+        if (button) {
+            if (renderStates[algo]) {
+                button.classList.add('active');
+            } else {
+                button.classList.remove('active');
+            }
+        }
+    }
+}
+
+/**
+ * Clear render from chart
+ */
+function clearRender(algoName) {
+    if (!chartLayout.shapes) chartLayout.shapes = [];
+    if (!chartLayout.annotations) chartLayout.annotations = [];
+    
+    // Special handling for phases - use the dedicated removePhaseDrawings function
+    if (algoName === 'phases') {
+        // Try multiple methods to clear phases
+        let phasesCleared = false;
+        
+        // Method 1: Use PhaseRenderer.removePhaseDrawings if available
+        if (typeof PhaseRenderer !== 'undefined' && PhaseRenderer.removePhaseDrawings) {
+            PhaseRenderer.removePhaseDrawings(chartLayout);
+            phasesCleared = true;
+        }
+        // Method 2: Use global removePhaseDrawings if available
+        else if (typeof removePhaseDrawings === 'function') {
+            removePhaseDrawings(chartLayout);
+            phasesCleared = true;
+        }
+        
+        // Always use fallback pattern matching to ensure all phases are removed
+        // Filter shapes by name pattern (phases use names like "phase-0-uptrend")
+        const originalShapeCount = chartLayout.shapes.length;
+        chartLayout.shapes = chartLayout.shapes.filter(shape => {
+            const name = shape.name || '';
+            // Remove any shape that starts with "phase-" (phases use names like "phase-0-uptrend")
+            return !name.startsWith('phase-');
+        });
+        const removedShapes = originalShapeCount - chartLayout.shapes.length;
+        if (removedShapes > 0) {
+            console.log(`Cleared ${removedShapes} phase shapes`);
+        }
+        
+        // Filter annotations by name pattern (phases use names like "phase-label-0", "micro-phase-start-0")
+        const originalAnnotationCount = chartLayout.annotations.length;
+        chartLayout.annotations = chartLayout.annotations.filter(annotation => {
+            const name = annotation.name || '';
+            // Remove any annotation that starts with "phase-label-" or "micro-phase-"
+            return !name.startsWith('phase-label-') && !name.startsWith('micro-phase-');
+        });
+        const removedAnnotations = originalAnnotationCount - chartLayout.annotations.length;
+        if (removedAnnotations > 0) {
+            console.log(`Cleared ${removedAnnotations} phase annotations`);
+        }
+    } else if (algoName === 'swings' || algoName === 'macroSwings' || algoName === 'microSwings') {
+        // Special handling for swings - use the dedicated removeSwingDrawings function
+        // Note: Since swing rendering doesn't distinguish macro/micro in names,
+        // we clear all swings and then re-render based on current toggle states
+        if (typeof SwingRenderer !== 'undefined' && SwingRenderer.removeSwingDrawings) {
+            SwingRenderer.removeSwingDrawings(chartLayout);
+        } else if (typeof removeSwingDrawings === 'function') {
+            removeSwingDrawings(chartLayout);
+        }
+        
+        // Always use fallback pattern matching to ensure all swings are removed
+        const originalShapeCount = chartLayout.shapes.length;
+        chartLayout.shapes = chartLayout.shapes.filter(shape => {
+            const name = shape.name || '';
+            // Remove any shape that starts with "swing-line-"
+            return !name.startsWith('swing-line-');
+        });
+        const removedShapes = originalShapeCount - chartLayout.shapes.length;
+        if (removedShapes > 0) {
+            console.log(`Cleared ${removedShapes} swing line shapes`);
+        }
+        
+        // Filter annotations by name pattern (swings use names like "swing-0", "bos-0", "choch-0")
+        const originalAnnotationCount = chartLayout.annotations.length;
+        chartLayout.annotations = chartLayout.annotations.filter(annotation => {
+            const name = annotation.name || '';
+            // Remove any annotation that starts with "swing-", "bos-", or "choch-"
+            return !name.startsWith('swing-') && !name.startsWith('bos-') && !name.startsWith('choch-');
+        });
+        const removedAnnotations = originalAnnotationCount - chartLayout.annotations.length;
+        if (removedAnnotations > 0) {
+            console.log(`Cleared ${removedAnnotations} swing annotations`);
+        }
+        
+        // If any swing toggle is still enabled, re-render with filtered swings
+        if (renderStates.swings || renderStates.macroSwings || renderStates.microSwings) {
+            // Trigger a redraw to show only the enabled swing types
+            detectAndDrawSwings();
+        }
+    } else {
+        // Remove shapes and annotations for other algorithms
+        // We'll filter based on name patterns in shapes/annotations
+        const algoPatterns = {
+            'keyLevels': ['key-level', 'Key Level', 'resistance', 'support', 'structural'],
+            'events': ['event', 'Event', 'BOS', 'CHOCH', 'MOMENTUM', 'RANGE BREAK'],
+            'volatility': ['volatility', 'Volatility', 'vol'],
+            'momentum': ['momentum', 'Momentum', 'MOM'],
+            'volume': ['volume', 'Volume'],
+            'emas': ['EMA', 'ema'],
+            'consolidation': ['consolidation', 'Consolidation', 'Range', 'range']
+        };
+        
+        const patterns = algoPatterns[algoName] || [];
+        
+        // Filter shapes
+        chartLayout.shapes = chartLayout.shapes.filter(shape => {
+            const name = shape.name || '';
+            return !patterns.some(pattern => name.includes(pattern));
+        });
+        
+        // Filter annotations
+        chartLayout.annotations = chartLayout.annotations.filter(annotation => {
+            const name = annotation.name || '';
+            const text = annotation.text || '';
+            return !patterns.some(pattern => name.includes(pattern) || text.includes(pattern));
+        });
+    }
+    
+    // Update chart - force a full relayout to ensure changes are applied
+    const chartElement = document.getElementById('candlestickChart');
+    if (chartElement && chartElement.data) {
+        Plotly.relayout('candlestickChart', {
+            shapes: chartLayout.shapes,
+            annotations: chartLayout.annotations
+        }).then(() => {
+            console.log(`✅ Cleared ${algoName} renders from chart`);
+        }).catch(err => {
+            console.error(`❌ Error clearing ${algoName} renders:`, err);
+        });
+    }
+}
+
 async function detectAndDrawSwings() {
+    // Check if any swing rendering is enabled
+    if (!renderStates.swings && !renderStates.macroSwings && !renderStates.microSwings) {
+        return;
+    }
     // Check if swing detection API function is loaded
     if (typeof detectSwingStructure !== 'function') {
         console.error('Swing detection API not loaded. Make sure indicators-api.js is included.');
@@ -189,26 +405,55 @@ async function detectAndDrawSwings() {
         return;
     }
 
+    // Filter swings based on render states
+    let swingsToRender = detectedSwings;
+    
+    // If specific toggles are set, filter by swingType
+    if (renderStates.macroSwings || renderStates.microSwings) {
+        swingsToRender = detectedSwings.filter(swing => {
+            const swingType = swing.swingType || (swing.isHigherTF ? 'macro' : 'micro');
+            if (renderStates.macroSwings && swingType === 'macro') {
+                return true;
+            }
+            if (renderStates.microSwings && swingType === 'micro') {
+                return true;
+            }
+            return false;
+        });
+    }
+    // If only the general "swings" toggle is on, render all swings
+    else if (renderStates.swings) {
+        swingsToRender = detectedSwings;
+    } else {
+        return; // No swing rendering enabled
+    }
+    
+    if (swingsToRender.length === 0) {
+        return;
+    }
+
     // Render swings using the rendering module
     // This takes results from swing_detection.py and draws them on the chart
-    // DISABLED: Swing drawings are disabled
     const renderResult = swingRenderer.renderSwings(
-        detectedSwings,
+        swingsToRender,
         chartLayout,
         {
-            showLabels: false,
-            showBOS: false,
-            showCHOCH: false,
-            showLines: false,
+            showLabels: true,
+            showBOS: true,
+            showCHOCH: true,
+            showLines: true,
             clearExisting: true
         }
     );
 
     // Count BOS and CHOCH events
-    const bosCount = detectedSwings.filter(s => s.bos).length;
-    const chochCount = detectedSwings.filter(s => s.choch).length;
+    const bosCount = swingsToRender.filter(s => s.bos).length;
+    const chochCount = swingsToRender.filter(s => s.choch).length;
     
-    console.log(`✅ Detected ${detectedSwings.length} swings`);
+    const macroCount = swingsToRender.filter(s => (s.swingType || (s.isHigherTF ? 'macro' : 'micro')) === 'macro').length;
+    const microCount = swingsToRender.filter(s => (s.swingType || (s.isHigherTF ? 'macro' : 'micro')) === 'micro').length;
+    
+    console.log(`✅ Rendered ${swingsToRender.length} swings (${macroCount} macro, ${microCount} micro) out of ${detectedSwings.length} total`);
     if (bosCount > 0) {
         console.log(`📊 Found ${bosCount} Break of Structure (BOS) events`);
     }
@@ -254,6 +499,10 @@ async function detectAndDrawSwings() {
  * Detect and draw key price levels on the chart
  */
 async function detectAndDrawKeyLevels() {
+    // Check if rendering is enabled
+    if (!renderStates.keyLevels) {
+        return;
+    }
     if (typeof detectKeyLevels !== 'function') {
         console.error('Key levels detection function not loaded. Make sure indicators-api.js is included.');
         return;
@@ -345,6 +594,11 @@ async function detectAndDrawKeyLevels() {
  * Detect and draw trading events on the chart
  */
 async function detectAndDrawEvents() {
+    // Check if rendering is enabled
+    if (!renderStates.events) {
+        return;
+    }
+    
     if (typeof detectEvents !== 'function') {
         console.error('Events detection function not loaded. Make sure indicators-api.js is included.');
         return;
@@ -462,6 +716,11 @@ async function detectAndDrawEvents() {
  * Detect and draw volatility analysis on the chart (DISABLED)
  */
 async function detectAndDrawVolatility() {
+    // Check if rendering is enabled
+    if (!renderStates.volatility) {
+        return;
+    }
+    
     if (typeof calculateVolatility !== 'function') {
         console.error('Volatility calculation function not loaded. Make sure indicators-api.js is included.');
         return;
@@ -552,6 +811,11 @@ async function detectAndDrawVolatility() {
  * Detect and draw volume highlights on the chart
  */
 async function detectAndDrawVolume() {
+    // Check if rendering is enabled
+    if (!renderStates.volume) {
+        return;
+    }
+    
     if (typeof detectVolume !== 'function') {
         console.error('Volume detection module not loaded');
         return;
@@ -631,25 +895,24 @@ async function detectAndDrawVolume() {
             }
 
             // Add volume annotation
-            // COMMENTED OUT: Volume labeling temporarily disabled
-            // chartLayout.annotations.push({
-            //     x: timestamp,
-            //     y: annotationY,
-            //     text: `${volumeFormatted}<br>${(volumeRatio * 100).toFixed(0)}%`,
-            //     showarrow: false,
-            //     bgcolor: bgColor,
-            //     bordercolor: borderColor,
-            //     borderwidth: 2,
-            //     font: {
-            //         color: '#ffffff',
-            //         size: 10,
-            //         family: 'Arial, sans-serif',
-            //         weight: 'bold'
-            //     },
-            //     name: `volume-${index}`,
-            //     xref: 'x',
-            //     yref: 'y'
-            // });
+            chartLayout.annotations.push({
+                x: timestamp,
+                y: annotationY,
+                text: `${volumeFormatted}<br>${(volumeRatio * 100).toFixed(0)}%`,
+                showarrow: false,
+                bgcolor: bgColor,
+                bordercolor: borderColor,
+                borderwidth: 2,
+                font: {
+                    color: '#ffffff',
+                    size: 10,
+                    family: 'Arial, sans-serif',
+                    weight: 'bold'
+                },
+                name: `volume-${index}`,
+                xref: 'x',
+                yref: 'y'
+            });
         });
 
         console.log(`✅ Highlighted ${volumeData.length} high volume candlesticks (avg: ${avgVolume.toFixed(0)})`);
@@ -673,6 +936,11 @@ async function detectAndDrawVolume() {
  * COMMENTED OUT: Momentum rectangles disabled
  */
 async function detectAndDrawMomentum() {
+    // Check if rendering is enabled
+    if (!renderStates.momentum) {
+        return;
+    }
+    
     if (typeof detectMomentum !== 'function') {
         console.error('Momentum detection module not loaded');
         return;
@@ -805,6 +1073,11 @@ let storedEMAData = null;
 let storedConsolidationZones = null;
 
 async function detectAndDrawPhases() {
+    // Check if rendering is enabled
+    if (!renderStates.phases) {
+        return;
+    }
+    
     // Check if phase rendering module is loaded
     if (typeof renderPhases === 'undefined' && typeof PhaseRenderer === 'undefined') {
         console.error('Phase rendering module not loaded. Make sure phase-detection.js is included.');
@@ -949,8 +1222,10 @@ let emaUpdateInProgress = false;
  * Detect and draw EMA indicators on the chart
  */
 async function detectAndDrawEMAs() {
-    // EMA drawings disabled
-    return;
+    // Check if rendering is enabled
+    if (!renderStates.emas) {
+        return;
+    }
     
     if (typeof calculateEMA !== 'function') {
         console.error('EMA calculation function not loaded. Make sure indicators-api.js is included.');
@@ -1124,6 +1399,11 @@ function toggleEMAVisibility(emaName, visible) {
  * Detect and draw consolidation zones on the chart
  */
 async function detectAndDrawConsolidationZones() {
+    // Check if rendering is enabled
+    if (!renderStates.consolidation) {
+        return;
+    }
+    
     if (typeof calculateConsolidationZones !== 'function') {
         console.error('Consolidation zones calculation function not loaded. Make sure indicators-api.js is included.');
         return;
@@ -1875,11 +2155,16 @@ async function updateChartDisplay() {
             // DISABLED: Volatility detection
         // await detectAndDrawVolatility();
         
-        // Draw key levels after chart update
+        // Draw algorithms based on render states
+        await detectAndDrawSwings();
+        await detectAndDrawPhases();
         await detectAndDrawKeyLevels();
-        
-        // Draw events after chart is created
         await detectAndDrawEvents();
+        await detectAndDrawVolatility();
+        await detectAndDrawMomentum();
+        await detectAndDrawVolume();
+        await detectAndDrawEMAs();
+        await detectAndDrawConsolidationZones();
         });
         return;
     }
@@ -1904,14 +2189,16 @@ async function updateChartDisplay() {
                 // await detectAndDrawConsolidationZones();
                 // await detectAndDrawPhases();
                 
-                // DISABLED: Volatility detection
-                // await detectAndDrawVolatility();
-                
-                // Draw key levels after chart update
+                // Draw algorithms based on render states
+                await detectAndDrawSwings();
+                await detectAndDrawPhases();
                 await detectAndDrawKeyLevels();
-        
-        // Draw events after chart is created
-        await detectAndDrawEvents();
+                await detectAndDrawEvents();
+                await detectAndDrawVolatility();
+                await detectAndDrawMomentum();
+                await detectAndDrawVolume();
+                await detectAndDrawEMAs();
+                await detectAndDrawConsolidationZones();
             });
         } else {
             // Fallback: use Plotly.redraw or recreate chart
@@ -1923,14 +2210,16 @@ async function updateChartDisplay() {
                 // await detectAndDrawConsolidationZones();
                 // await detectAndDrawPhases();
                 
-                // DISABLED: Volatility detection
-                // await detectAndDrawVolatility();
-                
-                // Draw key levels after chart update
+                // Draw algorithms based on render states
+                await detectAndDrawSwings();
+                await detectAndDrawPhases();
                 await detectAndDrawKeyLevels();
-        
-        // Draw events after chart is created
-        await detectAndDrawEvents();
+                await detectAndDrawEvents();
+                await detectAndDrawVolatility();
+                await detectAndDrawMomentum();
+                await detectAndDrawVolume();
+                await detectAndDrawEMAs();
+                await detectAndDrawConsolidationZones();
             });
         }
     } catch (error) {
@@ -1943,15 +2232,16 @@ async function updateChartDisplay() {
             // await detectAndDrawConsolidationZones();
             // await detectAndDrawPhases();
             
-            // Update volatility detection after chart update
-            // DISABLED: Volatility detection
-        // await detectAndDrawVolatility();
-        
-        // Draw key levels after chart update
-        await detectAndDrawKeyLevels();
-        
-        // Draw events after chart is created
-        await detectAndDrawEvents();
+            // Draw algorithms based on render states
+            await detectAndDrawSwings();
+            await detectAndDrawPhases();
+            await detectAndDrawKeyLevels();
+            await detectAndDrawEvents();
+            await detectAndDrawVolatility();
+            await detectAndDrawMomentum();
+            await detectAndDrawVolume();
+            await detectAndDrawEMAs();
+            await detectAndDrawConsolidationZones();
         });
     }
 }

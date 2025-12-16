@@ -4,7 +4,7 @@
  * Replaces local JS modules with backend API calls
  */
 
-const INDICATORS_API_BASE = 'http://localhost:8001/api/indicators';
+const INDICATORS_API_BASE = 'http://localhost:8000/api/indicators';
 
 /**
  * Detect swing structure from chart data using Python backend
@@ -54,7 +54,7 @@ async function detectSwingStructure(chartData, timeframe, isHigherTF = false, se
         console.error('❌ Error detecting swings:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -110,7 +110,7 @@ async function detectMarketPhases(chartData, emaData = null, consolidationZones 
         console.error('❌ Error detecting phases:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -172,7 +172,7 @@ async function detectMomentum(chartData, options = {}) {
         console.error('❌ Error detecting momentum:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -238,7 +238,7 @@ async function detectVolume(chartData, options = {}) {
         console.error('❌ Error detecting volume:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -293,7 +293,7 @@ async function calculateEMA(chartData, options = {}) {
         console.error('❌ Error calculating EMA:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -344,7 +344,7 @@ async function calculateConsolidationZones(chartData, options = {}) {
         console.error('❌ Error calculating consolidation zones:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -414,7 +414,7 @@ async function detectKeyLevels(chartData, options = {}) {
         console.error('❌ Error detecting key levels:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -483,7 +483,7 @@ async function detectEvents(chartData, options = {}) {
         console.error('❌ Error detecting events:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }
@@ -528,7 +528,7 @@ async function calculateVolatility(chartData, options = {}) {
         console.error('❌ Error calculating volatility:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8001. Start it with: .\\start_backend.ps1');
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
         }
         throw error;
     }

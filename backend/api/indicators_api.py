@@ -24,6 +24,7 @@ from testing.algos.volume_detection import calculate_volume_analysis, VolumeConf
 from testing.algos.volatility_detection import calculate_volatility_analysis, VolatilityConfig
 from testing.algos.key_levels_detection import detect_key_levels, KeyLevelsConfig
 from testing.algos.events_detection import detect_events, EventsConfig
+from testing.algos.market_analysis import aggregate_market_analysis, MarketAnalysisConfig, print_market_analysis
 from testing.indicators.ema_indicator import calculate_double_ema, EMAConfig
 from testing.indicators.consolidation_zones import calculate_consolidation_zones, ConsolidationConfig
 
@@ -220,13 +221,11 @@ async def detect_phases(request: PhaseDetectionRequest):
             # Handle KeyError specifically
             error_msg = f"Missing key in phase detection: {ke}"
             print(f"Phase detection KeyError: {error_msg}")
-            print(f"Sample swings: {[{'keys': list(s.keys()) if isinstance(s, dict) else 'NOT_DICT', 'type': s.get('type', 'MISSING') if isinstance(s, dict) else 'N/A'} for s in swings[:3]]}")
             raise HTTPException(status_code=500, detail=f"Phase detection error: {error_msg}")
         except Exception as e:
             import traceback
             error_traceback = traceback.format_exc()
             print(f"Phase detection error traceback:\n{error_traceback}")
-            print(f"Sample swings: {[{'keys': list(s.keys()) if isinstance(s, dict) else 'NOT_DICT'} for s in swings[:3]]}")
             raise HTTPException(status_code=500, detail=f"Phase detection error: {str(e)}")
         
         # The new Python module returns phases in the correct format already
@@ -702,6 +701,99 @@ async def detect_events_endpoint(request: EventsDetectionRequest):
         error_traceback = traceback.format_exc()
         print(f"Events detection error traceback:\n{error_traceback}")
         raise HTTPException(status_code=500, detail=f"Events detection error: {str(e)}")
+
+
+class MarketAnalysisRequest(BaseModel):
+    """Market analysis request model"""
+    chartData: ChartDataRequest
+    timeframe: str = "1h"
+    events_recent_threshold: int = 3
+    events_use_volume_for_range_confidence: bool = False
+    key_levels_consolidation_distance_pct: float = 0.005
+    key_levels_invalidate_broken_levels: bool = True
+    key_levels_respect_bounce_bars: int = 3
+    key_levels_respect_min_bounce_pct: float = 0.001
+    key_levels_strength_decay_enabled: bool = True
+    key_levels_strength_decay_period: int = 20
+    key_levels_strength_decay_rate: float = 0.05
+    key_levels_min_strength_threshold: float = 0.2
+    momentum_lookback: int = 5
+    volatility_vol_window: int = 20
+    volatility_atr_window: int = 14
+    volatility_regime_window: int = 100
+    volume_lookback: int = 5
+    volume_average_period: int = 20
+    output_format: str = "json"  # "json", "detailed", "summary"
+
+
+@router.post("/market-analysis")
+async def market_analysis_endpoint(request: MarketAnalysisRequest):
+    """
+    Aggregate market analysis from all detection algorithms
+    
+    Combines:
+    - Events Detection (structure breaks, range breaks, momentum shifts, range states)
+    - Key Levels Detection (support/resistance, structural highs/lows)
+    - Momentum Detection
+    - Phase Detection
+    - Swing Detection
+    - Volatility Detection
+    - Volume Detection
+    
+    Returns AI-ready aggregated market analysis
+    
+    Args:
+        request: MarketAnalysisRequest with chartData and configuration
+    
+    Returns:
+        Dictionary with aggregated market analysis in AI-ready format
+    """
+    try:
+        # Convert request to dictionary format expected by Python module
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume if request.chartData.volume else []
+        }
+        
+        # Create config from request
+        config = MarketAnalysisConfig(
+            timeframe=request.timeframe,
+            events_recent_threshold=request.events_recent_threshold,
+            events_use_volume_for_range_confidence=request.events_use_volume_for_range_confidence,
+            key_levels_consolidation_distance_pct=request.key_levels_consolidation_distance_pct,
+            key_levels_invalidate_broken_levels=request.key_levels_invalidate_broken_levels,
+            key_levels_respect_bounce_bars=request.key_levels_respect_bounce_bars,
+            key_levels_respect_min_bounce_pct=request.key_levels_respect_min_bounce_pct,
+            key_levels_strength_decay_enabled=request.key_levels_strength_decay_enabled,
+            key_levels_strength_decay_period=request.key_levels_strength_decay_period,
+            key_levels_strength_decay_rate=request.key_levels_strength_decay_rate,
+            key_levels_min_strength_threshold=request.key_levels_min_strength_threshold,
+            momentum_lookback=request.momentum_lookback,
+            volatility_vol_window=request.volatility_vol_window,
+            volatility_atr_window=request.volatility_atr_window,
+            volatility_regime_window=request.volatility_regime_window,
+            volume_lookback=request.volume_lookback,
+            volume_average_period=request.volume_average_period
+        )
+        
+        # Call Python market analysis aggregator
+        result = aggregate_market_analysis(chart_data, config)
+        
+        # Print to console if requested
+        if request.output_format in ["detailed", "summary"]:
+            print_market_analysis(result, format=request.output_format)
+        
+        return result
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Market analysis error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=f"Market analysis error: {str(e)}")
 
 
 @router.get("/health")

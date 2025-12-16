@@ -72,3 +72,4 @@ The frontend automatically fetches highs/lows when the home page loads and draws
 
 
 
+

@@ -402,8 +402,8 @@ function loadDashboardScripts() {
         document.head.appendChild(tradingViewScript);
     } else {
         loadChartOverlayScript();
-    }
-}
+                    }
+                }
 
 /**
  * Load chart overlay script
@@ -418,9 +418,9 @@ function loadChartOverlayScript() {
         document.head.appendChild(overlayScript);
     } else {
         loadDashboardInitScript();
+        }
     }
-}
-
+    
 /**
  * Load dashboard initialization script
  */
@@ -439,7 +439,7 @@ function loadDashboardInitScript() {
         // Script already loaded, just initialize
         if (typeof initDashboard === 'function') {
             initDashboard();
-        }
+                }
     }
 }
 

@@ -4,6 +4,20 @@
  */
 
 /**
+ * Momentum shift label mapping - defensive layer to prevent confusion
+ * Maps transition subtypes to human-readable labels with directional arrows
+ */
+const momentumLabelMap = {
+    'to_bullish': 'Momentum Shift ↗ Bullish',
+    'to_bearish': 'Momentum Shift ↘ Bearish',
+    'to_neutral': 'Momentum Shift → Neutral',
+    // Backward compatibility with legacy format
+    'bullish': 'Momentum Shift ↗ Bullish',
+    'bearish': 'Momentum Shift ↘ Bearish',
+    'neutral': 'Momentum Shift → Neutral'
+};
+
+/**
  * Event color configuration
  */
 const EVENT_COLORS = {
@@ -16,9 +30,13 @@ const EVENT_COLORS = {
         'bearish': 'rgba(239, 68, 68, 0.8)'    // Red - Downward break
     },
     'momentumShift': {
-        'bullish': 'rgba(34, 197, 94, 0.7)',   // Green - Bullish momentum
-        'bearish': 'rgba(239, 68, 68, 0.7)',   // Red - Bearish momentum
-        'neutral': 'rgba(156, 163, 175, 0.6)'  // Gray - Neutral momentum
+        'to_bullish': 'rgba(34, 197, 94, 0.7)',   // Green - Transition to bullish
+        'to_bearish': 'rgba(239, 68, 68, 0.7)',   // Red - Transition to bearish
+        'to_neutral': 'rgba(156, 163, 175, 0.6)', // Gray - Transition to neutral
+        // Backward compatibility
+        'bullish': 'rgba(34, 197, 94, 0.7)',
+        'bearish': 'rgba(239, 68, 68, 0.7)',
+        'neutral': 'rgba(156, 163, 175, 0.6)'
     }
 };
 
@@ -81,17 +99,33 @@ function createEventMarker(event, chartData, options = {}) {
             markerSymbol = 'arrow-down';
         }
     } else if (eventType === 'momentumShift') {
-        if (eventSubtype === 'bullish') {
-            markerColor = EVENT_COLORS['momentumShift']['bullish'];
-            labelText = 'MOMENTUM ↑';
+        // Use defensive mapping layer for labels
+        const metadata = event.metadata || {};
+        const fromDirection = metadata.from_direction || 'unknown';
+        const toDirection = metadata.to_direction || 'unknown';
+        
+        // Get label from mapping (handles both new and legacy formats)
+        labelText = momentumLabelMap[eventSubtype] || `Momentum Shift → ${toDirection}`;
+        
+        // Determine color and symbol based on subtype
+        // Support both new transition format ("to_bullish") and legacy format ("bullish")
+        const subtypeKey = eventSubtype || '';
+        const isToBullish = subtypeKey === 'to_bullish' || subtypeKey === 'bullish';
+        const isToBearish = subtypeKey === 'to_bearish' || subtypeKey === 'bearish';
+        const isToNeutral = subtypeKey === 'to_neutral' || subtypeKey === 'neutral';
+        
+        if (isToBullish) {
+            markerColor = EVENT_COLORS['momentumShift']['to_bullish'] || EVENT_COLORS['momentumShift']['bullish'];
             markerSymbol = 'diamond';
-        } else if (eventSubtype === 'bearish') {
-            markerColor = EVENT_COLORS['momentumShift']['bearish'];
-            labelText = 'MOMENTUM ↓';
+        } else if (isToBearish) {
+            markerColor = EVENT_COLORS['momentumShift']['to_bearish'] || EVENT_COLORS['momentumShift']['bearish'];
             markerSymbol = 'diamond';
-        } else if (eventSubtype === 'neutral') {
-            markerColor = EVENT_COLORS['momentumShift']['neutral'];
-            labelText = 'MOMENTUM →';
+        } else if (isToNeutral) {
+            markerColor = EVENT_COLORS['momentumShift']['to_neutral'] || EVENT_COLORS['momentumShift']['neutral'];
+            markerSymbol = 'square';
+        } else {
+            // Fallback for unknown subtypes
+            markerColor = EVENT_COLORS['momentumShift']['to_neutral'] || 'rgba(156, 163, 175, 0.6)';
             markerSymbol = 'square';
         }
     }
@@ -139,8 +173,14 @@ function createEventMarker(event, chartData, options = {}) {
             : price * 0.02;
         
         // Position label above or below based on event type
+        // Handle both new transition format and legacy format for momentum shifts
+        const momentumIsBearish = eventType === 'momentumShift' && (
+            eventSubtype === 'bearish' || 
+            eventSubtype === 'to_bearish' ||
+            (event.metadata && event.metadata.to_direction === 'bearish')
+        );
         const isBearish = (eventType === 'rangeBreakAttempt' && eventSubtype === 'bearish') ||
-                         (eventType === 'momentumShift' && eventSubtype === 'bearish') ||
+                         momentumIsBearish ||
                          (eventType === 'structureBreak' && eventSubtype === 'CHOCH');
         
         const labelY = isBearish

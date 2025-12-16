@@ -14,6 +14,52 @@ const INDICATORS_API_BASE = 'http://localhost:8000/api/indicators';
  * @param {number} sensitivityFactor - Optional sensitivity multiplier (default: 1.0)
  * @returns {Promise<Array>} Array of swing objects with structure, BOS, CHOCH markers
  */
+async function evaluateSwingsWithQuality(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/swing-evaluation`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x,
+                    open: chartData.open,
+                    high: chartData.high,
+                    low: chartData.low,
+                    close: chartData.close,
+                    volume: chartData.volume || []
+                },
+                timeframe: timeframe,
+                isHigherTF: isHigherTF,
+                sensitivityFactor: sensitivityFactor,
+                detectMicro: true
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(`Swing evaluation failed: ${error.detail || response.statusText}`);
+        }
+
+        const swings = await response.json();
+        
+        // Convert ISO timestamp strings back to Date objects if needed
+        return swings.map(swing => {
+            if (typeof swing.timestamp === 'string') {
+                swing.timestamp = new Date(swing.timestamp);
+            }
+            return swing;
+        });
+    } catch (error) {
+        console.error('❌ Error evaluating swings:', error);
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000.');
+        }
+        throw error;
+    }
+}
+
 async function detectSwingStructure(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
     try {
         const response = await fetch(`${INDICATORS_API_BASE}/swing-detection`, {

@@ -29,6 +29,7 @@ class KeyLevel:
     touches: int = 1  # Number of times price has tested this level
     level_type: str = ""  # 'resistance', 'support', 'structural_high', 'structural_low'
     source: str = ""  # 'swing', 'consolidation', 'recent_test'
+    label: str = ""  # Human-readable label: 'Support', 'Resistance', 'Support-Resistance', 'Resistance-Support'
 
 
 @dataclass
@@ -126,7 +127,8 @@ def find_immediate_resistance(
             strength=min(1.0, 0.5 + level_data["touches"] * 0.15),  # More touches = stronger
             touches=level_data["touches"],
             level_type="resistance",
-            source="recent_test"
+            source="recent_test",
+            label="Resistance"
         ))
     
     # Sort by price (ascending - closest resistance first)
@@ -211,7 +213,8 @@ def find_immediate_support(
             strength=min(1.0, 0.5 + level_data["touches"] * 0.15),  # More touches = stronger
             touches=level_data["touches"],
             level_type="support",
-            source="recent_test"
+            source="recent_test",
+            label="Support"
         ))
     
     # Sort by price (descending - closest support first)
@@ -260,7 +263,8 @@ def get_structural_levels(
                 strength=0.9,  # Structural levels are strong
                 touches=1,
                 level_type="structural_high",
-                source="swing"
+                source="swing",
+                label="Resistance"
             ))
         elif swing.get("type") == "low" and swing.get("swingType") == "macro":
             structural_lows.append(KeyLevel(
@@ -270,7 +274,8 @@ def get_structural_levels(
                 strength=0.9,  # Structural levels are strong
                 touches=1,
                 level_type="structural_low",
-                source="swing"
+                source="swing",
+                label="Support"
             ))
     
     # Sort structural highs by price (ascending)
@@ -347,7 +352,8 @@ def enhance_with_consolidation_zones(
                             strength=0.7,
                             touches=1,
                             level_type="resistance",
-                            source="consolidation"
+                            source="consolidation",
+                            label="Resistance"
                         ))
                 
                 # Add zone low as support if below current price
@@ -371,7 +377,8 @@ def enhance_with_consolidation_zones(
                             strength=0.7,
                             touches=1,
                             level_type="support",
-                            source="consolidation"
+                            source="consolidation",
+                            label="Support"
                         ))
     except Exception as e:
         logger.warning(f"Error enhancing with consolidation zones: {e}")
@@ -452,6 +459,8 @@ def consolidate_nearby_levels(
             combined_source = ", ".join(sources) if len(sources) > 1 else sources[0] if sources else ""
             
             # Create consolidated level
+            # Use label from first level or generate based on level type
+            consolidated_label = nearby_levels[0].label if nearby_levels[0].label else generate_key_level_label(level.level_type)
             consolidated_level = KeyLevel(
                 price=avg_price,
                 index=most_recent.index,
@@ -459,7 +468,8 @@ def consolidate_nearby_levels(
                 strength=min(1.0, max_strength),  # Cap at 1.0
                 touches=total_touches,
                 level_type=level.level_type,  # Keep original type
-                source=combined_source
+                source=combined_source,
+                label=consolidated_label
             )
             consolidated.append(consolidated_level)
     
@@ -695,6 +705,9 @@ def validate_and_adjust_levels(
             config.price_tolerance
         )
         
+        # Store original level type for label generation
+        original_level_type = level.level_type
+        
         # Handle role reversal or broken level
         if is_broken:
             if new_role_type is not None:
@@ -706,6 +719,13 @@ def validate_and_adjust_levels(
                 
                 # Update source to indicate role reversal
                 updated_source = f"{level.source} (reversed)" if level.source else "reversed"
+                
+                # Generate label for role-reversed level
+                updated_label = generate_key_level_label(
+                    updated_level_type,
+                    original_level_type=original_level_type,
+                    is_role_reversed=True
+                )
             else:
                 # Broken but no role reversal - remove if invalidate_broken_levels is True
                 if config.invalidate_broken_levels:
@@ -715,11 +735,13 @@ def validate_and_adjust_levels(
                     adjusted_strength = level.strength * 0.5
                     updated_level_type = level.level_type
                     updated_source = level.source
+                    updated_label = level.label if level.label else generate_key_level_label(level.level_type)
         else:
             # Not broken - keep original role
             adjusted_strength = level.strength
             updated_level_type = level.level_type
             updated_source = level.source
+            updated_label = level.label if level.label else generate_key_level_label(level.level_type)
         
         # 2. Check for respect and adjust strength (works for both original and role-reversed levels)
         has_respect, respect_multiplier = check_level_respect(
@@ -730,7 +752,8 @@ def validate_and_adjust_levels(
                 strength=adjusted_strength,
                 touches=level.touches,
                 level_type=updated_level_type,  # Use updated role for respect check
-                source=updated_source
+                source=updated_source,
+                label=updated_label
             ),
             chart_data,
             current_index,
@@ -752,7 +775,8 @@ def validate_and_adjust_levels(
                     strength=adjusted_strength,
                     touches=level.touches,
                     level_type=updated_level_type,
-                    source=updated_source
+                    source=updated_source,
+                    label=updated_label
                 ),
                 current_index,
                 config.strength_decay_period,
@@ -771,12 +795,48 @@ def validate_and_adjust_levels(
             strength=min(1.0, adjusted_strength),  # Cap at 1.0
             touches=level.touches,  # Keep historical touches
             level_type=updated_level_type,  # Use updated role
-            source=updated_source
+            source=updated_source,
+            label=updated_label
         )
         
         validated_levels.append(validated_level)
     
     return validated_levels
+
+
+def generate_key_level_label(
+    level_type: str,
+    original_level_type: Optional[str] = None,
+    is_role_reversed: bool = False
+) -> str:
+    """
+    Generate a human-readable label for a key level
+    
+    Args:
+        level_type: Current level type ('resistance', 'support', 'structural_high', 'structural_low')
+        original_level_type: Original level type before role reversal (if applicable)
+        is_role_reversed: Whether this level has undergone a role reversal
+    
+    Returns:
+        Label string: 'Support', 'Resistance', 'Support-Resistance', 'Resistance-Support'
+    """
+    if is_role_reversed and original_level_type:
+        # Role reversal occurred
+        if original_level_type in ["resistance", "structural_high"]:
+            # Resistance turned into Support
+            return "Resistance-Support"
+        elif original_level_type in ["support", "structural_low"]:
+            # Support turned into Resistance
+            return "Support-Resistance"
+    
+    # No role reversal - use current level type
+    if level_type in ["resistance", "structural_high"]:
+        return "Resistance"
+    elif level_type in ["support", "structural_low"]:
+        return "Support"
+    else:
+        # Fallback
+        return level_type.title() if level_type else "Unknown"
 
 
 def key_level_to_dict(level: KeyLevel) -> Dict[str, Any]:
@@ -788,7 +848,8 @@ def key_level_to_dict(level: KeyLevel) -> Dict[str, Any]:
         "strength": level.strength,
         "touches": level.touches,
         "levelType": level.level_type,
-        "source": level.source
+        "source": level.source,
+        "label": level.label if level.label else generate_key_level_label(level.level_type)
     }
 
 

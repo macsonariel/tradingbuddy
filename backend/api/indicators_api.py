@@ -18,6 +18,7 @@ if project_root not in sys.path:
 
 # Import Python detection modules
 from testing.algos.swing_detection import detect_swing_structure
+from testing.algos.evaluation.swing_detection_eval import evaluate_swings_with_quality
 from testing.algos.phase_detection import detect_market_phases
 from testing.algos.momentum_detection import calculate_momentum
 from testing.algos.volume_detection import calculate_volume_analysis, VolumeConfig
@@ -164,6 +165,65 @@ async def detect_swings(request: SwingDetectionRequest):
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Swing detection error: {str(e)}")
+
+
+@router.post("/swing-evaluation")
+async def evaluate_swings(request: SwingDetectionRequest):
+    """
+    Detect swings with quality scores and price ranges using ATR
+    
+    Args:
+        request: SwingDetectionRequest with chartData, timeframe, isHigherTF, sensitivityFactor
+    
+    Returns:
+        Array of swing objects with type, index, price, timestamp, structure, bos, choch,
+        quality score, and priceRange (min/max based on ATR * 0.25)
+    """
+    try:
+        # Convert request to dictionary format expected by Python module
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or []
+        }
+        
+        # Call Python swing evaluation (includes quality scores and price ranges)
+        swings = evaluate_swings_with_quality(
+            chart_data=chart_data,
+            timeframe=request.timeframe,
+            is_higher_tf=request.isHigherTF,
+            sensitivity_factor=request.sensitivityFactor,
+            detect_micro=request.detectMicro,
+            atr_window=14,
+            range_multiplier=0.25
+        )
+        
+        # Convert Python datetime objects to ISO strings if needed
+        # Also ensure all values are JSON serializable
+        result = []
+        for swing in swings:
+            swing_dict = {}
+            for key, value in swing.items():
+                if key == "timestamp":
+                    # Convert datetime to ISO string if it's a datetime object
+                    if isinstance(value, datetime):
+                        swing_dict[key] = value.isoformat()
+                    else:
+                        swing_dict[key] = value
+                elif key == "candle":
+                    # Skip candle object (not needed in response)
+                    continue
+                else:
+                    swing_dict[key] = value
+            result.append(swing_dict)
+        
+        return result
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Swing evaluation error: {str(e)}")
 
 
 @router.post("/phase-detection")

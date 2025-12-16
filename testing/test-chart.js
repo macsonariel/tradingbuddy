@@ -394,8 +394,14 @@ async function detectAndDrawSwings() {
     const isHigherTF = currentTimeframe === '4h' || currentTimeframe === '1d';
     
     try {
-        // Detect swings using Python backend API (swing_detection.py)
-        detectedSwings = await detectSwingStructure(chartData, currentTimeframe, isHigherTF);
+        // Detect swings with quality scores and price ranges using Python backend API
+        // This uses the evaluation module which includes price ranges
+        if (typeof evaluateSwingsWithQuality === 'function') {
+            detectedSwings = await evaluateSwingsWithQuality(chartData, currentTimeframe, isHigherTF);
+        } else {
+            // Fallback to regular swing detection if evaluation function not available
+            detectedSwings = await detectSwingStructure(chartData, currentTimeframe, isHigherTF);
+        }
     } catch (error) {
         console.error('❌ Error in swing detection:', error);
         return;
@@ -439,9 +445,11 @@ async function detectAndDrawSwings() {
         chartLayout,
         {
             showLabels: true,
-            showBOS: true,
-            showCHOCH: true,
+            showBOS: true,  // Enabled: BOS labels
+            showCHOCH: true,  // Enabled: CHOCH labels
             showLines: true,
+            showPriceRanges: false,  // Disabled: price range rectangles
+            showQualityScores: true,  // Show quality scores on swings
             clearExisting: true
         }
     );

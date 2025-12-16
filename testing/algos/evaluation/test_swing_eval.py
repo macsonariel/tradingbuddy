@@ -43,9 +43,9 @@ def test_swing_evaluation():
     print("=" * 80)
     print()
     
-    # Generate sample chart data
+    # Generate sample chart data (more periods to increase chance of finding LL)
     print("[*] Generating sample chart data...")
-    ohlcv_data = dummy_analysis.generate_dummy_ohlcv("BTCUSD", periods=200, timeframe="1h")
+    ohlcv_data = dummy_analysis.generate_dummy_ohlcv("BTCUSD", periods=500, timeframe="1h")
     
     # Convert to chart_data format
     chart_data = {
@@ -79,25 +79,47 @@ def test_swing_evaluation():
     # Find macro swings
     macro_swings = [s for s in swings if s.get("swingType") == "macro"]
     print(f"[*] Found {len(macro_swings)} macro swings")
+    
+    # List all macro swing structures
+    if macro_swings:
+        print("\n[*] Macro swing structures found:")
+        for swing in macro_swings:
+            structure = swing.get("structure", "N/A")
+            swing_type = swing.get("type", "N/A")
+            index = swing.get("index", "N/A")
+            print(f"    - {structure} ({swing_type}) at index {index}")
     print()
     
-    if not macro_swings:
-        print("[WARN] No macro swings found. Trying with micro swings...")
-        micro_swings = [s for s in swings if s.get("swingType") == "micro"]
-        if micro_swings:
-            print(f"[*] Found {len(micro_swings)} micro swings")
-            test_swing = micro_swings[0]
-            swing_type_label = "MICRO"
+    # Find the last macro Lower Low (LL)
+    macro_ll_swings = [s for s in macro_swings if s.get("structure") == "LL" and s.get("type") == "low"]
+    print(f"[*] Found {len(macro_ll_swings)} macro Lower Low (LL) swings")
+    print()
+    
+    if not macro_ll_swings:
+        print("[WARN] No macro LL swings found. Trying with any macro swing...")
+        if macro_swings:
+            # Sort by index to get the last one
+            macro_swings.sort(key=lambda s: s.get("index", 0))
+            test_swing = macro_swings[-1]
+            swing_type_label = f"MACRO ({test_swing.get('structure', 'N/A')})"
         else:
-            print("[ERROR] No swings found at all!")
-            return
+            print("[WARN] No macro swings found. Trying with micro swings...")
+            micro_swings = [s for s in swings if s.get("swingType") == "micro"]
+            if micro_swings:
+                print(f"[*] Found {len(micro_swings)} micro swings")
+                test_swing = micro_swings[0]
+                swing_type_label = "MICRO"
+            else:
+                print("[ERROR] No swings found at all!")
+                return
     else:
-        # Use the first macro swing for testing
-        test_swing = macro_swings[0]
-        swing_type_label = "MACRO"
+        # Sort by index to get the last (most recent) LL
+        macro_ll_swings.sort(key=lambda s: s.get("index", 0))
+        test_swing = macro_ll_swings[-1]
+        swing_type_label = "MACRO LOWER LOW (LL)"
     
     print("=" * 80)
-    print(f"TESTING {swing_type_label} SWING:")
+    print(f"TESTING LAST {swing_type_label} SWING:")
     print("=" * 80)
     print()
     
@@ -145,6 +167,41 @@ def test_swing_evaluation():
         else:
             quality_label = "LOW QUALITY"
         print(f"  Quality Label:    {quality_label}")
+        print()
+        
+        # Calculate and display volume reaction strength (if we can access chart_data)
+        # Note: This is calculated internally in the quality score, but we can show it separately
+        print("VOLUME REACTION ANALYSIS:")
+        print("-" * 80)
+        swing_index = test_swing.get('index')
+        if swing_index is not None and 'volume' in chart_data:
+            volumes = chart_data['volume']
+            if swing_index < len(volumes):
+                # Calculate pre and post volume averages
+                pre_candles = 4
+                post_candles = 4
+                pre_start = max(0, swing_index - pre_candles)
+                pre_end = swing_index
+                post_start = swing_index + 1
+                post_end = min(len(volumes), swing_index + 1 + post_candles)
+                
+                pre_volumes = [v for v in volumes[pre_start:pre_end] if v > 0]
+                post_volumes = [v for v in volumes[post_start:post_end] if v > 0]
+                
+                if pre_volumes and post_volumes:
+                    pre_avg = sum(pre_volumes) / len(pre_volumes)
+                    post_avg = sum(post_volumes) / len(post_volumes)
+                    volume_ratio = post_avg / pre_avg if pre_avg > 0 else 1.0
+                    
+                    print(f"  Pre-swing Avg Vol:  {pre_avg:.2f} ({len(pre_volumes)} candles)")
+                    print(f"  Post-swing Avg Vol: {post_avg:.2f} ({len(post_volumes)} candles)")
+                    print(f"  Volume Ratio:       {volume_ratio:.3f} (post/pre)")
+                    if volume_ratio > 1.0:
+                        print(f"  Reaction:           STRONG (volume increased {((volume_ratio - 1) * 100):.1f}%%)")
+                    elif volume_ratio < 1.0:
+                        print(f"  Reaction:           WEAK (volume decreased {((1 - volume_ratio) * 100):.1f}%%)")
+                    else:
+                        print(f"  Reaction:           NEUTRAL (volume unchanged)")
         print()
     else:
         print("[WARN] Quality score not calculated")

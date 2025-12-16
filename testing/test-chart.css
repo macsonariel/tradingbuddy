@@ -169,6 +169,40 @@ header h1 {
     background: #0b7dda;
 }
 
+/* Zoom button specific styles */
+#zoomInBtn,
+#zoomOutBtn,
+#resetZoomBtn {
+    min-width: 40px;
+    font-size: 18px;
+    font-weight: bold;
+    padding: 8px 12px;
+}
+
+#zoomInBtn {
+    background: #28a745;
+}
+
+#zoomInBtn:hover {
+    background: #218838;
+}
+
+#zoomOutBtn {
+    background: #dc3545;
+}
+
+#zoomOutBtn:hover {
+    background: #c82333;
+}
+
+#resetZoomBtn {
+    background: #17a2b8;
+}
+
+#resetZoomBtn:hover {
+    background: #138496;
+}
+
 .render-controls {
     margin-top: 15px;
     padding-top: 15px;
@@ -364,4 +398,3 @@ header h1 {
         grid-template-columns: 1fr;
     }
 }
-

@@ -28,6 +28,7 @@ function renderSwingsD3(swings, overlay, xScale, yScale, options = {}) {
         overlay.selectAll('.swing-bos').remove();
         overlay.selectAll('.swing-choch').remove();
         overlay.selectAll('.swing-quality').remove();
+        overlay.selectAll('.swing-quality-box').remove();
         overlay.selectAll('.swing-price-range').remove();
     }
 
@@ -127,7 +128,7 @@ function renderSwingsD3(swings, overlay, xScale, yScale, options = {}) {
                 .text('CHOCH');
         }
 
-        // Draw quality scores
+        // Draw quality scores in a bordered box (vertical format)
         if (showQualityScores) {
             const textLines = [];
             let overallColor = '#6b7280';
@@ -172,16 +173,56 @@ function renderSwingsD3(swings, overlay, xScale, yScale, options = {}) {
             }
 
             if (textLines.length > 0) {
-                const qualityY = swing.type === 'high' ? y - 70 : y + 50;
-                swingsGroup.append('text')
-                    .attr('class', 'swing-quality')
-                    .attr('x', x + 10)
-                    .attr('y', qualityY)
-                    .attr('fill', overallColor)
-                    .attr('font-size', 9)
-                    .attr('font-weight', 'bold')
-                    .style('pointer-events', 'none')
-                    .text(textLines.join(' | '));
+                // Determine background color based on overall strength
+                let bgColorRgba = 'rgba(107, 114, 128, 0.85)'; // Default gray
+                if (overallColor === '#10b981') {
+                    bgColorRgba = 'rgba(16, 185, 129, 0.85)'; // Green
+                } else if (overallColor === '#3b82f6') {
+                    bgColorRgba = 'rgba(59, 130, 246, 0.85)'; // Blue
+                } else if (overallColor === '#f59e0b') {
+                    bgColorRgba = 'rgba(245, 158, 11, 0.85)'; // Orange
+                } else if (overallColor === '#ef4444') {
+                    bgColorRgba = 'rgba(239, 68, 68, 0.85)'; // Red
+                }
+                
+                // Position quality box on opposite side from main label
+                const qualityBoxY = swing.type === 'high' ? y - 80 : y + 60;
+                const fontSize = 9;
+                const lineHeight = 14;
+                const padding = 6;
+                const boxWidth = 100; // Fixed width for the box
+                const boxHeight = (textLines.length * lineHeight) + (padding * 2);
+                
+                // Create quality box group
+                const qualityBox = swingsGroup.append('g')
+                    .attr('class', 'swing-quality-box')
+                    .attr('transform', `translate(${x + 10}, ${qualityBoxY})`);
+                
+                // Draw background rectangle with border
+                qualityBox.append('rect')
+                    .attr('x', 0)
+                    .attr('y', 0)
+                    .attr('width', boxWidth)
+                    .attr('height', boxHeight)
+                    .attr('fill', bgColorRgba)
+                    .attr('stroke', overallColor)
+                    .attr('stroke-width', 1.5)
+                    .attr('rx', 3) // Rounded corners
+                    .style('pointer-events', 'none');
+                
+                // Draw text lines vertically
+                textLines.forEach((line, lineIndex) => {
+                    qualityBox.append('text')
+                        .attr('class', 'swing-quality')
+                        .attr('x', padding)
+                        .attr('y', padding + (lineIndex + 1) * lineHeight)
+                        .attr('fill', '#ffffff')
+                        .attr('font-size', fontSize)
+                        .attr('font-weight', 'bold')
+                        .attr('font-family', 'Arial, sans-serif')
+                        .style('pointer-events', 'none')
+                        .text(line);
+                });
             }
         }
     });

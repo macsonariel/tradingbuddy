@@ -34,7 +34,7 @@ const renderStates = {
     macroSwings: false,
     microSwings: false,
     phases: false,
-    keyLevels: true,  // Default enabled
+    keyLevels: false,  // Disabled by default
     events: false,
     volatility: false,
     momentum: false,
@@ -60,10 +60,122 @@ const timeframeMap = {
 // D3.js chart variables
 let svg, g, xScale, yScale, xAxis, yAxis, zoomBehavior;
 let baseXScale, baseYScale; // Base scales that never change (used for zoom rescaling)
-let margin = { top: 70, right: 80, bottom: 60, left: 60 };
+let margin = { top: 0, right: 80, bottom: 60, left: 0 };
 let width, height;
 let chartWidth, chartHeight;
 let currentZoomTransform = d3.zoomIdentity; // Track current zoom state
+let chartInitialized = false; // Track if chart has been initialized with domains
+
+// Helper function to set default chart view (3x zoom, 10% right margin, 5% top/bottom padding)
+/**
+ * Update y-axis domain to show only visible candles (90% of chart height)
+ */
+function updateYAxisFromVisibleCandles(data) {
+    if (!baseYScale || !baseXScale || !data || data.length === 0) return;
+    
+    // Get the visible time range from the current x-axis domain
+    const visibleTimeRange = baseXScale.domain();
+    
+    // Filter data to only include candles within the visible x-axis range
+    const visibleData = data.filter(d => 
+        d.timestamp >= visibleTimeRange[0] && d.timestamp <= visibleTimeRange[1]
+    );
+    
+    if (visibleData.length === 0) {
+        // Fallback to all data if no visible candles
+        const minPrice = d3.min(data, d => d.low);
+        const maxPrice = d3.max(data, d => d.high);
+        const priceRange = maxPrice - minPrice;
+        const domainRange = priceRange / 0.9;
+        const priceCenter = (maxPrice + minPrice) / 2;
+        const domainMin = priceCenter - domainRange / 2;
+        const domainMax = priceCenter + domainRange / 2;
+        baseYScale.domain([
+            Math.max(0, domainMin),
+            domainMax
+        ]);
+    } else {
+        // Calculate min/max price from only visible candles
+        const minPrice = d3.min(visibleData, d => d.low);
+        const maxPrice = d3.max(visibleData, d => d.high);
+        const priceRange = maxPrice - minPrice;
+        
+        // Calculate domain so visible price data occupies 90% of chart height
+        const domainRange = priceRange / 0.9;
+        
+        // Center the price data in the domain, leaving 5% space at top and bottom
+        const priceCenter = (maxPrice + minPrice) / 2;
+        const domainMin = priceCenter - domainRange / 2;
+        const domainMax = priceCenter + domainRange / 2;
+        
+        baseYScale.domain([
+            Math.max(0, domainMin), // Don't go below 0 for price
+            domainMax
+        ]);
+    }
+    
+    // Update yScale reference
+    yScale = baseYScale;
+}
+
+function setDefaultChartView(data) {
+    // Ensure scales have ranges set before setting domains
+    if (!baseXScale.range() || baseXScale.range().length === 0) {
+        baseXScale.range([0, chartWidth]);
+    }
+    if (!baseYScale.range() || baseYScale.range().length === 0) {
+        baseYScale.range([chartHeight, 0]);
+    }
+    
+    // For x-axis: zoom in 3x and leave 10% space on the right
+    const fullTimeExtent = d3.extent(data, d => d.timestamp);
+    const fullTimeRange = fullTimeExtent[1].getTime() - fullTimeExtent[0].getTime();
+    
+    // Zoom in 3x (show 1/3 = 33.33% of full range)
+    const zoomedTimeRange = fullTimeRange / 3;
+    
+    // Position so last candle has 10% space on the right
+    const rightEdge = fullTimeExtent[1].getTime(); // Last candle time
+    const adjustedRightEdge = rightEdge + (zoomedTimeRange * 0.1);
+    const adjustedLeftEdge = adjustedRightEdge - (zoomedTimeRange * 1.1);
+    
+    baseXScale.domain([
+        new Date(adjustedLeftEdge),
+        new Date(adjustedRightEdge)
+    ]);
+    
+    // For y-axis: zoom to show price data of VISIBLE candles using 90% of available chart height
+    updateYAxisFromVisibleCandles(data);
+    
+    // Update scales
+    xScale = baseXScale;
+    yScale = baseYScale;
+}
+
+// Performance optimization: cache and throttling
+let renderAnimationFrame = null;
+let updateThrottleTimer = null;
+let candlestickContainer = null; // Cache container reference
+let yAxisZoomArea = null; // Cache y-axis zoom area reference
+let yAxisZoomBehavior = null; // Cache y-axis zoom behavior
+
+// Store drag start position for y-axis zoom
+let yAxisDragStartY = null;
+let yAxisDragStartDomain = null;
+
+// Store drag start position for chart panel drag
+let chartDragStartX = null;
+let chartDragStartY = null;
+let chartDragStartXDomain = null;
+let chartDragStartYDomain = null;
+
+// Zoom limits (based on full data range, independent of main chart zoom)
+let yAxisMinRange = null; // Will be set based on full data range
+let yAxisMaxRange = null; // Will be set based on full data range
+let xAxisMinRange = null; // Will be set based on full data range (in milliseconds)
+let xAxisMaxRange = null; // Will be set based on full data range (in milliseconds)
+let fullDataPriceRange = null; // Store full price range for limit calculations
+let fullDataTimeRange = null; // Store full time range for limit calculations
 
 // DOM Elements
 const symbolSelect = document.getElementById('symbolSelect');
@@ -91,10 +203,14 @@ async function initializeChart() {
     chartWidth = width - margin.left - margin.right;
     chartHeight = height - margin.top - margin.bottom;
 
-    // Create SVG
+    // Create SVG with crisp rendering
     svg = d3.select('#candlestickChart')
         .attr('width', width)
-        .attr('height', height);
+        .attr('height', height)
+        .style('shape-rendering', 'geometricPrecision') // Smooth rendering for candlesticks
+        .style('text-rendering', 'optimizeLegibility') // Better text rendering
+        .style('image-rendering', '-webkit-optimize-contrast') // Better image rendering
+        .style('image-rendering', 'crisp-edges'); // Crisp edges for images
 
     // Create main group
     g = svg.append('g')
@@ -133,33 +249,500 @@ async function initializeChart() {
         .attr('class', 'y-axis')
         .attr('transform', `translate(${chartWidth},0)`);
 
-    // Create zoom behavior
-    zoomBehavior = d3.zoom()
+    // Create zoom panel area (chart + x-axis labels) with mouse wheel zoom and drag
+    // Zoom from right edge (most recent time) to left
+    const zoomPanelArea = svg.append('rect')
+        .attr('class', 'zoom-panel-area')
+        .attr('x', margin.left)
+        .attr('y', margin.top)
+        .attr('width', chartWidth)
+        .attr('height', chartHeight + 60) // Include x-axis label area
+        .attr('fill', 'transparent')
+        .style('pointer-events', 'all') // Enable interactions
+        .style('cursor', 'grab') // Show grab cursor
+        .on('mousedown', function(event) {
+            // Store initial state when drag starts
+            // Get mouse position relative to the SVG
+            const svgRect = svg.node().getBoundingClientRect();
+            chartDragStartX = event.clientX - svgRect.left - margin.left;
+            chartDragStartY = event.clientY - svgRect.top - margin.top;
+            chartDragStartXDomain = baseXScale.domain().slice(); // Copy array
+            chartDragStartYDomain = baseYScale.domain().slice(); // Copy array
+            zoomPanelArea.style('cursor', 'grabbing'); // Change cursor during drag
+        })
+        .on('mousemove', function(event) {
+            // Get mouse position relative to the SVG
+            const svgRect = svg.node().getBoundingClientRect();
+            const currentX = event.clientX - svgRect.left - margin.left;
+            const currentY = event.clientY - svgRect.top - margin.top;
+            
+            // Update crosshair position (always, even during panning)
+            if (currentX >= 0 && currentX <= chartWidth && currentY >= 0 && currentY <= chartHeight) {
+                // Update vertical line (follows mouse X) with half-pixel alignment for crisp rendering
+                crosshairVertical
+                    .attr('x1', Math.round(currentX) + 0.5) // Half-pixel alignment for crisp 1px line
+                    .attr('x2', Math.round(currentX) + 0.5) // Half-pixel alignment for crisp 1px line
+                    .attr('y1', 0)
+                    .attr('y2', chartHeight)
+                    .style('display', 'block');
+                
+                // Update horizontal line (follows mouse Y) with half-pixel alignment for crisp rendering
+                crosshairHorizontal
+                    .attr('x1', 0)
+                    .attr('x2', chartWidth)
+                    .attr('y1', Math.round(currentY) + 0.5) // Half-pixel alignment for crisp 1px line
+                    .attr('y2', Math.round(currentY) + 0.5) // Half-pixel alignment for crisp 1px line
+                    .style('display', 'block');
+            } else {
+                // Hide if outside chart bounds
+                crosshairVertical.style('display', 'none');
+                crosshairHorizontal.style('display', 'none');
+            }
+            
+            // Handle panning if mouse button is pressed
+            if (event.buttons === 1 && chartDragStartX !== null && chartDragStartY !== null && 
+                chartDragStartXDomain && chartDragStartYDomain) {
+                // Prevent default to avoid text selection
+                event.preventDefault();
+                
+                // Calculate drag distances in chart coordinates
+                const deltaX = currentX - chartDragStartX;
+                const deltaY = currentY - chartDragStartY;
+                
+                // === HORIZONTAL PANNING (X-axis) ===
+                // Convert pixel movement to time movement
+                // Maintain the same time range (zoom level) - only pan, don't zoom
+                const startXRange = chartDragStartXDomain[1].getTime() - chartDragStartXDomain[0].getTime();
+                const pixelsPerTime = chartWidth / startXRange;
+                const timeDelta = -deltaX / pixelsPerTime; // Negative because drag right should move left in time
+                
+                // Calculate new domain - maintain the same range (zoom level)
+                const newStartTime = chartDragStartXDomain[0].getTime() + timeDelta;
+                const newEndTime = chartDragStartXDomain[1].getTime() + timeDelta;
+                
+                // Get full data range to prevent panning beyond data bounds
+                let finalStartTime = newStartTime;
+                let finalEndTime = newEndTime;
+                
+                if (chartData && chartData.x && chartData.x.length > 0) {
+                    const fullDataStart = chartData.x[0].getTime();
+                    const fullDataEnd = chartData.x[chartData.x.length - 1].getTime();
+                    
+                    // Only clamp if the entire visible range is outside the data bounds
+                    // Allow partial overlap for flexible panning
+                    if (finalEndTime < fullDataStart) {
+                        // Entire view is before data start - clamp to start
+                        finalStartTime = fullDataStart;
+                        finalEndTime = fullDataStart + startXRange;
+                    } else if (finalStartTime > fullDataEnd) {
+                        // Entire view is after data end - clamp to end
+                        finalEndTime = fullDataEnd;
+                        finalStartTime = fullDataEnd - startXRange;
+                    }
+                    // Otherwise allow partial overlap - user can pan to see edges
+                }
+                
+                // === VERTICAL PANNING (Y-axis) ===
+                // Convert pixel movement to price movement
+                // Maintain the same price range (zoom level) - only pan, don't zoom
+                const startYRange = chartDragStartYDomain[1] - chartDragStartYDomain[0];
+                const pixelsPerPrice = chartHeight / startYRange;
+                const priceDelta = deltaY / pixelsPerPrice; // Positive deltaY (drag down) should move price view up (show lower prices)
+                
+                // Calculate new domain - maintain the same range (zoom level)
+                // Drag down = move view up = show lower prices = increase min and max by same amount
+                // Drag up = move view down = show higher prices = decrease min and max by same amount
+                const newMinPrice = chartDragStartYDomain[0] + priceDelta;
+                const newMaxPrice = chartDragStartYDomain[1] + priceDelta;
+                
+                // Allow panning beyond data bounds for flexibility (no clamping)
+                // Users can pan to see extended price ranges
+                let finalMinPrice = newMinPrice;
+                let finalMaxPrice = newMaxPrice;
+                
+                // Update domains if ranges are maintained (same zoom levels)
+                // Check ranges separately so one axis can pan even if the other hits a boundary
+                let xUpdated = false;
+                let yUpdated = false;
+                
+                const newXRange = finalEndTime - finalStartTime;
+                const newYRange = finalMaxPrice - finalMinPrice;
+                
+                // Update X-axis if range is maintained
+                if (Math.abs(newXRange - startXRange) < 1 && finalStartTime < finalEndTime) {
+                    baseXScale.domain([new Date(finalStartTime), new Date(finalEndTime)]);
+                    xScale = baseXScale;
+                    xUpdated = true;
+                }
+                
+                // Update Y-axis if range is maintained (allow any price range, no clamping)
+                if (Math.abs(newYRange - startYRange) < 0.01 && finalMinPrice < finalMaxPrice) {
+                    baseYScale.domain([finalMinPrice, finalMaxPrice]);
+                    yScale = baseYScale;
+                    yUpdated = true;
+                }
+                
+                // If only X-axis changed (horizontal pan/zoom), update Y-axis to show visible candles
+                if (xUpdated && !yUpdated && chartData && chartData.x) {
+                    const data = chartData.x.map((timestamp, i) => ({
+                        timestamp,
+                        open: chartData.open[i],
+                        high: chartData.high[i],
+                        low: chartData.low[i],
+                        close: chartData.close[i],
+                        volume: chartData.volume[i]
+                    }));
+                    updateYAxisFromVisibleCandles(data);
+                }
+                
+                // Update chart if either axis changed
+                if (xUpdated || yUpdated) {
+                    // Update chart
+                    if (renderAnimationFrame) {
+                        cancelAnimationFrame(renderAnimationFrame);
+                    }
+                    renderAnimationFrame = requestAnimationFrame(() => {
+                        updateAxesAndGrid();
+                        updateCandlesticks();
+                        if (updateThrottleTimer) {
+                            clearTimeout(updateThrottleTimer);
+                            updateThrottleTimer = null;
+                        }
+                        updateChartDisplayImmediate();
+                    });
+                }
+            }
+            // Crosshair is updated at the beginning of this handler, so it moves with the chart during panning
+        })
+        .on('mouseup', function(event) {
+            // Reset drag state
+            chartDragStartX = null;
+            chartDragStartY = null;
+            chartDragStartXDomain = null;
+            chartDragStartYDomain = null;
+            zoomPanelArea.style('cursor', 'grab'); // Reset cursor
+        })
+        .on('mouseleave', function(event) {
+            // Reset drag state if mouse leaves area
+            chartDragStartX = null;
+            chartDragStartY = null;
+            chartDragStartXDomain = null;
+            chartDragStartYDomain = null;
+            zoomPanelArea.style('cursor', 'grab'); // Reset cursor
+        })
+        .on('wheel', function(event) {
+            // Prevent default scrolling
+            event.preventDefault();
+            event.stopPropagation();
+            
+            // Calculate zoom factor from wheel delta
+            const deltaY = event.deltaY;
+            const baseZoomSpeed = 0.05; // Base sensitivity
+            let zoomFactor = 1;
+            
+            if (deltaY > 0) {
+                // Wheel down = zoom in (smaller time range) - INVERTED
+                zoomFactor = 1 - baseZoomSpeed;
+            } else if (deltaY < 0) {
+                // Wheel up = zoom out (larger time range) - INVERTED
+                zoomFactor = 1 + baseZoomSpeed;
+            } else {
+                return; // No change
+            }
+            
+            // Apply zoom to x-domain - always zoom from the right edge (most recent time)
+            const baseXDomain = baseXScale.domain();
+            const xDomainRange = baseXDomain[1].getTime() - baseXDomain[0].getTime();
+            // Keep the right edge (end time) fixed, adjust only the left edge
+            const rightEdge = baseXDomain[1].getTime(); // Most recent time - keep this fixed
+            let newXDomainRange = xDomainRange / zoomFactor;
+            
+            // Apply zoom limits
+            if (xAxisMinRange !== null && newXDomainRange < xAxisMinRange) {
+                newXDomainRange = xAxisMinRange;
+            }
+            if (xAxisMaxRange !== null && newXDomainRange > xAxisMaxRange) {
+                newXDomainRange = xAxisMaxRange;
+            }
+            
+            const newXDomain = [
+                new Date(rightEdge - newXDomainRange), // Adjust left edge
+                new Date(rightEdge) // Keep right edge fixed
+            ];
+            
+            if (newXDomainRange > 0 && newXDomain[0].getTime() < newXDomain[1].getTime()) {
+                baseXScale.domain(newXDomain);
+                
+                // Update scales
+                xScale = baseXScale;
+                
+                // Don't update Y-axis during horizontal zoom - keep current y-axis domain
+                
+                // Update chart
+                if (renderAnimationFrame) {
+                    cancelAnimationFrame(renderAnimationFrame);
+                }
+                renderAnimationFrame = requestAnimationFrame(() => {
+                    updateAxesAndGrid();
+                    updateCandlesticks();
+                    if (updateThrottleTimer) {
+                        clearTimeout(updateThrottleTimer);
+                        updateThrottleTimer = null;
+                    }
+                    updateChartDisplayImmediate();
+                });
+            }
+        });
+
+    // Create separate zoom behavior for y-axis (vertical zoom only)
+    yAxisZoomBehavior = d3.zoom()
         .scaleExtent([0.5, 20])
-        .extent([[0, 0], [chartWidth, chartHeight]])
-        .on('zoom', handleZoom);
+        .filter((event) => {
+            // Allow all mouse and touch events on y-axis
+            return event.type === 'wheel' || event.type === 'mousedown' || event.type === 'mousemove' || event.type === 'mouseup' || event.type.startsWith('touch');
+        })
+        .on('zoom', handleYAxisZoom);
 
-    svg.call(zoomBehavior);
+    // Apply zoom to y-axis area (right side of chart) - only the y-axis label area
+    yAxisZoomArea = svg.append('rect')
+        .attr('class', 'y-axis-zoom-area')
+        .attr('x', chartWidth + margin.left)
+        .attr('y', margin.top)
+        .attr('width', 80)
+        .attr('height', chartHeight)
+        .attr('fill', 'transparent')
+        .attr('cursor', 'ns-resize')
+        .style('pointer-events', 'all')
+        .on('wheel', function(event) {
+            // Prevent default behavior and handle wheel zoom
+            event.preventDefault();
+            event.stopPropagation();
+            
+            // Calculate vertical position in y-axis label area (0 = bottom, 1 = top)
+            const rect = this.getBoundingClientRect();
+            const mouseY = event.clientY - rect.top;
+            const positionFromBottom = 1 - (mouseY / rect.height); // 0 at top, 1 at bottom
+            
+            // Calculate sensitivity multiplier based on vertical position
+            // At bottom (positionFromBottom = 1): multiplier = 1.0 (100% sensitivity)
+            // At top (positionFromBottom = 0): multiplier = 0.35 (35% sensitivity)
+            const sensitivityMultiplier = 0.35 + (positionFromBottom * 0.65);
+            
+            // Calculate zoom factor from wheel delta
+            const deltaY = event.deltaY;
+            const baseZoomSpeed = 0.05; // Base sensitivity
+            const zoomSpeed = baseZoomSpeed * sensitivityMultiplier;
+            let zoomFactor = 1;
+            
+            if (deltaY > 0) {
+                // Scroll down = zoom in (smaller range) - INVERTED
+                zoomFactor = 1 - zoomSpeed;
+            } else if (deltaY < 0) {
+                // Scroll up = zoom out (larger range) - INVERTED
+                zoomFactor = 1 + zoomSpeed;
+            } else {
+                return; // No change
+            }
+            
+            // Apply zoom to y-domain - always zoom from vertical center
+            const baseYDomain = baseYScale.domain();
+            const yDomainRange = baseYDomain[1] - baseYDomain[0];
+            // Always use the center of the current price domain as zoom center
+            const priceCenterY = (baseYDomain[0] + baseYDomain[1]) / 2;
+            let newYDomainRange = yDomainRange / zoomFactor;
+            
+            // Apply zoom limits
+            if (yAxisMinRange !== null && newYDomainRange < yAxisMinRange) {
+                newYDomainRange = yAxisMinRange;
+            }
+            if (yAxisMaxRange !== null && newYDomainRange > yAxisMaxRange) {
+                newYDomainRange = yAxisMaxRange;
+            }
+            
+            const newYDomain = [
+                priceCenterY - newYDomainRange / 2,
+                priceCenterY + newYDomainRange / 2
+            ];
+            
+            if (newYDomainRange > 0 && newYDomain[0] < newYDomain[1]) {
+                baseYScale.domain(newYDomain);
+                
+                // Rescale y-axis
+                yScale = currentZoomTransform.rescaleY(baseYScale);
+                
+                // Update chart
+                if (renderAnimationFrame) {
+                    cancelAnimationFrame(renderAnimationFrame);
+                }
+                renderAnimationFrame = requestAnimationFrame(() => {
+                    updateAxesAndGrid();
+                    updateCandlesticks();
+                    if (updateThrottleTimer) {
+                        clearTimeout(updateThrottleTimer);
+                        updateThrottleTimer = null;
+                    }
+                    updateChartDisplayImmediate();
+                });
+            }
+        })
+        .call(yAxisZoomBehavior);
 
-    // Create chart title
-    svg.append('text')
+    // X-axis zoom is now handled by main chart zoom (removed separate x-axis zoom area)
+
+    // Create chart title as overlay on top-left of zoom-panel-area with glass effect background
+    const titleMargin = { top: 15, left: 15 }; // Margin from top and left edges
+    const titlePadding = { top: 6, right: 12, bottom: 6, left: 12 }; // Padding around text
+    
+    // Create drop shadow filter for the title (reuse existing defs)
+    const existingDefs = svg.select('defs');
+    const filter = existingDefs.append('filter')
+        .attr('id', 'chart-title-shadow')
+        .attr('x', '-50%')
+        .attr('y', '-50%')
+        .attr('width', '200%')
+        .attr('height', '200%');
+    
+    filter.append('feGaussianBlur')
+        .attr('in', 'SourceAlpha')
+        .attr('stdDeviation', 3)
+        .attr('result', 'blur');
+    
+    filter.append('feOffset')
+        .attr('in', 'blur')
+        .attr('dx', 0)
+        .attr('dy', 3)
+        .attr('result', 'offsetBlur');
+    
+    const feComponentTransfer = filter.append('feComponentTransfer')
+        .attr('in', 'offsetBlur');
+    
+    feComponentTransfer.append('feFuncA')
+        .attr('type', 'linear')
+        .attr('slope', 0.6); // Increased shadow opacity
+    
+    filter.append('feMerge')
+        .append('feMergeNode')
+        .attr('in', 'ComponentTransfer');
+    
+    filter.append('feMerge')
+        .append('feMergeNode')
+        .attr('in', 'SourceGraphic');
+    
+    // Create a group for the title (background + text)
+    const chartTitleGroup = svg.append('g')
+        .attr('class', 'chart-title-group')
+        .attr('transform', `translate(${titleMargin.left},${titleMargin.top})`)
+        .style('pointer-events', 'none'); // Don't interfere with zoom/pan interactions
+    
+    // Create glass effect background rectangle
+    const titleText = `${currentSymbol} - ${currentTimeframe}`;
+    const titleTextNode = svg.append('text')
+        .attr('class', 'chart-title-temp')
+        .attr('x', 0)
+        .attr('y', 0)
+        .style('font-size', '14px')
+        .style('font-weight', '600')
+        .style('visibility', 'hidden')
+        .text(titleText);
+    
+    const textBBox = titleTextNode.node().getBBox();
+    titleTextNode.remove();
+    
+    // Calculate background dimensions
+    const bgWidth = textBBox.width + titlePadding.left + titlePadding.right;
+    const bgHeight = textBBox.height + titlePadding.top + titlePadding.bottom;
+    
+    // Glass effect background with shadow applied to border
+    chartTitleGroup.append('rect')
+        .attr('class', 'chart-title-bg')
+        .attr('x', 0)
+        .attr('y', 0)
+        .attr('width', bgWidth)
+        .attr('height', bgHeight)
+        .attr('rx', 8) // Rounded corners
+        .attr('ry', 8)
+        .style('fill', 'rgba(255, 255, 255, 0.85)') // Semi-transparent white
+        .style('backdrop-filter', 'blur(10px)') // Glass blur effect
+        .style('-webkit-backdrop-filter', 'blur(10px)') // Safari support
+        .style('stroke', 'rgba(0, 0, 0, 0.1)') // Subtle border
+        .style('stroke-width', '1px')
+        .style('filter', 'url(#chart-title-shadow)'); // Drop shadow applied to border
+    
+    // Title text - center vertically within the background
+    const chartTitle = chartTitleGroup.append('text')
         .attr('class', 'chart-title')
-        .attr('x', width / 2)
-        .attr('y', 30)
-        .attr('text-anchor', 'middle')
-        .style('font-size', '22px')
+        .attr('x', titlePadding.left)
+        .attr('y', bgHeight / 2) // Center vertically in the background
+        .attr('text-anchor', 'start')
+        .attr('dominant-baseline', 'middle') // Center text vertically
+        .style('font-size', '14px')
         .style('font-weight', '600')
         .style('fill', '#1a1a1a')
-        .text(`${currentSymbol} - ${currentTimeframe}`);
+        .text(titleText);
     
     // Update title when symbol/timeframe changes
     const updateTitle = () => {
-        svg.select('.chart-title').text(`${currentSymbol} - ${currentTimeframe}`);
+        const newText = `${currentSymbol} - ${currentTimeframe}`;
+        chartTitleGroup.select('.chart-title').text(newText);
+        
+        // Update background size to match new text
+        const tempText = svg.append('text')
+            .attr('class', 'chart-title-temp')
+            .attr('x', 0)
+            .attr('y', 0)
+            .style('font-size', '14px')
+            .style('font-weight', '600')
+            .style('visibility', 'hidden')
+            .text(newText);
+        
+        const newBBox = tempText.node().getBBox();
+        tempText.remove();
+        
+        const newBgWidth = newBBox.width + titlePadding.left + titlePadding.right;
+        const newBgHeight = newBBox.height + titlePadding.top + titlePadding.bottom;
+        
+        chartTitleGroup.select('.chart-title-bg')
+            .attr('width', newBgWidth)
+            .attr('height', newBgHeight);
+        
+        // Update text position to stay centered
+        chartTitleGroup.select('.chart-title')
+            .attr('y', newBgHeight / 2);
     };
     
     // Store update function for later use
     window.updateChartTitle = updateTitle;
 
+    // Create candlestick container (only once, reused for performance)
+    candlestickContainer = g.append('g')
+        .attr('class', 'candlestick-container')
+        .attr('clip-path', 'url(#chart-clip)');
+    
+    // Create crosshair container for cursor tracking
+    const crosshairContainer = g.append('g')
+        .attr('class', 'crosshair-container')
+        .style('pointer-events', 'none'); // Don't interfere with interactions
+    
+    // Create crosshair lines (initially hidden)
+    const crosshairVertical = crosshairContainer.append('line')
+        .attr('class', 'crosshair-vertical')
+        .style('stroke', 'rgba(0, 0, 0, 0.17)') // 17% opacity
+        .style('stroke-width', '1px')
+        .style('stroke-dasharray', '4,4') // Dotted line
+        .style('shape-rendering', 'crispEdges') // Crisp lines
+        .style('display', 'none');
+    
+    const crosshairHorizontal = crosshairContainer.append('line')
+        .attr('class', 'crosshair-horizontal')
+        .style('stroke', 'rgba(0, 0, 0, 0.17)') // 17% opacity
+        .style('stroke-width', '1px')
+        .style('stroke-dasharray', '4,4') // Dotted line
+        .style('shape-rendering', 'crispEdges') // Crisp lines
+        .style('display', 'none');
+    
+    // Crosshair is handled within the main mousemove handler (see zoomPanelArea.on('mousemove'))
+    // This avoids conflicts with panning functionality
+    
     // Create grid lines (will be updated in renderChart)
     // Grid lines are created dynamically in renderChart() to match current scale domains
 
@@ -185,6 +768,24 @@ async function loadHistoricalData() {
             volume: candles.map(c => c.volume)
         };
 
+        // Calculate and store full data ranges for zoom limits (independent of main chart zoom)
+        if (chartData.x.length > 0 && chartData.high.length > 0 && chartData.low.length > 0) {
+            const minPrice = Math.min(...chartData.low);
+            const maxPrice = Math.max(...chartData.high);
+            fullDataPriceRange = maxPrice - minPrice;
+            
+            const firstTime = chartData.x[0].getTime();
+            const lastTime = chartData.x[chartData.x.length - 1].getTime();
+            fullDataTimeRange = lastTime - firstTime;
+            
+            // Set zoom limits using same rules for both axes: 0.1% min, 3x max
+            yAxisMinRange = fullDataPriceRange * 0.001; // 0.1% of full price range
+            yAxisMaxRange = fullDataPriceRange * 3; // 3x full price range
+            
+            xAxisMinRange = fullDataTimeRange * 0.001; // 0.1% of full time range
+            xAxisMaxRange = fullDataTimeRange * 3; // 3x full time range
+        }
+
         // Update price display
         if (chartData.close.length > 0) {
             const lastPrice = chartData.close[chartData.close.length - 1];
@@ -201,7 +802,10 @@ async function loadHistoricalData() {
             volumeEl.textContent = lastVolume.toFixed(2);
         }
 
-        // Render chart
+        // Reset initialization flag before rendering to ensure default view is applied
+        chartInitialized = false;
+        
+        // Render chart (will apply default view on first render)
         renderChart();
         
         // Draw algorithm renders if enabled
@@ -227,100 +831,257 @@ function renderChart() {
         volume: chartData.volume[i]
     }));
 
-    // Update base scales domains (these are the source of truth)
-    // For x-axis: use full extent
-    baseXScale.domain(d3.extent(data, d => d.timestamp));
+    // Zoom limits are calculated once in loadHistoricalData() based on full data range
+    // They remain constant and independent of main chart zoom or current view
+
+    // Only update base scales domains on initial load
+    // This preserves the user's current pan/zoom position when toggling renders
+    if (!chartInitialized) {
+        // Ensure scales are initialized and have ranges before setting default view
+        if (baseXScale && baseYScale) {
+            // Ensure ranges are set (they should be set in initializeChart, but double-check)
+            if (!baseXScale.range() || baseXScale.range().length === 0) {
+                baseXScale.range([0, chartWidth]);
+            }
+            if (!baseYScale.range() || baseYScale.range().length === 0) {
+                baseYScale.range([chartHeight, 0]);
+            }
+            // Set default view (3x zoom, 10% right margin, 5% top/bottom padding)
+            setDefaultChartView(data);
+            chartInitialized = true;
+        } else {
+            // If scales don't exist yet, set them up with default view
+            console.warn('Scales not initialized, setting up default view');
+            baseXScale = d3.scaleTime().range([0, chartWidth]);
+            baseYScale = d3.scaleLinear().range([chartHeight, 0]);
+            setDefaultChartView(data);
+            chartInitialized = true;
+        }
+    }
     
-    // For y-axis: add padding to prevent overflow, but don't extend beyond chart bounds
-    const minPrice = d3.min(data, d => d.low);
-    const maxPrice = d3.max(data, d => d.high);
-    const priceRange = maxPrice - minPrice;
-    const padding = priceRange * 0.02; // 2% padding
+    // Use base scales directly (no zoom transform applied)
+    xScale = baseXScale;
+    yScale = baseYScale;
+
+    // Update axes and grid (separate function for performance)
+    updateAxesAndGrid();
     
-    baseYScale.domain([
-        Math.max(0, minPrice - padding), // Don't go below 0 for price
-        maxPrice + padding
+    // Update candlesticks (separate function for performance)
+    updateCandlesticks();
+}
+
+/**
+ * Reset chart to default state (reset pan/zoom to initial view)
+ */
+function resetChartToDefault() {
+    if (!chartData || !chartData.x || chartData.x.length === 0) return;
+    
+    // Prepare data
+    const data = chartData.x.map((timestamp, i) => ({
+        timestamp,
+        open: chartData.open[i],
+        high: chartData.high[i],
+        low: chartData.low[i],
+        close: chartData.close[i],
+        volume: chartData.volume[i]
+    }));
+    
+    // Reset base scales to default view (1.5x zoom with 10% right margin)
+    const fullTimeExtent = d3.extent(data, d => d.timestamp);
+    const fullTimeRange = fullTimeExtent[1].getTime() - fullTimeExtent[0].getTime();
+    
+    // Zoom in 3x (show 1/3 = 33.33% of full range)
+    const zoomedTimeRange = fullTimeRange / 3;
+    
+    // Position so last candle has 10% space on the right
+    const rightEdge = fullTimeExtent[1].getTime(); // Last candle time
+    const adjustedRightEdge = rightEdge + (zoomedTimeRange * 0.1);
+    const adjustedLeftEdge = adjustedRightEdge - (zoomedTimeRange * 1.1);
+    
+    baseXScale.domain([
+        new Date(adjustedLeftEdge),
+        new Date(adjustedRightEdge)
     ]);
     
-    // Apply current zoom transform to base scales to get working scales
-    xScale = currentZoomTransform.rescaleX(baseXScale);
-    yScale = currentZoomTransform.rescaleY(baseYScale);
+    // Update y-axis to show only visible candles (90% of chart height)
+    updateYAxisFromVisibleCandles(data);
+    
+    // Update scales
+    xScale = baseXScale;
+    yScale = baseYScale;
+    
+    // Update chart
+    if (renderAnimationFrame) {
+        cancelAnimationFrame(renderAnimationFrame);
+    }
+    renderAnimationFrame = requestAnimationFrame(() => {
+        updateAxesAndGrid();
+        updateCandlesticks();
+        if (updateThrottleTimer) {
+            clearTimeout(updateThrottleTimer);
+            updateThrottleTimer = null;
+        }
+        updateChartDisplayImmediate();
+    });
+}
 
-    // Update axes
+/**
+ * Update axes and grid (optimized, called separately)
+ */
+function updateAxesAndGrid() {
+    if (!xScale || !yScale) return;
+    
+    // Update axes with crisp rendering
     xAxis.call(d3.axisBottom(xScale)
-        .tickFormat(d3.timeFormat('%H:%M\n%b %d')));
+        .tickFormat('') // Remove x-axis labels
+        .tickSize(0)) // Remove tick marks
+        .style('shape-rendering', 'crispEdges'); // Crisp axis lines
     
     yAxis.call(d3.axisRight(yScale)
-        .tickFormat(d => `$${d.toFixed(2)}`));
+        .tickFormat(d => `$${d.toFixed(2)}`))
+        .style('shape-rendering', 'crispEdges'); // Crisp axis lines
 
-    // Update grid
-    g.selectAll('.grid').remove();
+    // Grid lines - black with 5% opacity, 1px width
+    // Vertical grid lines (from x-axis ticks) - quadrupled count (4x more grid lines)
+    const defaultXTicks = xScale.ticks();
+    const xTickCount = defaultXTicks.length * 4; // Quadruple the default count
+    const xTicks = xScale.ticks(xTickCount);
+    const gridX = g.selectAll('.grid-x')
+        .data(xTicks, d => d.getTime ? d.getTime() : d);
     
-    // Horizontal grid lines
-    const xGrid = g.append('g')
-        .attr('class', 'grid')
-        .attr('transform', `translate(0,${chartHeight})`)
-        .call(d3.axisBottom(xScale).tickSize(-chartHeight).tickFormat(''));
+    gridX.enter()
+        .append('line')
+        .attr('class', 'grid grid-x')
+        .merge(gridX)
+        .attr('x1', d => Math.round(xScale(d)) + 0.5) // Half-pixel alignment for crisp 1px lines
+        .attr('x2', d => Math.round(xScale(d)) + 0.5) // Half-pixel alignment for crisp 1px lines
+        .attr('y1', 0)
+        .attr('y2', chartHeight)
+        .style('stroke', 'rgba(0, 0, 0, 0.05)') // Black with 5% opacity
+        .style('stroke-width', '1px')
+        .style('shape-rendering', 'crispEdges') // Crisp grid lines
+        .style('pointer-events', 'none');
     
-    // Style the grid lines
-    xGrid.selectAll('line')
-        .style('stroke-dasharray', '3,3')
-        .style('opacity', 0.3)
-        .style('stroke', '#e5e7eb');
+    gridX.exit().remove();
     
-    // Vertical grid lines
-    const yGrid = g.append('g')
-        .attr('class', 'grid')
-        .call(d3.axisLeft(yScale).tickSize(-chartWidth).tickFormat(''));
+    // Add labels on each vertical grid line (only show if there's enough space)
+    const gridXLabels = g.selectAll('.grid-x-label')
+        .data(xTicks, d => d.getTime ? d.getTime() : d);
     
-    // Style the grid lines
-    yGrid.selectAll('line')
-        .style('stroke-dasharray', '3,3')
-        .style('opacity', 0.3)
-        .style('stroke', '#e5e7eb');
+    // Calculate minimum spacing needed between labels (approximate text width + padding)
+    const minLabelSpacing = 50; // pixels
+    const labelData = [];
+    let lastLabelX = -Infinity;
+    
+    // Filter labels to prevent overlap
+    xTicks.forEach(tick => {
+        const x = xScale(tick);
+        if (x - lastLabelX >= minLabelSpacing) {
+            labelData.push(tick);
+            lastLabelX = x;
+        }
+    });
+    
+    const filteredLabels = g.selectAll('.grid-x-label')
+        .data(labelData, d => d.getTime ? d.getTime() : d);
+    
+    filteredLabels.enter()
+        .append('text')
+        .attr('class', 'grid-x-label')
+        .merge(filteredLabels)
+        .attr('x', d => xScale(d))
+        .attr('y', chartHeight + 5) // Position below the chart
+        .attr('text-anchor', 'middle')
+        .attr('dominant-baseline', 'hanging')
+        .style('font-size', '10px')
+        .style('fill', 'rgba(0, 0, 0, 0.5)')
+        .style('pointer-events', 'none')
+        .text(d => {
+            // Check if time is 00:00 (midnight)
+            const hours = d.getHours();
+            const minutes = d.getMinutes();
+            
+            if (hours === 0 && minutes === 0) {
+                // Show day number and day of week for midnight
+                const dayOfMonth = d.getDate();
+                const dayOfWeek = d3.timeFormat('%a')(d); // Mon, Tue, Wed, etc.
+                return `${dayOfMonth} ${dayOfWeek}`;
+            } else {
+                // Show time for other hours
+                return d3.timeFormat('%H:%M')(d);
+            }
+        });
+    
+    filteredLabels.exit().remove();
+    
+    // Horizontal grid lines (from y-axis ticks) - doubled count (more grid lines)
+    const defaultYTicks = yScale.ticks();
+    const yTickCount = defaultYTicks.length * 2; // Double the default count
+    const yTicks = yScale.ticks(yTickCount);
+    const gridY = g.selectAll('.grid-y')
+        .data(yTicks, d => d);
+    
+    gridY.enter()
+        .append('line')
+        .attr('class', 'grid grid-y')
+        .merge(gridY)
+        .attr('x1', 0)
+        .attr('x2', chartWidth)
+        .attr('y1', d => Math.round(yScale(d)) + 0.5) // Half-pixel alignment for crisp 1px lines
+        .attr('y2', d => Math.round(yScale(d)) + 0.5) // Half-pixel alignment for crisp 1px lines
+        .style('stroke', 'rgba(0, 0, 0, 0.05)') // Black with 5% opacity
+        .style('stroke-width', '1px')
+        .style('shape-rendering', 'crispEdges') // Crisp grid lines
+        .style('pointer-events', 'none');
+    
+    gridY.exit().remove();
+}
 
-    // Remove existing candlesticks and container
-    g.selectAll('.candlestick-container').remove();
-    g.selectAll('.candlestick').remove();
-    
-    // Remove any existing tooltip elements
-    d3.select('body').selectAll('.tooltip').remove();
+/**
+ * Update candlesticks (optimized, uses data join pattern)
+ */
+function updateCandlesticks() {
+    if (!chartData.x || chartData.x.length === 0 || !candlestickContainer) return;
 
-    // Create candlestick container with clipping to prevent overflow
-    const candlestickContainer = g.append('g')
-        .attr('class', 'candlestick-container')
-        .attr('clip-path', 'url(#chart-clip)');
+    // Prepare data
+    const data = chartData.x.map((timestamp, i) => ({
+        timestamp,
+        open: chartData.open[i],
+        high: chartData.high[i],
+        low: chartData.low[i],
+        close: chartData.close[i],
+        volume: chartData.volume[i]
+    }));
 
-    // Draw candlesticks
+    // Efficient data join: only update what changed
     const candlesticks = candlestickContainer.selectAll('.candlestick')
-        .data(data)
-        .enter()
+        .data(data, d => d.timestamp.getTime()); // Use timestamp as key for efficient updates
+
+    // Remove old candlesticks
+    candlesticks.exit().remove();
+
+    // Enter: create new candlesticks
+    const candlesticksEnter = candlesticks.enter()
         .append('g')
         .attr('class', 'candlestick')
-        .attr('transform', d => `translate(${xScale(d.timestamp)},0)`);
+        .style('cursor', 'pointer');
 
-    // Draw wicks
-    candlesticks.append('line')
-        .attr('class', 'wick')
-        .attr('y1', d => yScale(Math.max(d.open, d.close)))
-        .attr('y2', d => yScale(d.high))
-        .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
-        .attr('stroke-width', 1);
+    // Draw wicks for new candlesticks
+    candlesticksEnter.append('line')
+        .attr('class', 'wick wick-top');
+    
+    candlesticksEnter.append('line')
+        .attr('class', 'wick wick-bottom');
+    
+    candlesticksEnter.append('rect')
+        .attr('class', 'body');
 
-    candlesticks.append('line')
-        .attr('class', 'wick')
-        .attr('y1', d => yScale(Math.min(d.open, d.close)))
-        .attr('y2', d => yScale(d.low))
-        .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
-        .attr('stroke-width', 1);
+    // Merge enter and update selections
+    const candlesticksMerged = candlesticksEnter.merge(candlesticks);
 
-    // Draw bodies
-    // Calculate body width based on visible candle spacing
-    // The spacing already accounts for zoom (via xScale), so we just need to use a percentage
+    // Calculate body width (cached calculation)
     let bodyWidth;
     if (data.length > 1) {
-        // Calculate average spacing between consecutive visible candles
-        // Sample a few candles to get accurate spacing
         const sampleSize = Math.min(10, Math.floor(data.length / 2));
         let totalSpacing = 0;
         let spacingCount = 0;
@@ -333,137 +1094,159 @@ function renderChart() {
         }
         
         const avgSpacing = spacingCount > 0 ? totalSpacing / spacingCount : chartWidth / data.length;
-        
-        // Body width is 60-80% of spacing (scales smoothly with zoom)
-        // Use a dynamic percentage that increases slightly with zoom for better visibility
-        const zoomScale = currentZoomTransform ? currentZoomTransform.k : 1;
-        const widthPercentage = 0.6 + (Math.min(zoomScale, 5) - 1) * 0.05; // 60% to 80% based on zoom
+        // No zoom scale applied (zoom removed)
+        const widthPercentage = 0.6;
         bodyWidth = Math.max(1, Math.min(50, avgSpacing * widthPercentage));
     } else {
-        // Fallback for single candle or very few candles
-        const zoomScale = currentZoomTransform ? currentZoomTransform.k : 1;
-        bodyWidth = Math.max(2, Math.min(50, (chartWidth / Math.max(data.length, 10)) * 0.6 * zoomScale));
+        // No zoom scale applied (zoom removed)
+        bodyWidth = Math.max(2, Math.min(50, (chartWidth / Math.max(data.length, 10)) * 0.6));
     }
-    
-    candlesticks.append('rect')
-        .attr('class', 'body')
-        .attr('x', -bodyWidth / 2)
-        .attr('y', d => yScale(Math.max(d.open, d.close)))
-        .attr('width', bodyWidth)
-        .attr('height', d => Math.abs(yScale(d.close) - yScale(d.open)) || 1)
-        .attr('fill', d => d.close >= d.open ? '#10b981' : '#ef4444')
+
+    // Update all candlesticks (position and appearance) with pixel-perfect alignment
+    // Add 0.5px spacing between candles by offsetting each candle based on its index
+    candlesticksMerged
+        .attr('transform', d => {
+            const x = xScale(d.timestamp);
+            // Add 0.25px spacing on each side (0.5px total between candles)
+            const spacingOffset = (d.index || 0) * 0.5;
+            return `translate(${x + spacingOffset},0)`;
+        });
+
+    // Update wicks - centered at x=0 to align with body center
+    candlesticksMerged.select('.wick-top')
+        .attr('x1', 0)
+        .attr('x2', 0)
+        .attr('y1', d => Math.round(yScale(Math.max(d.open, d.close))) + 0.5) // Half-pixel alignment for crisp line
+        .attr('y2', d => Math.round(yScale(d.high)) + 0.5) // Half-pixel alignment for crisp line
         .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
-        .attr('stroke-width', 1);
+        .attr('stroke-width', 1)
+        .style('shape-rendering', 'crispEdges'); // Crisp wick lines
 
-    // Add pointer cursor on hover (no tooltip)
-    candlesticks.style('cursor', 'pointer');
-    
-    // Apply cursor to all candlestick elements (body and wicks)
-    candlesticks.selectAll('rect, line')
-        .style('cursor', 'pointer');
+    candlesticksMerged.select('.wick-bottom')
+        .attr('x1', 0)
+        .attr('x2', 0)
+        .attr('y1', d => Math.round(yScale(Math.min(d.open, d.close))) + 0.5) // Half-pixel alignment for crisp line
+        .attr('y2', d => Math.round(yScale(d.low)) + 0.5) // Half-pixel alignment for crisp line
+        .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444')
+        .attr('stroke-width', 1)
+        .style('shape-rendering', 'crispEdges'); // Crisp wick lines
+
+    // Update bodies - centered at x=0 to align with wick center
+    // Body is centered: x = -width/2, so center is at x=0 (matching wick at x=0)
+    // Use exact bodyWidth (no rounding) to ensure perfect centering at all zoom levels
+    candlesticksMerged.select('.body')
+        .attr('x', -bodyWidth / 2) // Center at x=0 (exact calculation, perfect centering with wick)
+        .attr('y', d => Math.round(yScale(Math.max(d.open, d.close))) + 0.5) // Half-pixel alignment for crisp top border
+        .attr('width', bodyWidth) // Use exact width (no rounding) to maintain perfect centering
+        .attr('height', d => Math.max(1, Math.round(Math.abs(yScale(d.close) - yScale(d.open))))) // Round to pixel boundaries, min 1px
+        .attr('fill', d => d.close >= d.open ? '#10b981' : '#ef4444')
+        .attr('stroke', d => d.close >= d.open ? '#10b981' : '#ef4444') // Border same color as body
+        .attr('stroke-width', 1)
+        .style('shape-rendering', 'crispEdges'); // Crisp edges for sharp rectangles
 }
 
 /**
- * Handle zoom event
+ * Handle zoom event (throttled for performance)
  */
-function handleZoom(event) {
-    // Store current transform
-    currentZoomTransform = event.transform;
-    
-    // Rescale from base scales (not from already-transformed scales)
-    xScale = event.transform.rescaleX(baseXScale);
-    yScale = event.transform.rescaleY(baseYScale);
-    
-    // Re-render chart
-    renderChart();
-    
-    // Re-render algorithm overlays
-    updateChartDisplay();
-}
+// Main chart zoom handler removed - zoom functionality disabled for main chart panel
 
 /**
- * Zoom in on the chart
+ * Handle y-axis zoom event (vertical zoom only)
+ * Scroll down / drag down = zoom out (larger price range)
+ * Scroll up / drag up = zoom in (smaller price range)
  */
-function zoomIn() {
-    if (!svg || !zoomBehavior || !chartData || chartData.x.length === 0) return;
+function handleYAxisZoom(event) {
+    // For drag events, handle zoom based on vertical movement
+    if (event.sourceEvent && event.sourceEvent.type === 'mousedown') {
+        // Store initial state when drag starts
+        yAxisDragStartY = event.sourceEvent.clientY;
+        yAxisDragStartDomain = baseYScale.domain().slice(); // Copy array
+        return;
+    }
     
-    // Get current transform or use identity
-    const currentTransform = currentZoomTransform || d3.zoomIdentity;
+    if (event.sourceEvent && event.sourceEvent.type === 'mousemove' && event.sourceEvent.buttons === 1 && yAxisDragStartY !== null) {
+        // Calculate vertical drag distance
+        const currentY = event.sourceEvent.clientY;
+        const deltaY = currentY - yAxisDragStartY;
+        
+        // Calculate vertical position in y-axis label area (0 = bottom, 1 = top)
+        // Get the y-axis zoom area element
+        const yAxisRect = yAxisZoomArea.node().getBoundingClientRect();
+        const currentYRelative = currentY - yAxisRect.top;
+        const positionFromBottom = 1 - (currentYRelative / yAxisRect.height); // 0 at top, 1 at bottom
+        
+        // Calculate sensitivity multiplier based on vertical position
+        // At bottom (positionFromBottom = 1): multiplier = 1.0 (100% sensitivity)
+        // At top (positionFromBottom = 0): multiplier = 0.35 (35% sensitivity)
+        const sensitivityMultiplier = 0.35 + (positionFromBottom * 0.65);
+        
+        // Drag down (positive deltaY) = zoom in (decrease range) - INVERTED
+        // Drag up (negative deltaY) = zoom out (increase range) - INVERTED
+        const baseDragSensitivity = 0.001; // Base sensitivity
+        const dragSensitivity = baseDragSensitivity * sensitivityMultiplier;
+        
+        if (yAxisDragStartDomain) {
+            const startRange = yAxisDragStartDomain[1] - yAxisDragStartDomain[0];
+            // Always use the center of the initial price domain as zoom center
+            const priceCenterY = (yAxisDragStartDomain[0] + yAxisDragStartDomain[1]) / 2;
+            
+            // Calculate zoom factor from drag distance
+            // Positive deltaY (drag down) decreases range (zoom in) - INVERTED
+            // Negative deltaY (drag up) increases range (zoom out) - INVERTED
+            const zoomFactor = 1 - (deltaY * dragSensitivity);
+            
+            let newYDomainRange = startRange / zoomFactor;
+            
+            // Apply zoom limits
+            if (yAxisMinRange !== null && newYDomainRange < yAxisMinRange) {
+                newYDomainRange = yAxisMinRange;
+            }
+            if (yAxisMaxRange !== null && newYDomainRange > yAxisMaxRange) {
+                newYDomainRange = yAxisMaxRange;
+            }
+            
+            // Always zoom from the vertical center of the price range
+            const newYDomain = [
+                priceCenterY - newYDomainRange / 2,
+                priceCenterY + newYDomainRange / 2
+            ];
+            
+            // Clamp domain to prevent invalid ranges
+            if (newYDomainRange > 0 && newYDomain[0] < newYDomain[1]) {
+                baseYScale.domain(newYDomain);
+                
+                // Rescale y-axis
+                yScale = currentZoomTransform.rescaleY(baseYScale);
+                
+                // Update chart
+                if (renderAnimationFrame) {
+                    cancelAnimationFrame(renderAnimationFrame);
+                }
+                renderAnimationFrame = requestAnimationFrame(() => {
+                    updateAxesAndGrid();
+                    updateCandlesticks();
+                    if (updateThrottleTimer) {
+                        clearTimeout(updateThrottleTimer);
+                        updateThrottleTimer = null;
+                    }
+                    updateChartDisplayImmediate();
+                });
+            }
+        }
+        return;
+    }
     
-    // Zoom in by 1.5x
-    const newScale = currentTransform.k * 1.5;
-    
-    // Clamp to max zoom
-    const maxZoom = 20;
-    const clampedScale = Math.min(newScale, maxZoom);
-    
-    // Create new transform
-    const newTransform = d3.zoomIdentity
-        .translate(currentTransform.x, currentTransform.y)
-        .scale(clampedScale);
-    
-    // Apply transform with smooth transition
-    svg.transition()
-        .duration(300)
-        .call(zoomBehavior.transform, newTransform);
-}
-
-/**
- * Zoom out on the chart
- */
-function zoomOut() {
-    if (!svg || !zoomBehavior || !chartData || chartData.x.length === 0) return;
-    
-    // Get current transform or use identity
-    const currentTransform = currentZoomTransform || d3.zoomIdentity;
-    
-    // Calculate center of current view
-    const centerX = chartWidth / 2;
-    const centerY = chartHeight / 2;
-    
-    // Zoom out by 1/1.5
-    const newScale = currentTransform.k / 1.5;
-    
-    // Clamp to min zoom
-    const minZoom = 0.5;
-    const clampedScale = Math.max(newScale, minZoom);
-    
-    // Calculate new translate to keep center point fixed
-    const scaleDiff = clampedScale / currentTransform.k;
-    const newX = centerX - (centerX - currentTransform.x) * scaleDiff;
-    const newY = centerY - (centerY - currentTransform.y) * scaleDiff;
-    
-    // Create new transform
-    const newTransform = d3.zoomIdentity
-        .translate(newX, newY)
-        .scale(clampedScale);
-    
-    // Apply transform with smooth transition
-    svg.transition()
-        .duration(300)
-        .call(zoomBehavior.transform, newTransform);
-}
-
-/**
- * Reset zoom to default
- */
-function resetZoom() {
-    if (!svg || !zoomBehavior) return;
-    
-    // Reset to identity transform
-    currentZoomTransform = d3.zoomIdentity;
-    
-    // Apply with smooth transition
-    svg.transition()
-        .duration(300)
-        .call(zoomBehavior.transform, d3.zoomIdentity);
-    
-    // Re-render chart
-    if (chartData && chartData.x.length > 0) {
-        renderChart();
-        updateChartDisplay();
+    if (event.sourceEvent && event.sourceEvent.type === 'mouseup') {
+        // Reset drag state
+        yAxisDragStartY = null;
+        yAxisDragStartDomain = null;
+        return;
     }
 }
+
+// X-axis zoom functionality removed - now handled by main chart zoom with x-axis zoom logic
+
+// Main chart zoom functions removed - zoom functionality disabled for main chart panel
 
 /**
  * Initialize render toggle buttons
@@ -482,6 +1265,9 @@ function initializeRenderToggles() {
     document.getElementById('toggleVolume').addEventListener('click', () => toggleRender('volume'));
     document.getElementById('toggleEMAs').addEventListener('click', () => toggleRender('emas'));
     document.getElementById('toggleConsolidation').addEventListener('click', () => toggleRender('consolidation'));
+    
+    // Reset chart button
+    document.getElementById('resetChartBtn').addEventListener('click', resetChartToDefault);
 }
 
 /**
@@ -544,6 +1330,7 @@ function clearRender(algoName) {
         g.selectAll('.swing-bos').remove();
         g.selectAll('.swing-choch').remove();
         g.selectAll('.swing-quality').remove();
+        g.selectAll('.swing-quality-box').remove();
     } else if (algoName === 'phases') {
         g.selectAll('.phases-group').remove();
         g.selectAll('.phase-rect').remove();
@@ -572,14 +1359,15 @@ function clearRender(algoName) {
         g.selectAll(`.${algoName}`).remove();
     }
     
-    // Re-render chart
-    renderChart();
+    // Don't call renderChart() here - it resets the user's pan/zoom position
+    // Just removing the overlays is sufficient
 }
 
 /**
- * Update chart display with all enabled algorithm renders
+ * Update chart display with all enabled algorithm renders (immediate, no throttle)
+ * Used during zoom/drag for smooth movement
  */
-async function updateChartDisplay() {
+async function updateChartDisplayImmediate() {
     if (!chartData || chartData.x.length === 0) return;
 
     // Clear all algorithm overlays first
@@ -588,42 +1376,63 @@ async function updateChartDisplay() {
     // Create overlay group for algorithm renders
     const overlay = g.append('g').attr('class', 'algorithm-overlay');
 
-    // Call detection functions based on render states
+    // Call detection functions based on render states (in parallel where possible)
+    const promises = [];
+    
     if (renderStates.swings || renderStates.macroSwings || renderStates.microSwings) {
-        await detectAndDrawSwings(overlay);
+        promises.push(detectAndDrawSwings(overlay));
     }
     
     if (renderStates.phases) {
-        await detectAndDrawPhases(overlay);
+        promises.push(detectAndDrawPhases(overlay));
     }
     
     if (renderStates.keyLevels) {
-        await detectAndDrawKeyLevels(overlay);
+        promises.push(detectAndDrawKeyLevels(overlay));
     }
     
     if (renderStates.events) {
-        await detectAndDrawEvents(overlay);
+        promises.push(detectAndDrawEvents(overlay));
     }
     
     if (renderStates.volatility) {
-        await detectAndDrawVolatility(overlay);
+        promises.push(detectAndDrawVolatility(overlay));
     }
     
     if (renderStates.momentum) {
-        await detectAndDrawMomentum(overlay);
+        promises.push(detectAndDrawMomentum(overlay));
     }
     
     if (renderStates.volume) {
-        await detectAndDrawVolume(overlay);
+        promises.push(detectAndDrawVolume(overlay));
     }
     
     if (renderStates.emas) {
-        await detectAndDrawEMAs(overlay);
+        promises.push(detectAndDrawEMAs(overlay));
     }
     
     if (renderStates.consolidation) {
-        await detectAndDrawConsolidation(overlay);
+        promises.push(detectAndDrawConsolidation(overlay));
     }
+    
+    // Wait for all renders to complete
+    await Promise.all(promises);
+}
+
+/**
+ * Update chart display with all enabled algorithm renders (throttled for performance)
+ */
+async function updateChartDisplay() {
+    if (!chartData || chartData.x.length === 0) return;
+
+    // Throttle updates to prevent excessive rendering
+    if (updateThrottleTimer) {
+        clearTimeout(updateThrottleTimer);
+    }
+    
+    updateThrottleTimer = setTimeout(async () => {
+        await updateChartDisplayImmediate();
+    }, 50); // 50ms throttle
 }
 
 /**
@@ -832,13 +1641,16 @@ async function addCandleToChart(candle) {
     const lastVolume = chartData.volume[chartData.volume.length - 1];
     volumeEl.textContent = lastVolume.toFixed(2);
     
+    // Reset initialization flag when changing symbol/timeframe so chart reinitializes
+    chartInitialized = false;
+    
     // Re-render chart
     renderChart();
     await updateChartDisplay();
 }
 
 /**
- * Update current (open) candle
+ * Update current (open) candle (optimized - only updates last candle)
  */
 async function updateCurrentCandle(candle) {
     const lastIndex = chartData.x.length - 1;
@@ -854,11 +1666,60 @@ async function updateCurrentCandle(candle) {
             chartData.volume[lastIndex] = candle.volume;
             
             // Update price display
-            const lastPrice = chartData.close[lastIndex];
-            currentPriceEl.textContent = `$${lastPrice.toFixed(2)}`;
+            if (currentPriceEl) {
+                const lastPrice = chartData.close[lastIndex];
+                currentPriceEl.textContent = `$${lastPrice.toFixed(2)}`;
+            }
             
-            // Re-render chart
-            renderChart();
+            // Update only the last candlestick (much faster than full render)
+            if (candlestickContainer) {
+                const lastCandle = candlestickContainer.selectAll('.candlestick')
+                    .filter((d, i) => i === lastIndex);
+                
+                if (!lastCandle.empty()) {
+                    const d = {
+                        timestamp: chartData.x[lastIndex],
+                        open: chartData.open[lastIndex],
+                        high: chartData.high[lastIndex],
+                        low: chartData.low[lastIndex],
+                        close: chartData.close[lastIndex]
+                    };
+                    
+                    lastCandle.attr('transform', `translate(${xScale(d.timestamp)},0)`);
+                    lastCandle.select('.wick-top')
+                        .attr('y1', yScale(Math.max(d.open, d.close)))
+                        .attr('y2', yScale(d.high));
+                    lastCandle.select('.wick-bottom')
+                        .attr('y1', yScale(Math.min(d.open, d.close)))
+                        .attr('y2', yScale(d.low));
+                    lastCandle.select('.body')
+                        .attr('y', yScale(Math.max(d.open, d.close)))
+                        .attr('height', Math.abs(yScale(d.close) - yScale(d.open)) || 1)
+                        .attr('fill', d.close >= d.open ? '#10b981' : '#ef4444')
+                        .attr('stroke', d.close >= d.open ? '#10b981' : '#ef4444');
+                }
+            }
+            
+            // Update y-scale if price moved outside current domain
+            const currentYDomain = yScale.domain();
+            if (candle.high > currentYDomain[1] || candle.low < currentYDomain[0]) {
+                const data = chartData.x.map((timestamp, i) => ({
+                    timestamp,
+                    low: chartData.low[i],
+                    high: chartData.high[i]
+                }));
+                const minPrice = d3.min(data, d => d.low);
+                const maxPrice = d3.max(data, d => d.high);
+                const priceRange = maxPrice - minPrice;
+                const padding = priceRange * 0.02;
+                
+                baseYScale.domain([
+                    Math.max(0, minPrice - padding),
+                    maxPrice + padding
+                ]);
+                yScale = currentZoomTransform.rescaleY(baseYScale);
+                updateAxesAndGrid();
+            }
         }
     }
 }
@@ -929,11 +1790,7 @@ async function resetChart() {
     detectedSwings = [];
     detectedPhases = [];
     
-    // Reset zoom
-    if (svg && zoomBehavior) {
-        currentZoomTransform = d3.zoomIdentity;
-        svg.transition().call(zoomBehavior.transform, d3.zoomIdentity);
-    }
+    // Main chart zoom reset removed - zoom functionality disabled
     
     await loadHistoricalData();
 }
@@ -1107,15 +1964,33 @@ async function detectAndDrawEvents(overlay) {
     try {
         const eventsData = await detectEvents(chartData, {
             timeframe: currentTimeframe || "1h",
-            lookback_period: 50
+            swing_sensitivity: 1.0,
+            structure_break_lookback: 10,
+            range_break_attempt_lookback: 5,
+            momentum_shift_lookback: 5,
+            momentum_threshold: 0.02,
+            consolidation_lookback: 20,
+            min_consolidation_length: 5,
+            price_tolerance: 0.002,
+            detect_multiple_range_attempts: false,
+            recent_threshold: 3,
+            use_volume_for_range_confidence: false
         });
         
-        if (!eventsData || !eventsData.events || eventsData.events.length === 0) return;
+        if (!eventsData || !eventsData.eventDetails) {
+            console.log('No events data to display');
+            return;
+        }
         
         if (typeof renderEventsD3 === 'function') {
-            renderEventsD3(eventsData, chartData, overlay, xScale, yScale, {
+            const renderResult = renderEventsD3(eventsData, chartData, overlay, xScale, yScale, {
+                showStructureBreaks: true,
+                showRangeBreakAttempts: true,
+                showMomentumShifts: true,
                 showLabels: true
             });
+            
+            console.log(`✅ Rendered ${renderResult.count} events (Structure Breaks: ${renderResult.structureBreaks}, Range Breaks: ${renderResult.rangeBreakAttempts}, Momentum Shifts: ${renderResult.momentumShifts})`);
         }
     } catch (error) {
         console.error('Error in events detection:', error);
@@ -1175,28 +2050,19 @@ async function detectAndDrawMomentum(overlay) {
 
 async function detectAndDrawVolume(overlay) {
     if (!renderStates.volume) return;
-    
-    if (typeof detectVolume !== 'function') {
-        console.error('Volume detection function not loaded.');
-        return;
-    }
 
     if (!chartData || chartData.close.length < 2 || !chartData.volume) return;
 
     try {
-        const volumeData = await detectVolume(chartData, {
-            lookback: 5, use_adaptive_thresholds: true, min_score: 0.3, min_volume_ratio: 1.2
-        });
-        
-        if (!volumeData || volumeData.length === 0) return;
-        
+        // Render volume bars for all candles (similar to Pine Script volume indicator)
+        // Pass null for volumeData to indicate we want all candles rendered
         if (typeof renderVolumeD3 === 'function') {
-            renderVolumeD3(volumeData, chartData, overlay, xScale, yScale, {
-                showLabels: true
+            renderVolumeD3(null, chartData, overlay, xScale, yScale, {
+                showLabels: false // No labels by default, just bars
             });
         }
     } catch (error) {
-        console.error('Error in volume detection:', error);
+        console.error('Error in volume rendering:', error);
     }
 }
 

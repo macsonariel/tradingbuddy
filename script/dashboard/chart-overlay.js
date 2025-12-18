@@ -918,8 +918,7 @@ async function fetchZonesAndSwings(symbol, fromTime, toTime, interval) {
             errorDetails = `
 💡 Troubleshooting:
 1. Make sure the backend server is running
-   - Open terminal and run: python backend/main.py
-   - Or: uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+   - Open a terminal and run: python backend/main.py
 2. Check if the server is accessible:
    - Open http://localhost:8000/api/health in your browser
 3. Check browser console for CORS errors

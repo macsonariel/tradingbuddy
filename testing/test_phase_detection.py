@@ -12,7 +12,7 @@ import os
 project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, project_root)
 
-from testing.algos.phase_detection import detect_market_phases, PhaseConfig
+from testing.algos.phase_scanner import detect_market_phases, PhaseConfig
 
 def test_uptrend_detection():
     """Test Mark-Up detection with HH/HL swings and bullish momentum/volume"""

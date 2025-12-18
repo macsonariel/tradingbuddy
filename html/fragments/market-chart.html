@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Trading Chart - TradingView Style</title>
+    <link rel="stylesheet" href="../../testing/enhanced-chart.css">
+    <link rel="stylesheet" href="../../css/dashboard/market-analysis.css">
+    <!-- D3.js CDN -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="../../script/dashboard/market-analysis.js" defer></script>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Top Toolbar -->
+        <header>
+            <div class="header-left">
+                <h1>📈 Advanced Trading Chart</h1>
+                <div class="symbol-info">
+                    <span id="symbolDisplay">BTC/USDT</span>
+                    <span id="currentPrice" class="current-price">--</span>
+                    <span id="priceChange" class="price-change">--</span>
+                </div>
+            </div>
+
+            <div class="header-controls">
+                <!-- Symbol & Timeframe -->
+                <div class="control-group">
+                    <select id="symbolSelect" class="select-input">
+                        <option value="BTCUSDT">BTC/USDT</option>
+                        <option value="ETHUSDT">ETH/USDT</option>
+                        <option value="BNBUSDT">BNB/USDT</option>
+                        <option value="SOLUSDT">SOL/USDT</option>
+                        <option value="ADAUSDT">ADA/USDT</option>
+                        <option value="XAUUSD">XAU/USD</option>
+                        <option value="EURUSD">EUR/USD</option>
+                    </select>
+
+                    <select id="timeframeSelect" class="select-input">
+                        <option value="1m">1m</option>
+                        <option value="5m">5m</option>
+                        <option value="15m">15m</option>
+                        <option value="1h" selected>1h</option>
+                        <option value="4h">4h</option>
+                        <option value="1d">1D</option>
+                    </select>
+                </div>
+
+                <!-- Drawing Tools (visual only; current JS does not use these yet) -->
+                <div class="control-group drawing-tools">
+                    <button class="tool-btn" id="cursorTool" data-tool="cursor" title="Cursor (Esc)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M3 3l14 7-6 1-1 6z" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="lineTool" data-tool="line" title="Trend Line (L)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="2" y1="18" x2="18" y2="2" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="horizontalTool" data-tool="horizontal" title="Horizontal Line (H)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="2" y1="10" x2="18" y2="10" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="verticalTool" data-tool="vertical" title="Vertical Line (V)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="10" y1="2" x2="10" y2="18" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="rectangleTool" data-tool="rectangle" title="Rectangle (R)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <rect x="3" y="3" width="14" height="10" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="fibTool" data-tool="fibonacci" title="Fibonacci (F)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="2" y1="2" x2="18" y2="18" stroke-width="2" />
+                            <line x1="2" y1="6" x2="18" y2="6" stroke-width="1" opacity="0.5" />
+                            <line x1="2" y1="10" x2="18" y2="10" stroke-width="1" opacity="0.5" />
+                            <line x1="2" y1="14" x2="18" y2="14" stroke-width="1" opacity="0.5" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="clearDrawings" title="Clear All Drawings">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M3 3l14 14M17 3L3 17" stroke="currentColor" stroke-width="2" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Zoom Controls (visual only; current JS handles its own zoom) -->
+                <div class="control-group zoom-controls">
+                    <button class="icon-btn" id="zoomInBtn" title="Zoom In (+)">➕</button>
+                    <button class="icon-btn" id="zoomOutBtn" title="Zoom Out (-)">➖</button>
+                    <button class="icon-btn" id="resetZoomBtn" title="Reset Zoom (R)">🔄</button>
+                </div>
+
+                <!-- Theme Toggle (visual only for now) -->
+                <div class="control-group">
+                    <button class="icon-btn" id="themeToggle" title="Toggle Theme">🌓</button>
+                </div>
+
+                <!-- More Actions (visual only for now) -->
+                <div class="control-group">
+                    <button class="icon-btn dropdown-toggle" id="moreActions" title="More Actions">⋮</button>
+                    <div class="dropdown-menu" id="actionsMenu">
+                        <button class="dropdown-item" id="exportPNG">📸 Export as PNG</button>
+                        <button class="dropdown-item" id="exportSVG">🖼️ Export as SVG</button>
+                        <button class="dropdown-item" id="exportCSV">📊 Export as CSV</button>
+                        <button class="dropdown-item" id="screenshotMode">📷 Screenshot Mode</button>
+                        <hr>
+                        <button class="dropdown-item" id="replayMode">⏮️ Replay Mode</button>
+                        <button class="dropdown-item" id="alertsPanel">🔔 Manage Alerts</button>
+                    </div>
+                </div>
+
+                <!-- Reset chart button from current design (hooked up in market-chart.js) -->
+                <div class="control-group">
+                    <button id="resetChartBtn" class="btn-secondary" title="Reset chart to default view">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path
+                                d="M8 1V3M8 13V15M3 8H1M15 8H13M12.364 3.636L10.95 5.05M5.05 10.95L3.636 12.364M12.364 12.364L10.95 10.95M5.05 5.05L3.636 3.636"
+                                stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                            <circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.5" fill="none" />
+                        </svg>
+                        Reset
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Secondary Toolbar -->
+        <div class="secondary-toolbar">
+            <!-- Algorithm Toggles (wired to existing market-chart.js IDs) -->
+            <div class="algorithm-toggles">
+                <span class="label">Indicators:</span>
+                <button class="toggle-btn" id="toggleEMAs" data-algo="emas">EMAs</button>
+                <button class="toggle-btn" id="toggleSwings" data-algo="swings">Swings</button>
+                <button class="toggle-btn" id="toggleMacroSwings" data-algo="macroSwings">Macro</button>
+                <button class="toggle-btn" id="toggleMicroSwings" data-algo="microSwings">Micro</button>
+                <button class="toggle-btn" id="togglePhases" data-algo="phases">Phases</button>
+                <button class="toggle-btn" id="toggleKeyLevels" data-algo="keyLevels">Key Levels</button>
+                <button class="toggle-btn" id="toggleEvents" data-algo="events">Events</button>
+                <button class="toggle-btn" id="toggleConsolidation" data-algo="consolidation">Consolidation</button>
+                <button class="toggle-btn" id="toggleVolatility" data-algo="volatility">Volatility</button>
+                <button class="toggle-btn" id="toggleMomentum" data-algo="momentum">Momentum</button>
+                <button class="toggle-btn" id="toggleVolume" data-algo="volume">Volume</button>
+            </div>
+
+            <!-- Market Analysis Toggle -->
+            <div class="panel-toggles">
+                <button class="toggle-btn active" id="toggleMarketAnalysis" data-panel="marketAnalysis">
+                    📊 Market Analysis
+                </button>
+            </div>
+
+            <!-- Panel Toggles (visual only for now) -->
+            <div class="panel-toggles">
+                <span class="label">Panels:</span>
+                <button class="toggle-btn" data-panel="volume">Volume</button>
+                <button class="toggle-btn" data-panel="momentum">Momentum</button>
+                <button class="toggle-btn" data-panel="volatility">Volatility</button>
+            </div>
+
+            <!-- Crosshair & Grid Toggles (visual only for now) -->
+            <div class="crosshair-toggle">
+                <label class="checkbox-label">
+                    <input type="checkbox" id="crosshairEnabled" checked>
+                    <span>Crosshair</span>
+                </label>
+                <label class="checkbox-label">
+                    <input type="checkbox" id="gridEnabled" checked>
+                    <span>Grid</span>
+                </label>
+            </div>
+
+        </div>
+
+        <!-- Main Chart Area -->
+        <div class="chart-wrapper">
+            <!-- Left Panel (optional - for watchlist) -->
+            <aside class="left-panel" id="leftPanel" style="display: none;">
+                <div class="panel-header">
+                    <h3>Watchlist</h3>
+                    <button class="close-panel">×</button>
+                </div>
+                <div class="watchlist">
+                    <!-- Watchlist items will be added here -->
+                </div>
+            </aside>
+
+            <!-- Main Chart Container -->
+            <div class="chart-container">
+                <!-- Chart Canvas -->
+                <div id="chartCanvas" class="chart-canvas">
+                    <svg id="candlestickChart"></svg>
+
+                    <!-- Loading Overlay -->
+                    <div id="loadingOverlay" class="loading-overlay">
+                        <div class="spinner"></div>
+                        <p>Loading chart data...</p>
+                    </div>
+
+                    <!-- Crosshair Info Box (visual only for now) -->
+                    <div id="crosshairInfo" class="crosshair-info">
+                        <div class="info-row">
+                            <span class="label">Time:</span>
+                            <span id="crosshairTime">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">O:</span>
+                            <span id="crosshairOpen">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">H:</span>
+                            <span id="crosshairHigh">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">L:</span>
+                            <span id="crosshairLow">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">C:</span>
+                            <span id="crosshairClose">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">Vol:</span>
+                            <span id="crosshairVolume">--</span>
+                        </div>
+                        <div class="info-row change-row">
+                            <span class="label">Change:</span>
+                            <span id="crosshairChange">--</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Volume Panel -->
+                <div id="volumePanel" class="indicator-panel" style="display: none;">
+                    <svg id="volumeChart"></svg>
+                </div>
+
+                <!-- Momentum Panel -->
+                <div id="momentumPanel" class="indicator-panel" style="display: none;">
+                    <svg id="momentumChart"></svg>
+                </div>
+
+                <!-- Volatility Panel -->
+                <div id="volatilityPanel" class="indicator-panel" style="display: none;">
+                    <svg id="volatilityChart"></svg>
+                </div>
+            </div>
+
+            <!-- Right Panel (Alerts, Orders, etc.) -->
+            <aside class="right-panel" id="rightPanel" style="display: none;">
+                <div class="panel-header">
+                    <h3>Alerts</h3>
+                    <button class="close-panel">×</button>
+                </div>
+                <div class="alerts-list" id="alertsList">
+                    <p class="empty-state">No alerts set</p>
+                </div>
+                <button class="btn-primary" id="addAlertBtn">+ Add Alert</button>
+            </aside>
+        </div>
+
+        <!-- Market Analysis Panel -->
+        <div id="marketAnalysisPanel" class="market-analysis-panel" style="display: none;">
+            <div class="analysis-header">
+                <h3>📊 Multi-Timeframe Market Analysis</h3>
+                <button class="close-analysis-btn" onclick="window.marketAnalysis && window.marketAnalysis.hidePanel()">×</button>
+            </div>
+            <div class="analysis-content">
+                <div class="analysis-loading">
+                    <div class="spinner"></div>
+                    <p>Analyzing market conditions...</p>
+                </div>
+                <div class="analysis-results" style="display: none;">
+                    <!-- HTF Bias Section -->
+                    <div class="analysis-section htf-bias">
+                        <h4>🔍 Higher Timeframe Bias</h4>
+                        <div class="bias-indicator">
+                            <span class="bias-direction" id="htfDirection">--</span>
+                            <div class="bias-meter">
+                                <div class="bias-fill" id="htfBiasFill" style="width: 0%"></div>
+                            </div>
+                            <span class="bias-confidence" id="htfConfidence">0%</span>
+                        </div>
+                        <p class="bias-message" id="htfMessage">--</p>
+                    </div>
+
+                    <!-- Current TF Analysis -->
+                    <div class="analysis-section current-tf">
+                        <h4>📊 Current Timeframe (<span id="currentTfLabel">1h</span>)</h4>
+                        <div class="tf-metrics">
+                            <div class="metric">
+                                <span class="metric-label">Trend</span>
+                                <span class="metric-value" id="currentTrend">--</span>
+                            </div>
+                            <div class="metric">
+                                <span class="metric-label">Strength</span>
+                                <span class="metric-value" id="currentStrength">--/100</span>
+                            </div>
+                            <div class="metric">
+                                <span class="metric-label">Structure</span>
+                                <span class="metric-value" id="currentStructure">--/100</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- LTF Confirmation -->
+                    <div class="analysis-section ltf-confirmation">
+                        <h4>✅ Lower Timeframe Confirmation</h4>
+                        <div class="confirmation-status" id="ltfStatus">
+                            <span class="status-icon">⏳</span>
+                            <span class="status-text">--</span>
+                        </div>
+                        <p class="confirmation-message" id="ltfMessage">--</p>
+                    </div>
+
+                    <!-- Timeframe Alignment -->
+                    <div class="analysis-section tf-alignment">
+                        <h4>🎯 Timeframe Alignment</h4>
+                        <div class="alignment-status">
+                            <span class="alignment-label" id="alignmentStatus">--</span>
+                            <div class="alignment-meter">
+                                <div class="alignment-fill" id="alignmentFill" style="width: 0%"></div>
+                            </div>
+                            <span class="alignment-score" id="alignmentScore">0%</span>
+                        </div>
+                        <div class="direction-weights" id="directionWeights"></div>
+                    </div>
+
+                    <!-- All Timeframes Summary -->
+                    <div class="analysis-section all-timeframes">
+                        <h4>📈 All Analyzed Timeframes</h4>
+                        <div class="timeframes-table" id="timeframesTable">
+                            <!-- Will be populated dynamically -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bottom Status Bar (visual; test-chart.js does not yet update these values) -->
+        <footer class="status-bar">
+            <div class="status-left">
+                <span class="status-item">
+                    <span class="status-label">Status:</span>
+                    <span id="connectionStatus" class="status-value">Connected</span>
+                </span>
+                <span class="status-item">
+                    <span class="status-label">Candles:</span>
+                    <span id="candleCount" class="status-value">0</span>
+                </span>
+                <span class="status-item">
+                    <span class="status-label">Visible:</span>
+                    <span id="visibleCount" class="status-value">0</span>
+                </span>
+                <span class="status-item">
+                    <span class="status-label">FPS:</span>
+                    <span id="fpsCounter" class="status-value">120</span>
+                </span>
+            </div>
+            <div class="status-right">
+                <span class="status-item">
+                    <span class="status-label">Zoom:</span>
+                    <span id="zoomLevel" class="status-value">1.0x</span>
+                </span>
+                <span class="status-item">
+                    <span class="status-label">Last Update:</span>
+                    <span id="lastUpdate" class="status-value">--</span>
+                </span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Alert Modal (visual only for now) -->
+    <div id="alertModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Create Price Alert</h2>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Alert Type</label>
+                    <select id="alertType" class="form-input">
+                        <option value="above">Price crosses above</option>
+                        <option value="below">Price crosses below</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Target Price</label>
+                    <input type="number" id="alertPrice" class="form-input" placeholder="Enter price">
+                </div>
+                <div class="form-group">
+                    <label>Message (optional)</label>
+                    <input type="text" id="alertMessage" class="form-input" placeholder="Alert message">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary" id="cancelAlert">Cancel</button>
+                <button class="btn-primary" id="createAlert">Create Alert</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Replay Controls (visual only for now) -->
+    <div id="replayControls" class="replay-controls" style="display: none;">
+        <button class="replay-btn" id="replayPlay">▶</button>
+        <button class="replay-btn" id="replayPause">⏸</button>
+        <button class="replay-btn" id="replayStop">⏹</button>
+        <input type="range" id="replaySlider" class="replay-slider" min="0" max="100" value="0">
+        <span id="replayProgress" class="replay-progress">0 / 0</span>
+        <select id="replaySpeed" class="replay-speed">
+            <option value="0.25">0.25x</option>
+            <option value="0.5">0.5x</option>
+            <option value="1" selected>1x</option>
+            <option value="2">2x</option>
+            <option value="4">4x</option>
+        </select>
+        <button class="replay-btn" id="exitReplay">Exit Replay</button>
+    </div>
+
+    <!-- Keyboard Shortcuts Help (visual only for now) -->
+    <div id="shortcutsModal" class="modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2>Keyboard Shortcuts</h2>
+                <button class="modal-close">&times;</button>
+            </div>
+            <div class="modal-body shortcuts-list">
+                <div class="shortcut-item">
+                    <kbd>Esc</kbd>
+                    <span>Select Cursor Tool</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>L</kbd>
+                    <span>Trend Line Tool</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>H</kbd>
+                    <span>Horizontal Line Tool</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>V</kbd>
+                    <span>Vertical Line Tool</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>R</kbd>
+                    <span>Rectangle Tool</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>F</kbd>
+                    <span>Fibonacci Tool</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>+</kbd>
+                    <span>Zoom In</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>-</kbd>
+                    <span>Zoom Out</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>0</kbd>
+                    <span>Reset Zoom</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>C</kbd>
+                    <span>Toggle Crosshair</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>G</kbd>
+                    <span>Toggle Grid</span>
+                </div>
+                <div class="shortcut-item">
+                    <kbd>?</kbd>
+                    <span>Show Shortcuts</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications (visual only for now) -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- Scripts -->
+    <script src="../../backend/chart/renders/swing-render.js"></script>
+    <script src="../../backend/chart/renders/phase-render.js"></script>
+    <script src="../../backend/chart/renders/volatility-render.js"></script>
+    <script src="../../backend/chart/renders/key-levels-render.js"></script>
+    <script src="../../backend/chart/renders/events-render.js"></script>
+    <script src="../../backend/chart/renders/momentum-render.js"></script>
+    <script src="../../backend/chart/renders/volume-render.js"></script>
+    <script src="../../backend/chart/renders/ema-render.js"></script>
+    <script src="../../backend/chart/renders/range-render.js"></script>
+    <script src="../../backend/chart/indicators-api.js"></script>
+    <script src="../../script/fragments/market-chart.js"></script>
+</body>
+
+</html>

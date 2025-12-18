@@ -61,6 +61,11 @@ Thumbs.db
 *.sqlite
 *.sqlite3
 
+# Local tool/config directories
+.claude/
+
+
+
 
 
 

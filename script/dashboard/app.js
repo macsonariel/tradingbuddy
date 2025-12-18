@@ -1,11 +1,12 @@
 // Routing Configuration
 const routes = {
     'home': {
-        title: 'Welcome to Trading Buddy',
-        content: `
-            <link rel="stylesheet" href="../../css/dashboard/tradingview-chart.css">
-            <div id="chart-container"></div>
-        `
+        title: 'Market Chart',
+        fragment: '../../html/fragments/market-chart.html',
+        onLoad: () => {
+            // Chart will be initialized by the fragment's script
+            console.log('Market chart fragment loaded');
+        }
     },
     'new-analysis': {
         title: 'New Analysis',
@@ -109,14 +110,14 @@ const routes = {
 // Load View Function
 async function loadView(viewName) {
     const mainContent = document.getElementById('main-content');
-    
+
     if (!mainContent) {
         console.error('Main content container not found');
         return;
     }
 
     const route = routes[viewName];
-    
+
     if (!route) {
         console.error(`Route "${viewName}" not found`);
         mainContent.innerHTML = `
@@ -134,12 +135,90 @@ async function loadView(viewName) {
     mainContent.style.transform = 'translateY(10px)';
 
     setTimeout(async () => {
-        // Update content
-        mainContent.innerHTML = route.content;
+        // Load fragment or inline content
+        if (route.fragment) {
+            try {
+                const response = await fetch(route.fragment);
+                if (!response.ok) throw new Error(`Failed to load fragment: ${response.statusText}`);
+                const html = await response.text();
+
+                // Extract body content from fragment (remove DOCTYPE, html, head, body tags)
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(html, 'text/html');
+                const bodyContent = doc.body.innerHTML;
+
+                mainContent.innerHTML = bodyContent;
+
+                // Load any CSS stylesheets from the fragment's <head>
+                // IMPORTANT: Resolve relative hrefs against the fragment URL,
+                // not against the dashboard page, so paths like "enhanced-chart.css"
+                // work regardless of where the dashboard HTML lives.
+                const fragmentUrl = new URL(route.fragment, window.location.href);
+                const links = doc.querySelectorAll('link[rel="stylesheet"]');
+                links.forEach(link => {
+                    const hrefAttr = link.getAttribute('href');
+                    if (!hrefAttr) return;
+
+                    // Compute absolute URL relative to the fragment's location
+                    const absoluteHref = new URL(hrefAttr, fragmentUrl).href;
+
+                    // Avoid duplicating the same stylesheet
+                    const existingLink = document.querySelector(`link[href="${absoluteHref}"]`);
+                    if (!existingLink) {
+                        const newLink = document.createElement('link');
+                        newLink.rel = 'stylesheet';
+                        newLink.href = absoluteHref;
+                        document.head.appendChild(newLink);
+                    }
+                });
+
+                // Execute any scripts in the fragment
+                const scripts = doc.querySelectorAll('script');
+                scripts.forEach(script => {
+                    const srcAttr = script.getAttribute('src');
+                    const newScript = document.createElement('script');
+
+                    if (srcAttr) {
+                        // Resolve relative script src against the fragment URL
+                        const absoluteSrc = new URL(srcAttr, fragmentUrl).href;
+
+                        // Avoid re-injecting the same script (prevents duplicate let/const errors)
+                        const existingScript = document.querySelector(`script[src="${absoluteSrc}"]`);
+                        if (existingScript) {
+                            return;
+                        }
+
+                        newScript.src = absoluteSrc;
+                    } else {
+                        newScript.textContent = script.textContent;
+                    }
+
+                    document.body.appendChild(newScript);
+                });
+
+                // Call onLoad callback if exists
+                if (route.onLoad) {
+                    route.onLoad();
+                }
+            } catch (error) {
+                console.error('Error loading fragment:', error);
+                mainContent.innerHTML = `
+                    <div class="view-container">
+                        <h1 class="view-title">Error Loading Page</h1>
+                        <p class="view-subtitle">${error.message}</p>
+                        <button class="view-button" onclick="loadView('home')">Go Home</button>
+                    </div>
+                `;
+            }
+        } else {
+            // Use inline content
+            mainContent.innerHTML = route.content;
+        }
+
         document.title = `${route.title} - Trading Buddy`;
 
-        // Initialize dashboard for home view
-        if (viewName === 'home') {
+        // Initialize dashboard for home view (legacy support)
+        if (viewName === 'home' && !route.fragment) {
             setTimeout(() => {
                 loadDashboardScripts();
             }, 100);
@@ -205,8 +284,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Real-Time Price Card Functions
 let priceCardInterval = null;
-let currentSymbol = "XAUUSD";
-let currentTimeframe = "15";
+let priceCardSymbol = "XAUUSD";
+let priceCardTimeframe = "15";
 
 function initPriceCard() {
     // Check if price card element exists
@@ -221,7 +300,7 @@ function initPriceCard() {
     addHomeLogMessage('Initializing price card...');
     
     // Initialize price card with default values
-    updatePriceCard(currentSymbol, currentTimeframe);
+    updatePriceCard(priceCardSymbol, priceCardTimeframe);
     
     // Start periodic updates
     startPriceCardUpdates();
@@ -230,8 +309,8 @@ function initPriceCard() {
 function updatePriceCard(symbol, timeframe) {
     // Normalize symbol (remove exchange prefix if present)
     const cleanSymbol = symbol.replace(/^[A-Z]+:/, '').toUpperCase();
-    currentSymbol = cleanSymbol;
-    currentTimeframe = timeframe.toString();
+    priceCardSymbol = cleanSymbol;
+    priceCardTimeframe = timeframe.toString();
     
     console.log('Updating price card:', cleanSymbol, timeframe);
     addHomeLogMessage(`Price card: ${cleanSymbol} ${timeframe}`);
@@ -370,14 +449,14 @@ function startPriceCardUpdates() {
         "D": 300000   // 5 minutes for 1d
     };
     
-    const updateMs = updateIntervals[currentTimeframe] || 30000;
+    const updateMs = updateIntervals[priceCardTimeframe] || 30000;
     
     // Update immediately
-    fetchCurrentCandle(currentSymbol, currentTimeframe);
+    fetchCurrentCandle(priceCardSymbol, priceCardTimeframe);
     
     // Then update periodically
     priceCardInterval = setInterval(() => {
-        fetchCurrentCandle(currentSymbol, currentTimeframe);
+        fetchCurrentCandle(priceCardSymbol, priceCardTimeframe);
     }, updateMs);
 }
 

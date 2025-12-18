@@ -16,18 +16,19 @@ project_root = os.path.dirname(backend_dir)
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-# Import Python detection modules
-from testing.algos.swing_detection import detect_swing_structure
-from testing.algos.evaluation.swing_detection_eval import evaluate_swings_with_quality
-from testing.algos.phase_detection import detect_market_phases
-from testing.algos.momentum_detection import calculate_momentum
-from testing.algos.volume_detection import calculate_volume_analysis, VolumeConfig
-from testing.algos.volatility_detection import calculate_volatility_analysis, VolatilityConfig
-from testing.algos.key_levels_detection import detect_key_levels, KeyLevelsConfig
-from testing.algos.events_detection import detect_events, EventsConfig
-from testing.algos.market_analysis import aggregate_market_analysis, MarketAnalysisConfig, print_market_analysis
-from testing.indicators.ema_indicator import calculate_double_ema, EMAConfig
-from testing.indicators.consolidation_zones import calculate_consolidation_zones, ConsolidationConfig
+# Import Python scanner modules
+from backend.chart.scanners.swing_scanner import detect_swing_structure
+# from backend.chart.scanners.evaluation.swing_detection_eval import evaluate_swings_with_quality  # Disabled per user request
+from backend.chart.scanners.phase_scanner import detect_market_phases
+from backend.chart.scanners.momentum_scanner import calculate_momentum
+from backend.chart.scanners.volume_scanner import calculate_volume_analysis, VolumeConfig
+from backend.chart.scanners.volatility_scanner import calculate_volatility_analysis, VolatilityConfig
+from backend.chart.scanners.key_levels_scanner import detect_key_levels, KeyLevelsConfig
+from backend.chart.scanners.events_scanner import detect_events, EventsConfig
+from backend.chart.scanners.market_analysis import aggregate_market_analysis, MarketAnalysisConfig, print_market_analysis
+from backend.chart.indicators.ema_indicator import calculate_double_ema, EMAConfig
+from backend.chart.scanners.range_scanner import calculate_consolidation_zones, ConsolidationConfig
+from backend.chart.analyzer.universal_market_analyzer import UniversalMarketAnalyzer, AdaptiveTimeframeSelector
 
 router = APIRouter(prefix="/api/indicators", tags=["indicators"])
 
@@ -62,11 +63,10 @@ class PhaseDetectionRequest(BaseModel):
 class MomentumDetectionRequest(BaseModel):
     """Momentum detection request model"""
     chartData: ChartDataRequest
-    lookback: int = 5
-    momentum_threshold: Optional[float] = None
-    neutral_threshold: Optional[float] = None
-    use_adaptive_thresholds: bool = True
+    timeframe: str = "1h"  # Timeframe for adaptive parameters
+    lookback: Optional[int] = None  # None = use adaptive lookback
     min_score: float = 0.3  # Minimum score to highlight
+    detect_divergences: bool = False  # Whether to detect momentum divergences
 
 
 class VolumeDetectionRequest(BaseModel):
@@ -190,15 +190,14 @@ async def evaluate_swings(request: SwingDetectionRequest):
             "volume": request.chartData.volume or []
         }
         
-        # Call Python swing evaluation (includes quality scores and price ranges)
-        swings = evaluate_swings_with_quality(
+        # Call Python swing detection (using simple detection instead of evaluation)
+        # Note: evaluate_swings_with_quality is disabled per user request
+        swings = detect_swing_structure(
             chart_data=chart_data,
             timeframe=request.timeframe,
             is_higher_tf=request.isHigherTF,
             sensitivity_factor=request.sensitivityFactor,
-            detect_micro=request.detectMicro,
-            atr_window=14,
-            range_multiplier=0.25
+            detect_micro=request.detectMicro
         )
         
         # Convert Python datetime objects to ISO strings if needed
@@ -238,7 +237,7 @@ async def detect_phases(request: PhaseDetectionRequest):
         Array of phase objects with type, startIndex, endIndex, confidence
     """
     try:
-        from testing.algos.phase_detection import PhaseConfig, detect_market_phases
+        from backend.chart.scanners.phase_scanner import PhaseConfig, detect_market_phases
         
         # Prepare chart data (required)
         chart_data = {
@@ -364,18 +363,18 @@ async def detect_momentum(request: MomentumDetectionRequest):
             "volume": request.chartData.volume or []
         }
         
-        # Call Python momentum detection
-        momentum_results = calculate_momentum(
-            chart_data,
+        # Call Python momentum detection with new v2 API
+        momentum_result = calculate_momentum(
+            data=chart_data,
+            timeframe=request.timeframe,
             lookback=request.lookback,
-            momentum_threshold=request.momentum_threshold,
-            neutral_threshold=request.neutral_threshold,
             use_swings=False,  # Use candlestick data
-            use_adaptive_thresholds=request.use_adaptive_thresholds,
-            use_signed_score=False,
-            use_sigmoid_scaling=True,
-            chart_data=chart_data
+            chart_data=None,  # Not needed for candle mode
+            detect_divergences=request.detect_divergences
         )
+        
+        # Extract momentum array from result
+        momentum_results = momentum_result.get("momentum", [])
         
         # Filter by minimum score if specified
         if request.min_score > 0:
@@ -786,6 +785,25 @@ class MarketAnalysisRequest(BaseModel):
     output_format: str = "json"  # "json", "detailed", "summary"
 
 
+class UniversalMarketAnalysisRequest(BaseModel):
+    """
+    Universal market analysis request model (multi-timeframe, adapter around UniversalMarketAnalyzer)
+
+    Recommended lookback periods by timeframe:
+    - 1m/5m: 100-200 candles (1-2 hours)
+    - 15m/30m: 100-150 candles (1-3 days)
+    - 1h: 100-200 candles (4-8 days)
+    - 4h: 100-150 candles (16-25 days)
+    - 1d: 50-100 candles (2-3 months)
+
+    Using too many candles can cause recent trends to be diluted by old data.
+    """
+    symbol: str = "BTCUSDT"
+    current_timeframe: str = "1h"
+    periods: int = 150  # Reduced from 500 - better balance of history vs recency
+    source: Optional[str] = None  # Data source hint for data_fetcher (binance, yahoo, dummy, etc.)
+
+
 @router.post("/market-analysis")
 async def market_analysis_endpoint(request: MarketAnalysisRequest):
     """
@@ -854,6 +872,72 @@ async def market_analysis_endpoint(request: MarketAnalysisRequest):
         error_traceback = traceback.format_exc()
         print(f"Market analysis error traceback:\n{error_traceback}")
         raise HTTPException(status_code=500, detail=f"Market analysis error: {str(e)}")
+
+
+@router.post("/universal-market-analysis")
+async def universal_market_analysis_endpoint(request: UniversalMarketAnalysisRequest):
+    """
+    Run the Universal Market Analyzer (multi-timeframe market analysis).
+    
+    This endpoint:
+    - Selects relevant higher/lower timeframes based on the current timeframe
+    - Fetches OHLCV data for each relevant timeframe
+    - Runs UniversalMarketAnalyzer.analyze
+    - Returns the complete MarketAnalysis as JSON
+    """
+    try:
+        from backend import data_fetcher
+
+        selector = AdaptiveTimeframeSelector()
+        selection = selector.select_relevant_timeframes(
+            request.current_timeframe,
+            include_reasoning=True,
+        )
+
+        # Timeframes to load data for (HTF + current + LTF)
+        timeframes = selection.get("all", [request.current_timeframe])
+        chart_data_by_timeframe: Dict[str, Dict[str, Any]] = {}
+
+        # Fetch OHLCV data for each timeframe
+        for tf in timeframes:
+            ohlcv = await data_fetcher.fetch_ohlcv_data(
+                symbol=request.symbol,
+                timeframe=tf,
+                lookback=request.periods,
+                source=request.source,
+            )
+
+            # Convert to chart_data dict expected by scanners / UMA
+            chart_data_by_timeframe[tf] = {
+                "x": [candle["timestamp"] for candle in ohlcv],
+                "open": [float(candle["open"]) for candle in ohlcv],
+                "high": [float(candle["high"]) for candle in ohlcv],
+                "low": [float(candle["low"]) for candle in ohlcv],
+                "close": [float(candle["close"]) for candle in ohlcv],
+                "volume": [float(candle.get("volume", 0.0)) for candle in ohlcv],
+            }
+
+        analyzer = UniversalMarketAnalyzer()
+        analysis = analyzer.analyze(
+            chart_data_by_timeframe=chart_data_by_timeframe,
+            current_timeframe=request.current_timeframe,
+            symbol=request.symbol,
+            verbose=False,
+            print_summary=False,
+        )
+
+        # Return serializable dict
+        return analysis.to_dict()
+
+    except Exception as e:
+        import traceback
+
+        error_traceback = traceback.format_exc()
+        print(f"Universal market analysis error traceback:\n{error_traceback}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Universal market analysis error: {str(e)}",
+        )
 
 
 @router.get("/health")

@@ -283,6 +283,22 @@ function hideLoadingOverlay() {
     }
 }
 
+/**
+ * Wait for indicators-api.js functions to be available
+ * @returns {Promise<void>}
+ */
+async function waitForIndicatorsAPI(timeout = 5000) {
+    const startTime = Date.now();
+    while (typeof runUniversalMarketAnalysis !== 'function') {
+        if (Date.now() - startTime > timeout) {
+            console.warn('⚠️ Timeout waiting for indicators-api.js - some features may not work');
+            return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 100));
+    }
+    console.log('✅ indicators-api.js loaded, Universal Market Analyzer available');
+}
+
 // Initialize chart when script is loaded, but ensure D3 is available first.
 let marketChartInitAttempts = 0;
 
@@ -292,6 +308,7 @@ async function initMarketChart() {
         initThemeFromStorage();
 
         await initializeChart();
+        await waitForIndicatorsAPI();
         setupEventListeners();
         initializeRenderToggles();
     } catch (error) {
@@ -302,6 +319,19 @@ async function initMarketChart() {
         } catch (_) {
             // ignore
         }
+        
+        // Show error message to user
+        const loading = document.getElementById('loadingOverlay');
+        if (loading) {
+            loading.innerHTML = `
+                <div class="error-message">
+                    <p style="color: #ef4444; font-weight: bold;">Failed to load chart</p>
+                    <p style="color: #666;">${error.message || 'Unknown error'}</p>
+                    <button onclick="location.reload()" style="margin-top: 10px; padding: 8px 16px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Retry</button>
+                </div>
+            `;
+            loading.classList.remove('hidden');
+        }
     }
 }
 
@@ -310,11 +340,25 @@ async function initMarketChart() {
     if (typeof d3 === 'undefined') {
         if (marketChartInitAttempts < 50) { // up to ~5s with 100ms interval
             marketChartInitAttempts += 1;
+            console.log(`Waiting for D3.js... attempt ${marketChartInitAttempts}/50`);
             setTimeout(scheduleMarketChartInit, 100);
         } else {
             console.error('D3 not available after multiple attempts. Chart initialization aborted.');
+            console.error('Make sure D3.js CDN is accessible: https://d3js.org/d3.v7.min.js');
             try {
                 hideLoadingOverlay();
+                const loading = document.getElementById('loadingOverlay');
+                if (loading) {
+                    loading.innerHTML = `
+                        <div class="error-message">
+                            <p style="color: #ef4444; font-weight: bold;">D3.js library failed to load</p>
+                            <p style="color: #666;">Cannot initialize chart without D3.js</p>
+                            <p style="color: #666; font-size: 12px;">Check your internet connection or console for details</p>
+                            <button onclick="location.reload()" style="margin-top: 10px; padding: 8px 16px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Retry</button>
+                        </div>
+                    `;
+                    loading.classList.remove('hidden');
+                }
             } catch (_) {
                 // ignore
             }
@@ -323,6 +367,7 @@ async function initMarketChart() {
     }
 
     // D3 is ready, initialize chart
+    console.log('D3.js loaded successfully, initializing market chart...');
     initMarketChart();
 })();
 
@@ -330,12 +375,34 @@ async function initMarketChart() {
  * Initialize D3.js chart
  */
 async function initializeChart() {
+    console.log('Starting chart initialization...');
+    
     // Get container dimensions
-    const container = d3.select('#candlestickChart').node().parentElement;
-    width = container.clientWidth;
-    height = container.clientHeight;
+    const container = d3.select('#candlestickChart').node();
+    if (!container) {
+        throw new Error('Chart container #candlestickChart not found');
+    }
+    console.log('Chart container found:', container);
+    
+    const parentContainer = container.parentElement;
+    if (!parentContainer) {
+        throw new Error('Chart parent container not found');
+    }
+    console.log('Parent container found:', parentContainer);
+    
+    width = parentContainer.clientWidth;
+    height = parentContainer.clientHeight;
+    
+    console.log(`Container dimensions: ${width}x${height}`);
+    
+    if (!width || !height || width === 0 || height === 0) {
+        throw new Error(`Invalid container dimensions: ${width}x${height}. Container may not be visible or properly sized.`);
+    }
+    
     chartWidth = width - margin.left - margin.right;
     chartHeight = height - margin.top - margin.bottom;
+    
+    console.log(`Chart dimensions: ${chartWidth}x${chartHeight}`);
 
     // Create SVG with crisp rendering
     svg = d3.select('#candlestickChart')
@@ -901,9 +968,35 @@ async function initializeChart() {
 async function loadHistoricalData() {
     // Show visual loading overlay while historical data is fetched
     showLoadingOverlay();
+    
+    // Add safety timeout - if loading takes more than 30 seconds, show error
+    const timeoutId = setTimeout(() => {
+        hideLoadingOverlay();
+        const loading = document.getElementById('loadingOverlay');
+        if (loading) {
+            loading.innerHTML = `
+                <div class="error-message">
+                    <p style="color: #ef4444; font-weight: bold;">Chart loading timeout</p>
+                    <p style="color: #666;">Unable to fetch market data. Please check your connection.</p>
+                    <button onclick="location.reload()" style="margin-top: 10px; padding: 8px 16px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Retry</button>
+                </div>
+            `;
+            loading.classList.remove('hidden');
+        }
+    }, 30000);
+    
     try {
         const interval = timeframeMap[currentTimeframe] || '1h';
+        console.log(`Fetching historical data for ${currentSymbol} (${interval})...`);
         const candles = await fetchHistoricalData(currentSymbol, interval, 5000);
+        
+        clearTimeout(timeoutId); // Clear timeout on success
+        
+        if (!candles || candles.length === 0) {
+            throw new Error('No candle data received from API');
+        }
+        
+        console.log(`Received ${candles.length} candles`);
         
         // Convert to chart data format
         chartData = {
@@ -966,11 +1059,30 @@ async function loadHistoricalData() {
         
         // Draw algorithm renders if enabled
         await updateChartDisplay();
+        
+        clearTimeout(timeoutId); // Clear timeout on success
+        console.log('Chart loaded successfully');
     } catch (error) {
+        clearTimeout(timeoutId); // Clear timeout on error
         console.error('Error loading historical data:', error);
+        
+        // Show error in overlay
+        const loading = document.getElementById('loadingOverlay');
+        if (loading) {
+            loading.innerHTML = `
+                <div class="error-message">
+                    <p style="color: #ef4444; font-weight: bold;">Failed to load chart data</p>
+                    <p style="color: #666;">${error.message || 'Network error - check console for details'}</p>
+                    <button onclick="location.reload()" style="margin-top: 10px; padding: 8px 16px; background: #007bff; color: white; border: none; border-radius: 4px; cursor: pointer;">Retry</button>
+                </div>
+            `;
+            loading.classList.remove('hidden');
+        }
     } finally {
-        // Always hide loading overlay once initial load attempt completes
-        hideLoadingOverlay();
+        // Only hide loading overlay on success (error shows custom message)
+        if (chartData.x && chartData.x.length > 0) {
+            hideLoadingOverlay();
+        }
     }
 }
 
@@ -1552,8 +1664,8 @@ function clearRender(algoName) {
 async function updateChartDisplayImmediate() {
     if (!chartData || chartData.x.length === 0) return;
 
-    // Update UMA lookback highlight so you can see how far back the analyzer looks
-    drawUmaLookbackHighlight();
+    // UMA lookback highlight removed per user request
+    // drawUmaLookbackHighlight();
 
     // Clear all algorithm overlays first
     g.selectAll('.algorithm-overlay').remove();
@@ -1692,27 +1804,44 @@ function setupEventListeners() {
         themeToggleBtn.addEventListener('click', toggleTheme);
     }
 
-    // Universal Market Analyzer button
-    const runAnalyzerBtn = document.getElementById('runAnalyzerBtn');
-    if (runAnalyzerBtn && typeof runUniversalMarketAnalysis === 'function') {
-        runAnalyzerBtn.addEventListener('click', async () => {
-            try {
-                const symbol = symbolSelect?.value || 'BTCUSDT';
-                const tf = currentTimeframe || '1h';
-                console.log(`🚀 Running Universal Market Analyzer for ${symbol} @ ${tf}...`);
-                const analysis = await runUniversalMarketAnalysis({
-                    symbol,
-                    current_timeframe: tf,
-                    periods: UMA_LOOKBACK_PERIODS
-                });
-                console.log('✅ Universal Market Analysis result:', analysis);
-                // Optional: later we can surface this in a dedicated UI panel
-            } catch (error) {
-                console.error('❌ Failed to run Universal Market Analyzer:', error);
+    // Market Analysis Panel Toggle
+    const toggleMarketAnalysisBtn = document.getElementById('toggleMarketAnalysis');
+    if (toggleMarketAnalysisBtn) {
+        toggleMarketAnalysisBtn.addEventListener('click', () => {
+            if (window.marketAnalysis && window.marketAnalysis.togglePanel) {
+                window.marketAnalysis.togglePanel();
+                // Toggle active state on button
+                toggleMarketAnalysisBtn.classList.toggle('active');
             }
         });
-    } else {
-        console.warn('Universal Market Analyzer function not available – make sure indicators-api.js is loaded.');
+    }
+
+    // Universal Market Analyzer button
+    const runAnalyzerBtn = document.getElementById('runAnalyzerBtn');
+    if (runAnalyzerBtn) {
+        if (typeof runUniversalMarketAnalysis === 'function') {
+            runAnalyzerBtn.addEventListener('click', async () => {
+                try {
+                    const symbol = symbolSelect?.value || 'BTCUSDT';
+                    const tf = currentTimeframe || '1h';
+                    console.log(`🚀 Running Universal Market Analyzer for ${symbol} @ ${tf}...`);
+                    const analysis = await runUniversalMarketAnalysis({
+                        symbol,
+                        current_timeframe: tf,
+                        periods: UMA_LOOKBACK_PERIODS
+                    });
+                    console.log('✅ Universal Market Analysis result:', analysis);
+                    // Optional: later we can surface this in a dedicated UI panel
+                } catch (error) {
+                    console.error('❌ Failed to run Universal Market Analyzer:', error);
+                }
+            });
+            console.log('✅ Universal Market Analyzer button listener attached');
+        } else {
+            console.warn('⚠️ Universal Market Analyzer function not yet available');
+            runAnalyzerBtn.disabled = true;
+            runAnalyzerBtn.title = 'Waiting for indicators-api.js to load...';
+        }
     }
 
     // Start/Stop, Reset, and Zoom buttons removed from UI
@@ -1729,13 +1858,26 @@ async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = n
         if (startTimeMs) {
             url += `&startTime=${startTimeMs}`;
         }
-        const response = await fetch(url);
+        
+        console.log(`Fetching from: ${url}`);
+        
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json'
+            }
+        });
         
         if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
+            const errorText = await response.text();
+            throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
         }
         
         const data = await response.json();
+        
+        if (!Array.isArray(data) || data.length === 0) {
+            throw new Error(`No data returned from Binance API for ${symbol}`);
+        }
         
         let candles = data.map(kline => ({
             timestamp: new Date(kline[0]),

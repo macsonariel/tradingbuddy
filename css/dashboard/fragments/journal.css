@@ -1,0 +1,52 @@
+/* Journal fragment — modern minimal card grid */
+:root{
+    --bg:#ffffff;
+    --muted:#6b7280;
+    --card-border:#e6edf3;
+    --accent:#0ea5e9;
+    --positive:#16a34a;
+    --negative:#ef4444;
+}
+
+.journal-panel{max-width:1100px;margin:0 auto;padding:1rem;font-family:Inter,Segoe UI,system-ui,Helvetica,Arial;color:#111827}
+.journal-header{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:0.75rem}
+.journal-title h2{margin:0;font-size:1.05rem}
+.journal-title .muted{margin:0;font-size:0.85rem;color:var(--muted)}
+.journal-actions{display:flex;align-items:center;gap:0.5rem}
+.size-toggle{display:inline-flex;border-radius:8px;background:#f3f4f6;padding:3px}
+.size-btn{border:0;background:transparent;padding:6px 10px;font-weight:700;border-radius:6px;color:var(--muted);cursor:pointer}
+.size-btn.active{background:var(--bg);color:var(--accent);box-shadow:0 4px 12px rgba(14,165,233,0.08)}
+.btn-primary{background:var(--accent);color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:700}
+
+.journal-grid{display:grid;gap:12px}
+.journal-grid.size-large{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.journal-grid.size-compact{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+
+.trade-card{background:var(--bg);border:1px solid var(--card-border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;transition:transform .18s ease,box-shadow .18s ease}
+.trade-card:hover{transform:translateY(-4px);box-shadow:0 8px 28px rgba(15,23,42,0.06)}
+.trade-card .thumb{width:100%;aspect-ratio:16/9;overflow:hidden;background:#f8fafc}
+.trade-card .thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.trade-card .meta{padding:10px 12px;border-bottom:1px solid var(--card-border)}
+.trade-title{margin:0;font-size:0.95rem}
+.trade-sub{margin-top:4px;font-size:0.78rem;color:var(--muted)}
+.trade-card .stats{display:flex;align-items:center;justify-content:space-between;padding:10px 12px}
+.pnl{font-weight:800;padding:6px 8px;border-radius:8px;font-size:0.9rem}
+.pnl.positive{background:rgba(16,185,129,0.12);color:var(--positive)}
+.pnl.negative{background:rgba(239,68,68,0.12);color:var(--negative)}
+.tags{display:flex;gap:6px}
+.tag{font-size:0.7rem;background:#f1f5f9;padding:4px 6px;border-radius:6px;color:var(--muted);font-weight:700}
+
+/* Compact variant tweaks */
+.journal-grid.size-compact .trade-card{border-radius:8px}
+.journal-grid.size-compact .thumb{aspect-ratio:4/3}
+.journal-grid.size-compact .trade-title{font-size:0.88rem}
+.journal-grid.size-compact .meta{padding:8px}
+.journal-grid.size-compact .stats{padding:8px}
+
+/* Responsive */
+@media (max-width:680px){
+    .journal-grid.size-large{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+}
+
+/* Empty state */
+.empty-state{border:1px dashed var(--card-border);padding:1.2rem;border-radius:10px;text-align:center;color:var(--muted)}

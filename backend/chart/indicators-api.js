@@ -653,6 +653,126 @@ async function calculateVolatility(chartData, options = {}) {
 }
 
 /**
+ * Detect SMC structures (swing structure + BOS/CHOCH + FVG zones)
+ * using the Python backend SMC scanner.
+ *
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {Object} options - Optional configuration
+ * @param {string} options.timeframe - Timeframe (default: "1h")
+ * @param {number} options.sensitivityFactor - Swing sensitivity factor (default: 1.0)
+ * @param {number} options.fvgHistoryNbr - Max number of FVGs to show (default: 5)
+ * @param {boolean} options.reduceMitigated - Whether to shrink mitigated FVGs (default: false)
+ * @returns {Promise<Object>} Object with { swings: [...], fvgZones: [...] }
+ */
+async function detectSMCStructures(chartData, options = {}) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/smc-structures`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x || [],
+                    open: chartData.open || [],
+                    high: chartData.high || [],
+                    low: chartData.low || [],
+                    close: chartData.close || [],
+                    volume: chartData.volume || []
+                },
+                timeframe: options.timeframe || '1h',
+                sensitivityFactor: options.sensitivityFactor || 1.0,
+                fvgHistoryNbr: options.fvgHistoryNbr || 5,
+                reduceMitigated: options.reduceMitigated || false
+            })
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(`SMC structures endpoint not found. Please restart the backend server to register the new endpoint.`);
+            }
+            const error = await response.json();
+            throw new Error(`SMC structures detection failed: ${error.detail || response.statusText}`);
+        }
+
+        const smc = await response.json();
+
+        const swings = (smc.swings || []).map(swing => {
+            if (typeof swing.timestamp === 'string') {
+                swing.timestamp = new Date(swing.timestamp);
+            }
+            return swing;
+        });
+
+        const fvgZones = smc.fvgZones || [];
+
+        return { swings, fvgZones };
+    } catch (error) {
+        console.error('❌ Error detecting SMC structures:', error);
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+/**
+ * Detect Supply/Demand (Order Block) zones using Python backend concept scanner.
+ *
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {Object} options - Optional configuration
+ * @param {string} options.timeframe - Timeframe (default: "1h")
+ * @param {number} options.swingLength - Swing length for OB detection (default: 10)
+ * @param {number} options.maxAtrMult - Max ATR multiple for zone height (default: 3.5)
+ * @param {number} options.maxZones - Max number of zones to keep (default: 30)
+ * @param {string} options.endMethod - "Wick" or "Close" for invalidation method (default: "Wick")
+ * @returns {Promise<Object>} Object with { timeframe, zones: [...] }
+ */
+async function detectSupplyDemandConcept(chartData, options = {}) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/supply-demand-concept`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x || [],
+                    open: chartData.open || [],
+                    high: chartData.high || [],
+                    low: chartData.low || [],
+                    close: chartData.close || [],
+                    volume: chartData.volume || []
+                },
+                timeframe: options.timeframe || '1h',
+                swingLength: options.swingLength || 10,
+                maxAtrMult: options.maxAtrMult || 3.5,
+                maxZones: options.maxZones || 30,
+                endMethod: options.endMethod || 'Wick'
+            })
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(`Supply/Demand concept endpoint not found. Please restart the backend server to register the new endpoint.`);
+            }
+            const error = await response.json();
+            throw new Error(`Supply/Demand concept detection failed: ${error.detail || response.statusText}`);
+        }
+
+        const result = await response.json();
+        // Result is already JSON-serializable and uses indices, so we can return as-is.
+        return result;
+    } catch (error) {
+        console.error('❌ Error detecting Supply/Demand concept:', error);
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+/**
  * Check if indicators API is available
  * @returns {Promise<boolean>} True if API is available
  */

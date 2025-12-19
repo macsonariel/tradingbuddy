@@ -5,7 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Advanced Trading Chart - TradingView Style</title>
-    <link rel="stylesheet" href="../../testing/enhanced-chart.css">
+    <link rel="stylesheet" href="../../css/dashboard/fragments/market-chart.css">
+    <link rel="stylesheet" href="../../css/dashboard/fragments/market-analysis-panel.css">
     <link rel="stylesheet" href="../../css/dashboard/market-analysis.css">
     <!-- D3.js CDN -->
     <script src="https://d3js.org/d3.v7.min.js"></script>
@@ -149,12 +150,7 @@
                 <button class="toggle-btn" id="toggleVolume" data-algo="volume">Volume</button>
             </div>
 
-            <!-- Market Analysis Toggle -->
-            <div class="panel-toggles">
-                <button class="toggle-btn active" id="toggleMarketAnalysis" data-panel="marketAnalysis">
-                    📊 Market Analysis
-                </button>
-            </div>
+            <!-- Market Analysis Toggle - Removed (panel loads automatically) -->
 
             <!-- Panel Toggles (visual only for now) -->
             <div class="panel-toggles">
@@ -266,146 +262,266 @@
         </div>
 
         <!-- Market Analysis Panel -->
-        <div id="marketAnalysisPanel" class="market-analysis-panel" style="display: none;">
-            <div class="analysis-header">
-                <h3>📊 Multi-Timeframe Market Analysis</h3>
-                <button class="close-analysis-btn" onclick="window.marketAnalysis && window.marketAnalysis.hidePanel()">×</button>
-            </div>
-            <div class="analysis-content">
-                <div class="analysis-loading">
-                    <div class="spinner"></div>
-                    <p>Analyzing market conditions...</p>
+        <div id="marketAnalysisContainer">
+            <div id="marketAnalysisPanel" class="market-analysis-panel">
+    <div class="analysis-header">
+        <h3>📊 Multi-Timeframe Market Analysis</h3>
+        <div class="analysis-toggle">
+            <button class="toggle-btn active" data-view="general">General</button>
+            <button class="toggle-btn" data-view="concept">Concept</button>
+        </div>
+        <button class="close-analysis-btn" data-action="hide">×</button>
+    </div>
+    <div class="analysis-content general-view">
+        <div class="analysis-loading">
+            <div class="spinner"></div>
+            <p>Analyzing market conditions...</p>
+        </div>
+        <div class="analysis-results" style="display: none;">
+            <!-- Bento grid: Analysis cards including Volume & Volatility -->
+            <div class="bento-grid">
+                <!-- HTF Bias Card (Top Row) -->
+                <div class="bento-card htf-bias-card">
+                    <div class="card-header">
+                        <div class="card-label">HTF Bias</div>
+                        <div class="card-tf">Higher TF</div>
+                    </div>
+                    <div class="card-main">
+                        <div class="direction-badge" id="htfDirection">--</div>
+                        <div class="confidence-bar">
+                            <div class="bar-fill" id="htfBar" style="width: 0%"></div>
+                            <div class="bar-value" id="htfConfidence">0%</div>
+                        </div>
+                    </div>
                 </div>
-                <div class="analysis-results" style="display: none;">
-                    <!-- HTF Bias Section -->
-                    <div class="analysis-section htf-bias">
-                        <h4>🔍 Higher Timeframe Bias</h4>
-                        <div class="bias-indicator">
-                            <span class="bias-direction" id="htfDirection">--</span>
-                            <div class="bias-meter">
-                                <div class="bias-fill" id="htfBiasFill" style="width: 0%"></div>
-                            </div>
-                            <span class="bias-confidence" id="htfConfidence">0%</span>
-                        </div>
-                        <p class="bias-message" id="htfMessage">--</p>
-                    </div>
 
-                    <!-- Current TF Analysis -->
-                    <div class="analysis-section current-tf">
-                        <h4>📊 Current Timeframe (<span id="currentTfLabel">1h</span>)</h4>
-                        <div class="tf-metrics">
-                            <div class="metric">
-                                <span class="metric-label">Trend</span>
-                                <span class="metric-value" id="currentTrend">--</span>
-                            </div>
-                            <div class="metric">
-                                <span class="metric-label">Strength</span>
-                                <span class="metric-value" id="currentStrength">--/100</span>
-                            </div>
-                            <div class="metric">
-                                <span class="metric-label">Structure</span>
-                                <span class="metric-value" id="currentStructure">--/100</span>
-                            </div>
+                <!-- Alignment Card (Top Row) -->
+                <div class="bento-card alignment-card">
+                    <div class="card-header">
+                        <div class="card-label">TF Alignment</div>
+                        <div class="card-tf">Multi</div>
+                    </div>
+                    <div class="card-main">
+                        <div class="alignment-badge" id="alignmentStatus">--</div>
+                        <div class="confidence-bar">
+                            <div class="bar-fill" id="alignmentBar" style="width: 0%"></div>
+                            <div class="bar-value" id="alignmentScore">0%</div>
                         </div>
                     </div>
+                </div>
 
-                    <!-- LTF Confirmation -->
-                    <div class="analysis-section ltf-confirmation">
-                        <h4>✅ Lower Timeframe Confirmation</h4>
-                        <div class="confirmation-status" id="ltfStatus">
-                            <span class="status-icon">⏳</span>
-                            <span class="status-text">--</span>
-                        </div>
-                        <p class="confirmation-message" id="ltfMessage">--</p>
+                <!-- Macro Trend Card -->
+                <div class="bento-card overall-card">
+                    <div class="card-header">
+                        <div class="card-label">Macro Trend</div>
+                        <div class="card-tf">Overall</div>
                     </div>
-
-                    <!-- Timeframe Alignment -->
-                    <div class="analysis-section tf-alignment">
-                        <h4>🎯 Timeframe Alignment</h4>
-                        <div class="alignment-status">
-                            <span class="alignment-label" id="alignmentStatus">--</span>
-                            <div class="alignment-meter">
-                                <div class="alignment-fill" id="alignmentFill" style="width: 0%"></div>
-                            </div>
-                            <span class="alignment-score" id="alignmentScore">0%</span>
+                    <div class="card-main">
+                        <div class="card-direction" id="macroTrend">--</div>
+                        <div class="card-confidence-big">
+                            <svg class="confidence-circle" viewBox="0 0 36 36">
+                                <path class="circle-bg" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32"/>
+                                <path class="circle-progress" id="macroProgress" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" stroke-dasharray="0,100"/>
+                                <text class="circle-text" x="18" y="22" id="macroConfText">0</text>
+                            </svg>
+                            <div class="confidence-label">Strength</div>
                         </div>
-                        <div class="direction-weights" id="directionWeights"></div>
                     </div>
+                </div>
 
-                    <!-- All Timeframes Summary -->
-                    <div class="analysis-section all-timeframes">
-                        <h4>📈 All Analyzed Timeframes</h4>
-                        <div class="timeframes-table" id="timeframesTable">
-                            <!-- Will be populated dynamically -->
+                <!-- Micro Trend Card -->
+                <div class="bento-card current-card">
+                    <div class="card-header">
+                        <div class="card-label">Micro Trend</div>
+                        <div class="card-tf">Recent</div>
+                    </div>
+                    <div class="card-main">
+                        <div class="card-direction" id="microTrend">--</div>
+                        <div class="card-confidence-big">
+                            <svg class="confidence-circle" viewBox="0 0 36 36">
+                                <path class="circle-bg" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32"/>
+                                <path class="circle-progress" id="microProgress" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" stroke-dasharray="0,100"/>
+                                <text class="circle-text" x="18" y="22" id="microConfText">0</text>
+                            </svg>
+                            <div class="confidence-label">Strength</div>
                         </div>
+                    </div>
+                </div>
+
+                <div class="bento-card volume-card">
+                    <div class="card-header">
+                        <div class="card-label">Volume</div>
+                        <div class="card-tf">Current</div>
+                    </div>
+                    <div class="mini-bars" id="volumeMiniBars" aria-hidden="true">
+                        <!-- Dynamically populated with 10 bars -->
+                    </div>
+                    <div class="indicator-stats">
+                        <div class="stat-item">Avg: <strong id="volAvg">--</strong></div>
+                        <div class="stat-item">Spike: <strong id="volSpike">--</strong></div>
+                        <div class="stat-item">Reaction: <strong id="volReaction">--</strong></div>
+                    </div>
+                </div>
+
+                <div class="bento-card volatility-card">
+                    <div class="card-header">
+                        <div class="card-label">Volatility</div>
+                        <div class="card-tf">Current</div>
+                    </div>
+                    <div class="mini-bars volatility-bars" id="volatilityMiniBars" aria-hidden="true">
+                        <!-- Dynamically populated with 10 bars -->
+                    </div>
+                    <div class="indicator-stats">
+                        <div class="stat-item">ATR: <strong id="volAtr">--</strong></div>
+                        <div class="stat-item">Regime: <strong id="volRegime">--</strong></div>
+                        <div class="stat-item">Range: <strong id="volRange">--</strong></div>
+                    </div>
+                </div>
+
+                <!-- Momentum Spike Card (conditionally shown) -->
+                <div class="bento-card momentum-card" id="momentumSpike" style="display: none;">
+                    <!-- Populated dynamically by JS -->
+                </div>
+
+                <!-- All Timeframes Card (Enhanced with circular confidence indicators) -->
+                <div class="bento-card timeframes-card">
+                    <div class="card-header">
+                        <div class="card-label-emphasized">📈 All Timeframes</div>
+                    </div>
+                    <div class="timeframes-table-enhanced" id="timeframesTable">
+                        <!-- Populated dynamically by JS with circular confidence indicators -->
                     </div>
                 </div>
             </div>
         </div>
-
-        <!-- Bottom Status Bar (visual; test-chart.js does not yet update these values) -->
-        <footer class="status-bar">
-            <div class="status-left">
-                <span class="status-item">
-                    <span class="status-label">Status:</span>
-                    <span id="connectionStatus" class="status-value">Connected</span>
-                </span>
-                <span class="status-item">
-                    <span class="status-label">Candles:</span>
-                    <span id="candleCount" class="status-value">0</span>
-                </span>
-                <span class="status-item">
-                    <span class="status-label">Visible:</span>
-                    <span id="visibleCount" class="status-value">0</span>
-                </span>
-                <span class="status-item">
-                    <span class="status-label">FPS:</span>
-                    <span id="fpsCounter" class="status-value">120</span>
-                </span>
-            </div>
-            <div class="status-right">
-                <span class="status-item">
-                    <span class="status-label">Zoom:</span>
-                    <span id="zoomLevel" class="status-value">1.0x</span>
-                </span>
-                <span class="status-item">
-                    <span class="status-label">Last Update:</span>
-                    <span id="lastUpdate" class="status-value">--</span>
-                </span>
-            </div>
-        </footer>
     </div>
 
-    <!-- Alert Modal (visual only for now) -->
-    <div id="alertModal" class="modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Create Price Alert</h2>
-                <button class="modal-close">&times;</button>
-            </div>
-            <div class="modal-body">
-                <div class="form-group">
-                    <label>Alert Type</label>
-                    <select id="alertType" class="form-input">
-                        <option value="above">Price crosses above</option>
-                        <option value="below">Price crosses below</option>
-                    </select>
+    <!-- Concept-Specific Analysis View (SMC) -->
+    <div class="analysis-content concept-view" style="display: none;">
+        <div class="analysis-loading">
+            <div class="spinner"></div>
+            <p>Analyzing SMC structures...</p>
+        </div>
+        <div class="analysis-results" style="display: none;">
+            <!-- SMC Bento Grid -->
+            <div class="bento-grid smc-grid">
+                <!-- Macro Structure Card -->
+                <div class="bento-card macro-structure-card">
+                    <div class="card-header">
+                        <div class="card-label">Macro Structure</div>
+                        <div class="card-tf" id="smcMacroTf">Overall</div>
+                    </div>
+                    <div class="card-main">
+                        <div class="card-direction" id="smcMacroDirection">--</div>
+                        <div class="card-confidence-big">
+                            <svg class="confidence-circle" viewBox="0 0 36 36">
+                                <path class="circle-bg" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32"/>
+                                <path class="circle-progress" id="smcMacroProgress" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" stroke-dasharray="0,100"/>
+                                <text class="circle-text" x="18" y="22" id="smcMacroQuality">0%</text>
+                            </svg>
+                            <div class="confidence-label">Quality</div>
+                        </div>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>Target Price</label>
-                    <input type="number" id="alertPrice" class="form-input" placeholder="Enter price">
+
+                <!-- Micro Structure Card -->
+                <div class="bento-card micro-structure-card">
+                    <div class="card-header">
+                        <div class="card-label">Micro Structure</div>
+                        <div class="card-tf" id="smcMicroTf">Recent</div>
+                    </div>
+                    <div class="card-main">
+                        <div class="card-direction" id="smcMicroDirection">--</div>
+                        <div class="card-confidence-big">
+                            <svg class="confidence-circle" viewBox="0 0 36 36">
+                                <path class="circle-bg" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32"/>
+                                <path class="circle-progress" id="smcMicroProgress" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" stroke-dasharray="0,100"/>
+                                <text class="circle-text" x="18" y="22" id="smcMicroQuality">0%</text>
+                            </svg>
+                            <div class="confidence-label">Quality</div>
+                        </div>
+                    </div>
                 </div>
-                <div class="form-group">
-                    <label>Message (optional)</label>
-                    <input type="text" id="alertMessage" class="form-input" placeholder="Alert message">
+
+                <!-- BOS/CHoCH Breakdown Card -->
+                <div class="bento-card structure-breakdown-card">
+                    <div class="card-header">
+                        <div class="card-label">Structure Breakdown</div>
+                        <div class="card-tf">Macro</div>
+                    </div>
+                    <div class="structure-stats">
+                        <div class="stat-row">
+                            <span class="stat-label">BOS</span>
+                            <div class="stat-bar-container">
+                                <div class="stat-bar stat-bar-bullish" id="smcBosBar" style="width: 0%"></div>
+                            </div>
+                            <span class="stat-value" id="smcBosCount">0</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">CHoCH</span>
+                            <div class="stat-bar-container">
+                                <div class="stat-bar stat-bar-bearish" id="smcChochBar" style="width: 0%"></div>
+                            </div>
+                            <span class="stat-value" id="smcChochCount">0</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">Bullish</span>
+                            <div class="stat-bar-container">
+                                <div class="stat-bar stat-bar-bullish" id="smcBullishBar" style="width: 0%"></div>
+                            </div>
+                            <span class="stat-value" id="smcBullishCount">0</span>
+                        </div>
+                        <div class="stat-row">
+                            <span class="stat-label">Bearish</span>
+                            <div class="stat-bar-container">
+                                <div class="stat-bar stat-bar-bearish" id="smcBearishBar" style="width: 0%"></div>
+                            </div>
+                            <span class="stat-value" id="smcBearishCount">0</span>
+                        </div>
+                    </div>
                 </div>
-            </div>
-            <div class="modal-footer">
-                <button class="btn-secondary" id="cancelAlert">Cancel</button>
-                <button class="btn-primary" id="createAlert">Create Alert</button>
+
+                <!-- Market Character Card -->
+                <div class="bento-card character-card">
+                    <div class="card-header">
+                        <div class="card-label">Market Character</div>
+                        <div class="card-tf">Overall</div>
+                    </div>
+                    <div class="card-main">
+                        <div class="character-badge" id="smcCharacter">--</div>
+                        <div class="character-description" id="smcCharacterDesc">Analyzing market behavior...</div>
+                    </div>
+                </div>
+
+                <!-- FVG Zones Card -->
+                <div class="bento-card fvg-card">
+                    <div class="card-header">
+                        <div class="card-label">Fair Value Gaps</div>
+                        <div class="card-status" id="fvgStatus">Active</div>
+                    </div>
+                    <div class="fvg-stats">
+                        <div class="fvg-stat-item">
+                            <div class="fvg-stat-label">Total FVGs</div>
+                            <div class="fvg-stat-value" id="fvgTotal">0</div>
+                        </div>
+                        <div class="fvg-stat-item">
+                            <div class="fvg-stat-label">Active</div>
+                            <div class="fvg-stat-value active" id="fvgActive">0</div>
+                        </div>
+                        <div class="fvg-stat-item">
+                            <div class="fvg-stat-label">Mitigated</div>
+                            <div class="fvg-stat-value mitigated" id="fvgMitigated">0</div>
+                        </div>
+                    </div>
+                    <div class="fvg-chart" id="fvgMiniChart">
+                        <!-- Mini chart showing FVG distribution -->
+                    </div>
+                </div>
             </div>
         </div>
     </div>
+</div>
+        </div>
 
     <!-- Replay Controls (visual only for now) -->
     <div id="replayControls" class="replay-controls" style="display: none;">

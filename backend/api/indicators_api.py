@@ -28,6 +28,8 @@ from backend.chart.scanners.events_scanner import detect_events, EventsConfig
 from backend.chart.scanners.market_analysis import aggregate_market_analysis, MarketAnalysisConfig, print_market_analysis
 from backend.chart.indicators.ema_indicator import calculate_double_ema, EMAConfig
 from backend.chart.scanners.range_scanner import calculate_consolidation_zones, ConsolidationConfig
+from backend.chart.concepts.concept_algos.smc_concept import detect_smc_structures
+from backend.chart.concepts.concept_algos.supply_demand_concept import detect_supply_demand_zones
 from backend.chart.analyzer.universal_market_analyzer import UniversalMarketAnalyzer, AdaptiveTimeframeSelector
 
 router = APIRouter(prefix="/api/indicators", tags=["indicators"])
@@ -110,6 +112,26 @@ class VolatilityDetectionRequest(BaseModel):
     annualization_factor: float = 252.0  # Trading days per year
 
 
+class SMCStructuresRequest(BaseModel):
+    """SMC (Structure + FVG) request model"""
+    chartData: ChartDataRequest
+    timeframe: str = "1h"
+    sensitivityFactor: float = 1.0
+    fvgHistoryNbr: int = 5
+    reduceMitigated: bool = False
+
+
+class SupplyDemandConceptRequest(BaseModel):
+    """Supply/Demand (Order Block) concept request model"""
+
+    chartData: ChartDataRequest
+    timeframe: str = "1h"
+    swingLength: int = 10
+    maxAtrMult: float = 3.5
+    maxZones: int = 30
+    endMethod: str = "Wick"
+
+
 @router.post("/swing-detection")
 async def detect_swings(request: SwingDetectionRequest):
     """
@@ -165,6 +187,91 @@ async def detect_swings(request: SwingDetectionRequest):
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Swing detection error: {str(e)}")
+
+
+@router.post("/smc-structures")
+async def detect_smc(request: SMCStructuresRequest):
+    """
+    Detect SMC structures (swing structure + BOS/CHOCH + FVG zones)
+    from chart data using the dedicated SMC scanner module.
+
+    Returns a dict with:
+        {
+            "swings":   [...],  # swing dicts with BOS/CHOCH etc.
+            "fvgZones": [...]   # FVG zones (indices & prices)
+        }
+    """
+    try:
+        # Normalize chart data format for Python module
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or [],
+        }
+
+        smc_result = detect_smc_structures(
+            chart_data=chart_data,
+            timeframe=request.timeframe,
+            sensitivity_factor=request.sensitivityFactor,
+            fvg_history_nbr=request.fvgHistoryNbr,
+            reduce_mitigated=request.reduceMitigated,
+        )
+
+        # New standalone SMC engine returns "structures" + "fvg_zones"
+        structures = smc_result.get("structures", [])
+        fvg_zones = smc_result.get("fvg_zones", [])
+
+        # For compatibility with the JS client, expose SMC "structures"
+        # under the name "swings" even though they are structure lines,
+        # not individual zig-zag swing points.
+        swings_out: List[Dict[str, Any]] = []
+        for s in structures:
+            swings_out.append(s)
+
+        return {"swings": swings_out, "fvgZones": fvg_zones}
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"SMC structures error: {str(e)}")
+
+
+@router.post("/supply-demand-concept")
+async def detect_supply_demand_concept(request: SupplyDemandConceptRequest):
+    """
+    Detect supply/demand (order block) zones from chart data using the
+    dedicated supply_demand_concept scanner module.
+
+    Returns a dict with:
+        {
+            "timeframe": "1h",
+            "zones": [ { ... }, ... ]
+        }
+    """
+    try:
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or [],
+        }
+
+        result = detect_supply_demand_zones(
+            chart_data=chart_data,
+            timeframe=request.timeframe,
+            swing_length=request.swingLength,
+            max_atr_mult=request.maxAtrMult,
+            max_zones=request.maxZones,
+            end_method=request.endMethod,
+        )
+
+        return result
+
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Supply/Demand concept error: {str(e)}")
 
 
 @router.post("/swing-evaluation")
@@ -937,6 +1044,83 @@ async def universal_market_analysis_endpoint(request: UniversalMarketAnalysisReq
         raise HTTPException(
             status_code=500,
             detail=f"Universal market analysis error: {str(e)}",
+        )
+
+
+@router.post("/smc-analysis")
+async def smc_market_analysis(request: UniversalMarketAnalysisRequest):
+    """
+    Perform SMC (Smart Money Concepts) analysis across multiple timeframes.
+
+    Returns dual-perspective analysis (macro/micro) for SMC structures, FVG zones,
+    and market character assessment.
+
+    Args:
+        request: UniversalMarketAnalysisRequest with symbol, current_timeframe, periods, source
+
+    Returns:
+        Dictionary with SMC analysis for all timeframes including:
+        - macro_structure_direction, macro_structure_quality
+        - micro_structure_direction, micro_structure_quality
+        - macro/micro BOS and CHoCH counts
+        - macro/micro bullish and bearish structure counts
+        - FVG zone counts (total and active)
+        - market_character (Trending-Bullish, Trending-Bearish, Ranging, Choppy, Neutral)
+    """
+    try:
+        from backend.chart.analyzer.concept.smc_analyzer import SMCAnalyzer
+        from backend.api.data_fetcher import DataFetcher
+
+        data_fetcher = DataFetcher()
+
+        # Use adaptive timeframe selection
+        timeframe_selector = AdaptiveTimeframeSelector()
+        selection = timeframe_selector.select_timeframes(
+            request.current_timeframe,
+            include_reasoning=True,
+        )
+
+        # Timeframes to load data for (HTF + current + LTF)
+        timeframes = selection.get("all", [request.current_timeframe])
+        chart_data_by_timeframe: Dict[str, Dict[str, Any]] = {}
+
+        # Fetch OHLCV data for each timeframe
+        for tf in timeframes:
+            ohlcv = await data_fetcher.fetch_ohlcv_data(
+                symbol=request.symbol,
+                timeframe=tf,
+                lookback=request.periods,
+                source=request.source,
+            )
+
+            # Convert to chart_data dict expected by SMC analyzer
+            chart_data_by_timeframe[tf] = {
+                "x": [candle["timestamp"] for candle in ohlcv],
+                "open": [float(candle["open"]) for candle in ohlcv],
+                "high": [float(candle["high"]) for candle in ohlcv],
+                "low": [float(candle["low"]) for candle in ohlcv],
+                "close": [float(candle["close"]) for candle in ohlcv],
+                "volume": [float(candle.get("volume", 0.0)) for candle in ohlcv],
+            }
+
+        analyzer = SMCAnalyzer()
+        analysis = analyzer.analyze_multi_timeframe(
+            chart_data_by_timeframe=chart_data_by_timeframe,
+            current_timeframe=request.current_timeframe,
+            symbol=request.symbol,
+        )
+
+        # Return serializable dict
+        return analysis.to_dict()
+
+    except Exception as e:
+        import traceback
+
+        error_traceback = traceback.format_exc()
+        print(f"SMC analysis error traceback:\n{error_traceback}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"SMC analysis error: {str(e)}",
         )
 
 

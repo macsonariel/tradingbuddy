@@ -11,6 +11,9 @@ class MarketAnalysisManager {
         this.currentTimeframe = '1h';
         this.isLoading = false;
         this.autoRefreshInterval = null;
+        this.currentView = 'general'; // 'general' or 'concept'
+        this.generalAnalysisLoaded = false;
+        this.conceptAnalysisLoaded = false;
 
         this.init();
     }
@@ -18,17 +21,218 @@ class MarketAnalysisManager {
     init() {
         console.log('Initializing Market Analysis Manager...');
 
-        // Show the panel by default
+        // Show the panel automatically on page load
         this.showPanel();
-
-        // Initial load
-        this.loadAnalysis();
 
         // Listen for symbol/timeframe changes
         this.setupEventListeners();
 
-        // Auto-refresh every 5 minutes
+        // Setup toggle buttons
+        this.setupToggle();
+
+        // Load initial analysis automatically
+        this.loadAnalysis();
+
+        // Auto-refresh every 5 minutes (only if panel is visible)
         this.startAutoRefresh(5 * 60 * 1000);
+    }
+
+    setupToggle() {
+        // Only select toggle buttons within the analysis panel header
+        const toggleBtns = document.querySelectorAll('.analysis-toggle .toggle-btn');
+        toggleBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const view = e.target.dataset.view;
+                if (view) {
+                    this.switchView(view);
+                }
+            });
+        });
+    }
+
+    switchView(view) {
+        this.currentView = view;
+
+        // Update toggle buttons (only within analysis panel)
+        document.querySelectorAll('.analysis-toggle .toggle-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.view === view);
+        });
+
+        // Show/hide views
+        const generalView = document.querySelector('.general-view');
+        const conceptView = document.querySelector('.concept-view');
+
+        if (generalView && conceptView) {
+            if (view === 'general') {
+                generalView.style.display = 'block';
+                conceptView.style.display = 'none';
+                // Reload general analysis if needed
+                if (!this.generalAnalysisLoaded) {
+                    this.loadAnalysis();
+                }
+            } else {
+                generalView.style.display = 'none';
+                conceptView.style.display = 'block';
+                // Load SMC concept analysis
+                this.loadConceptAnalysis();
+            }
+        }
+    }
+
+    async loadConceptAnalysis() {
+        console.log('Loading SMC concept analysis...');
+
+        const conceptView = document.querySelector('.concept-view');
+        if (!conceptView) return;
+
+        const loadingEl = conceptView.querySelector('.analysis-loading');
+        const resultsEl = conceptView.querySelector('.analysis-results');
+
+        if (loadingEl) loadingEl.style.display = 'flex';
+        if (resultsEl) resultsEl.style.display = 'none';
+
+        try {
+            const response = await fetch(`${this.apiBaseUrl}/smc-analysis`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    symbol: this.currentSymbol,
+                    current_timeframe: this.currentTimeframe,
+                    source: 'binance'
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`API error: ${response.statusText}`);
+            }
+
+            const data = await response.json();
+            console.log('SMC Analysis received:', data);
+
+            this.displaySMCAnalysis(data);
+            this.conceptAnalysisLoaded = true;
+
+            if (loadingEl) loadingEl.style.display = 'none';
+            if (resultsEl) resultsEl.style.display = 'block';
+        } catch (error) {
+            console.error('Error loading SMC analysis:', error);
+            if (loadingEl) loadingEl.style.display = 'none';
+            if (resultsEl) {
+                resultsEl.innerHTML = `
+                    <div class="error-message">
+                        <h3>Unable to Load SMC Analysis</h3>
+                        <p>${error.message}</p>
+                        <button class="btn-primary" onclick="marketAnalysis.loadConceptAnalysis()">Retry</button>
+                    </div>
+                `;
+                resultsEl.style.display = 'block';
+            }
+        }
+    }
+
+    displaySMCAnalysis(data) {
+        const currentTf = data.timeframes?.[data.current_timeframe];
+        if (!currentTf) {
+            console.warn('No current timeframe data in SMC analysis');
+            return;
+        }
+
+        // Macro Structure Card
+        this.updateSMCCard('macro', {
+            direction: currentTf.macro_structure_direction || 'Neutral',
+            quality: currentTf.macro_structure_quality || 0,
+            bosCount: currentTf.macro_bos_count || 0,
+            chochCount: currentTf.macro_choch_count || 0,
+            bullishCount: currentTf.macro_bullish_structures || 0,
+            bearishCount: currentTf.macro_bearish_structures || 0
+        });
+
+        // Micro Structure Card
+        this.updateSMCCard('micro', {
+            direction: currentTf.micro_structure_direction || 'Neutral',
+            quality: currentTf.micro_structure_quality || 0
+        });
+
+        // Structure Breakdown
+        const totalStructures = (currentTf.macro_bos_count || 0) + (currentTf.macro_choch_count || 0);
+        const bosWidth = totalStructures > 0 ? (currentTf.macro_bos_count / totalStructures * 100) : 0;
+        const chochWidth = totalStructures > 0 ? (currentTf.macro_choch_count / totalStructures * 100) : 0;
+
+        const totalDirection = (currentTf.macro_bullish_structures || 0) + (currentTf.macro_bearish_structures || 0);
+        const bullishWidth = totalDirection > 0 ? (currentTf.macro_bullish_structures / totalDirection * 100) : 0;
+        const bearishWidth = totalDirection > 0 ? (currentTf.macro_bearish_structures / totalDirection * 100) : 0;
+
+        this.updateElement('smcBosCount', currentTf.macro_bos_count || 0);
+        this.updateElement('smcChochCount', currentTf.macro_choch_count || 0);
+        this.updateElement('smcBullishCount', currentTf.macro_bullish_structures || 0);
+        this.updateElement('smcBearishCount', currentTf.macro_bearish_structures || 0);
+
+        this.updateBarWidth('smcBosBar', bosWidth);
+        this.updateBarWidth('smcChochBar', chochWidth);
+        this.updateBarWidth('smcBullishBar', bullishWidth);
+        this.updateBarWidth('smcBearishBar', bearishWidth);
+
+        // Market Character
+        const character = currentTf.market_character || 'Neutral';
+        this.updateElement('smcCharacter', character, 'character-badge ' + character.toLowerCase().replace(/\s+/g, '-'));
+        this.updateElement('smcCharacterDesc', this.getCharacterDescription(character));
+
+        // FVG Stats
+        this.updateElement('fvgTotal', currentTf.macro_fvg_count || 0);
+        this.updateElement('fvgActive', currentTf.macro_active_fvg_count || 0);
+        const mitigated = (currentTf.macro_fvg_count || 0) - (currentTf.macro_active_fvg_count || 0);
+        this.updateElement('fvgMitigated', mitigated);
+    }
+
+    updateSMCCard(type, data) {
+        const directionEl = document.getElementById(`smc${type.charAt(0).toUpperCase() + type.slice(1)}Direction`);
+        const progressEl = document.getElementById(`smc${type.charAt(0).toUpperCase() + type.slice(1)}Progress`);
+        const qualityTextEl = document.getElementById(`smc${type.charAt(0).toUpperCase() + type.slice(1)}Quality`);
+
+        if (directionEl) {
+            directionEl.textContent = data.direction;
+            directionEl.className = `card-direction ${data.direction.toLowerCase()}`;
+        }
+
+        if (progressEl && qualityTextEl) {
+            const quality = Math.round(data.quality);
+            qualityTextEl.textContent = `${quality}%`;
+
+            // Animate circle progress
+            const dashArray = `${quality}, 100`;
+            progressEl.setAttribute('stroke-dasharray', dashArray);
+            progressEl.style.stroke = this.getStrengthColor(quality);
+        }
+    }
+
+    updateElement(id, value, className = null) {
+        const el = document.getElementById(id);
+        if (el) {
+            el.textContent = value;
+            if (className) {
+                el.className = className;
+            }
+        }
+    }
+
+    updateBarWidth(id, width) {
+        const el = document.getElementById(id);
+        if (el) {
+            el.style.width = `${width}%`;
+        }
+    }
+
+    getCharacterDescription(character) {
+        const descriptions = {
+            'Trending-Bullish': 'Strong upward trend with consistent BOS patterns',
+            'Trending-Bearish': 'Strong downward trend with consistent BOS patterns',
+            'Ranging': 'Price moving sideways within defined range',
+            'Choppy': 'Frequent reversals with mixed signals',
+            'Neutral': 'No clear directional bias detected'
+        };
+        return descriptions[character] || 'Analyzing market behavior...';
     }
 
     setupEventListeners() {
@@ -37,7 +241,15 @@ class MarketAnalysisManager {
         if (symbolSelect) {
             symbolSelect.addEventListener('change', (e) => {
                 this.currentSymbol = e.target.value;
-                this.loadAnalysis();
+                // Mark both analyses as not loaded to force refresh
+                this.generalAnalysisLoaded = false;
+                this.conceptAnalysisLoaded = false;
+                // Reload the current view
+                if (this.currentView === 'general') {
+                    this.loadAnalysis();
+                } else {
+                    this.loadConceptAnalysis();
+                }
             });
         }
 
@@ -46,15 +258,24 @@ class MarketAnalysisManager {
         if (timeframeSelect) {
             timeframeSelect.addEventListener('change', (e) => {
                 this.currentTimeframe = e.target.value;
-                this.loadAnalysis();
+                // Mark both analyses as not loaded to force refresh
+                this.generalAnalysisLoaded = false;
+                this.conceptAnalysisLoaded = false;
+                // Reload the current view
+                if (this.currentView === 'general') {
+                    this.loadAnalysis();
+                } else {
+                    this.loadConceptAnalysis();
+                }
             });
         }
 
-        // Market analysis toggle button
-        const toggleBtn = document.getElementById('toggleMarketAnalysis');
-        if (toggleBtn) {
-            toggleBtn.addEventListener('click', () => {
-                this.togglePanel();
+        // Market analysis toggle button removed - panel loads automatically
+        // Close button handler
+        const closeBtn = document.querySelector('.close-analysis-btn');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', () => {
+                this.hidePanel();
             });
         }
     }
@@ -62,14 +283,20 @@ class MarketAnalysisManager {
     showPanel() {
         const panel = document.getElementById('marketAnalysisPanel');
         if (panel) {
+            console.log('Showing market analysis panel');
             panel.style.display = 'block';
+        } else {
+            console.error('Cannot show panel - element not found');
         }
     }
 
     hidePanel() {
         const panel = document.getElementById('marketAnalysisPanel');
         if (panel) {
+            console.log('Hiding market analysis panel');
             panel.style.display = 'none';
+        } else {
+            console.error('Cannot hide panel - element not found');
         }
     }
 
@@ -133,6 +360,7 @@ class MarketAnalysisManager {
             console.log('Analysis received:', data);
 
             this.displayAnalysis(data);
+            this.generalAnalysisLoaded = true;
             this.hideLoading();
         } catch (error) {
             console.error('Error loading market analysis:', error);
@@ -142,82 +370,379 @@ class MarketAnalysisManager {
     }
 
     displayAnalysis(data) {
-        // Update current timeframe label
-        const currentTfLabel = document.getElementById('currentTfLabel');
-        if (currentTfLabel) {
-            currentTfLabel.textContent = data.current_timeframe || this.currentTimeframe;
+        // Update current timeframe labels
+        const macroTfLabel = document.getElementById('macroTfLabel');
+        const microTfLabel = document.getElementById('microTfLabel');
+        if (macroTfLabel) {
+            macroTfLabel.textContent = data.current_timeframe || this.currentTimeframe;
+        }
+        if (microTfLabel) {
+            microTfLabel.textContent = data.current_timeframe || this.currentTimeframe;
         }
 
-        // Display HTF Bias
-        this.displayHTFBias(data.htf_bias);
+        // Display bento cards
+        this.displayMacroCard(data);
+        this.displayMicroCard(data);
+        this.displayHTFCard(data.htf_bias);
+        this.displayAlignmentCard(data.timeframe_alignment);
 
-        // Display Current TF
-        this.displayCurrentTF(data);
+        // Display volume and volatility
+        this.displayVolumeIndicator(data);
+        this.displayVolatilityIndicator(data);
 
-        // Display LTF Confirmation
-        this.displayLTFConfirmation(data.ltf_confirmation);
+        // Display momentum alert (only if divergent)
+        this.displayMomentumAlert(data);
 
-        // Display Timeframe Alignment
-        this.displayTimeframeAlignment(data.timeframe_alignment);
-
-        // Display All Timeframes
+        // Display compact timeframes (also update the enhanced table)
+        this.displayTimeframesCompact(data.timeframes, data.current_timeframe);
         this.displayAllTimeframes(data.timeframes);
     }
 
-    displayHTFBias(htfBias) {
+    displayHTFCard(htfBias) {
         if (!htfBias) return;
 
         const directionEl = document.getElementById('htfDirection');
+        const barEl = document.getElementById('htfBar');
         const confidenceEl = document.getElementById('htfConfidence');
-        const fillEl = document.getElementById('htfBiasFill');
-        const messageEl = document.getElementById('htfMessage');
 
         if (directionEl) {
-            directionEl.textContent = htfBias.direction || 'Unknown';
-            directionEl.className = `bias-direction ${(htfBias.direction || '').toLowerCase()}`;
+            directionEl.textContent = htfBias.direction || 'Neutral';
+            directionEl.className = `direction-badge ${(htfBias.direction || '').toLowerCase()}`;
         }
 
-        if (confidenceEl && fillEl) {
+        if (barEl) {
             const confidence = (htfBias.confidence || 0) * 100;
-            confidenceEl.textContent = `${confidence.toFixed(1)}%`;
-            fillEl.style.width = `${confidence}%`;
-
-            // Color based on confidence
-            if (confidence >= 70) {
-                fillEl.style.background = 'var(--success)';
-            } else if (confidence >= 40) {
-                fillEl.style.background = 'var(--warning)';
-            } else {
-                fillEl.style.background = 'var(--error)';
-            }
+            barEl.style.width = `${confidence}%`;
+            barEl.style.background = this.getGradientForStrength(confidence);
         }
 
-        if (messageEl) {
-            messageEl.textContent = htfBias.message || 'No HTF bias data available';
+        if (confidenceEl) {
+            const confidence = (htfBias.confidence || 0) * 100;
+            confidenceEl.textContent = `${Math.round(confidence)}%`;
         }
+    }
+
+    displayMacroCard(data) {
+        const currentTf = data.timeframes?.[data.current_timeframe];
+        if (!currentTf) return;
+
+        const directionEl = document.getElementById('macroTrend');
+        const progressEl = document.getElementById('macroProgress');
+        const textEl = document.getElementById('macroConfText');
+
+        if (directionEl) {
+            const direction = currentTf.macro_trend_direction || 'Unknown';
+            directionEl.textContent = direction;
+            directionEl.className = `card-direction ${direction.toLowerCase()}`;
+        }
+
+        if (progressEl && textEl) {
+            const strength = Math.round(currentTf.macro_trend_strength || 0);
+            textEl.textContent = strength;
+
+            // Animate circle progress
+            const dashArray = `${strength}, 100`;
+            progressEl.setAttribute('stroke-dasharray', dashArray);
+            progressEl.style.stroke = this.getStrengthColor(strength);
+        }
+    }
+
+    displayMicroCard(data) {
+        const currentTf = data.timeframes?.[data.current_timeframe];
+        if (!currentTf) return;
+
+        const directionEl = document.getElementById('microTrend');
+        const progressEl = document.getElementById('microProgress');
+        const textEl = document.getElementById('microConfText');
+
+        if (directionEl) {
+            const direction = currentTf.micro_trend_direction || 'Unknown';
+            directionEl.textContent = direction;
+            directionEl.className = `card-direction ${direction.toLowerCase()}`;
+        }
+
+        if (progressEl && textEl) {
+            const strength = Math.round(currentTf.micro_trend_strength || 0);
+            textEl.textContent = strength;
+
+            // Animate circle progress
+            const dashArray = `${strength}, 100`;
+            progressEl.setAttribute('stroke-dasharray', dashArray);
+            progressEl.style.stroke = this.getStrengthColor(strength);
+        }
+    }
+
+    displayAlignmentCard(alignment) {
+        if (!alignment) return;
+
+        const statusEl = document.getElementById('alignmentStatus');
+        const barEl = document.getElementById('alignmentBar');
+        const scoreEl = document.getElementById('alignmentScore');
+
+        if (statusEl) {
+            const status = alignment.status || 'Mixed-Signals';
+            statusEl.textContent = status.replace(/-/g, ' ');
+            statusEl.className = `alignment-badge ${status.toLowerCase().replace(/\s+/g, '-')}`;
+        }
+
+        if (barEl) {
+            const score = (alignment.score || 0) * 100;
+            barEl.style.width = `${score}%`;
+            barEl.style.background = this.getGradientForStrength(score);
+        }
+
+        if (scoreEl) {
+            const score = (alignment.score || 0) * 100;
+            scoreEl.textContent = `${Math.round(score)}%`;
+        }
+    }
+
+    displayVolumeIndicator(data) {
+        const currentTf = data.timeframes?.[data.current_timeframe];
+        if (!currentTf || !currentTf.volume_bars || currentTf.volume_bars.length === 0) return;
+
+        const barsContainer = document.getElementById('volumeMiniBars');
+        const avgEl = document.getElementById('volAvg');
+        const spikeEl = document.getElementById('volSpike');
+        const reactionEl = document.getElementById('volReaction');
+
+        // Get last 20 volume bars from backend (30 available)
+        const volumes = currentTf.volume_bars.slice(-20);
+        const avgVolume = volumes.reduce((a, b) => a + b, 0) / volumes.length;
+        const maxVolume = Math.max(...volumes);
+        const latestVolume = volumes[volumes.length - 1];
+
+        if (barsContainer) {
+            barsContainer.innerHTML = volumes.map(vol => {
+                const height = (vol / maxVolume) * 100;
+                const isHigh = vol > avgVolume * 1.5;
+                const isAboveAvg = vol > avgVolume && !isHigh;
+                const className = isHigh ? 'high' : (isAboveAvg ? 'above-avg' : '');
+
+                return `<div class="volume-bar ${className}" style="height: ${height}%"></div>`;
+            }).join('');
+        }
+
+        if (avgEl) {
+            avgEl.textContent = this.formatVolume(avgVolume);
+        }
+
+        if (spikeEl) {
+            // Check if current volume is a spike
+            const isSpike = latestVolume > avgVolume * 1.5;
+            spikeEl.textContent = isSpike ? 'Yes' : 'No';
+            spikeEl.style.color = isSpike ? '#22c55e' : '#6b7280';
+        }
+
+        if (reactionEl) {
+            // Volume reaction (increasing/decreasing trend)
+            const direction = currentTf.volume_direction || 'neutral';
+            reactionEl.textContent = direction.charAt(0).toUpperCase() + direction.slice(1);
+            reactionEl.style.color = direction === 'increasing' ? '#22c55e' :
+                                     direction === 'decreasing' ? '#ef4444' : '#6b7280';
+        }
+    }
+
+    displayVolatilityIndicator(data) {
+        const currentTf = data.timeframes?.[data.current_timeframe];
+        if (!currentTf || !currentTf.volatility_values || currentTf.volatility_values.length === 0) return;
+
+        const barsContainer = document.getElementById('volatilityMiniBars');
+        const atrEl = document.getElementById('volAtr');
+        const regimeEl = document.getElementById('volRegime');
+        const rangeEl = document.getElementById('volRange');
+
+        // Get last 15 ATR/volatility values from backend (all available)
+        const atrValues = currentTf.volatility_values.slice(-15);
+        const maxATR = Math.max(...atrValues);
+        const latestATR = atrValues[atrValues.length - 1];
+        const avgATR = atrValues.reduce((a, b) => a + b, 0) / atrValues.length;
+
+        if (barsContainer) {
+            barsContainer.innerHTML = atrValues.map(atr => {
+                const height = (atr / maxATR) * 100;
+                const isHigh = atr > avgATR * 1.3;
+                const isAboveAvg = atr > avgATR && !isHigh;
+                const className = isHigh ? 'high' : (isAboveAvg ? 'above-avg' : '');
+
+                return `<div class="volatility-bar ${className}" style="height: ${height}%"></div>`;
+            }).join('');
+        }
+
+        if (atrEl) {
+            const currentATR = currentTf.atr_current || latestATR || 0;
+            atrEl.textContent = currentATR.toFixed(4);
+        }
+
+        if (regimeEl) {
+            const regime = currentTf.volatility_regime || 'NORMAL_VOL';
+            const regimeText = regime.replace('_VOL', '').charAt(0) +
+                             regime.replace('_VOL', '').slice(1).toLowerCase();
+            regimeEl.textContent = regimeText;
+            regimeEl.style.color = regime === 'HIGH_VOL' ? '#ef4444' :
+                                   regime === 'LOW_VOL' ? '#22c55e' : '#6b7280';
+        }
+
+        if (rangeEl) {
+            // Calculate volatility range (max - min over period)
+            const minATR = Math.min(...atrValues);
+            const range = ((maxATR - minATR) / avgATR * 100).toFixed(1);
+            rangeEl.textContent = `${range}%`;
+            rangeEl.style.color = range > 30 ? '#ef4444' : '#6b7280';
+        }
+    }
+
+    formatVolume(volume) {
+        if (volume >= 1000000) return `${(volume / 1000000).toFixed(1)}M`;
+        if (volume >= 1000) return `${(volume / 1000).toFixed(1)}K`;
+        return volume.toFixed(0);
+    }
+
+    getStrengthColor(value) {
+        if (value >= 70) return '#22c55e'; // Green
+        if (value >= 50) return '#eab308'; // Yellow
+        if (value >= 35) return '#3b82f6'; // Blue
+        return '#ef4444'; // Red
+    }
+
+    getGradientForStrength(value) {
+        if (value >= 70) return 'linear-gradient(90deg, #22c55e, #16a34a)';
+        if (value >= 50) return 'linear-gradient(90deg, #eab308, #ca8a04)';
+        if (value >= 35) return 'linear-gradient(90deg, #3b82f6, #2563eb)';
+        return 'linear-gradient(90deg, #ef4444, #dc2626)';
+    }
+
+    displayMomentumAlert(data) {
+        const currentTf = data.timeframes?.[data.current_timeframe];
+        if (!currentTf) return;
+
+        const momentumEl = document.getElementById('momentumSpike');
+        if (!momentumEl) return;
+
+        const momentumDetected = currentTf.momentum_spike_detected;
+        const momentumDirection = currentTf.momentum_spike_direction || 'Unknown';
+        const microDirection = currentTf.micro_trend_direction || 'Unknown';
+        const strength = Math.round(currentTf.momentum_spike_strength || 0);
+
+        // Smart alert: only show if momentum detected AND diverges from micro
+        const isDivergent = momentumDirection !== microDirection &&
+                           momentumDirection !== 'Neutral' &&
+                           microDirection !== 'Neutral';
+        const showAlert = momentumDetected && isDivergent;
+
+        if (showAlert) {
+            momentumEl.style.display = 'flex';
+            momentumEl.className = `bento-card momentum-card ${momentumDirection.toLowerCase()}`;
+            momentumEl.innerHTML = `
+                <span class="momentum-icon">${momentumDirection === 'Bullish' ? '🚀' : momentumDirection === 'Bearish' ? '💥' : '⚡'}</span>
+                <div class="momentum-content">
+                    <strong class="momentum-title">${momentumDirection} Momentum Divergence</strong>
+                    <small class="momentum-details">Strength: ${strength}/100 • Micro: ${microDirection}</small>
+                </div>
+            `;
+        } else {
+            momentumEl.style.display = 'none';
+        }
+    }
+
+    displayTimeframesCompact(timeframes, currentTimeframe) {
+        if (!timeframes) return;
+
+        // Try both IDs for compatibility
+        const compactEl = document.getElementById('timeframesCompact') || document.getElementById('timeframesTable');
+        if (!compactEl) return;
+
+        // Define the specific timeframes to display in order
+        const targetTimeframes = ['1w', '1d', '4h', '1h', '30m', '15m', '5m'];
+        
+        // Filter and order timeframes to show only the target ones
+        const tfEntries = targetTimeframes
+            .map(tf => {
+                if (timeframes[tf]) {
+                    return [tf, timeframes[tf]];
+                }
+                return null;
+            })
+            .filter(entry => entry !== null);
+
+        if (tfEntries.length === 0) {
+            compactEl.innerHTML = '<p class="empty-state" style="font-size: 0.7rem; color: #9ca3af;">No timeframe data</p>';
+            return;
+        }
+
+        compactEl.innerHTML = tfEntries
+            .map(([tf, tfData]) => {
+                const isCurrent = tf === currentTimeframe;
+                const direction = tfData.trend_direction || 'Unknown';
+                const strength = Math.round(tfData.trend_strength || 0);
+
+                return `
+                    <div class="tf-badge ${isCurrent ? 'current' : ''}">
+                        <span class="tf-name">${tf}</span>
+                        <span class="tf-trend ${direction.toLowerCase()}">${direction.slice(0, 4)}</span>
+                        <span class="tf-strength">${strength}</span>
+                    </div>
+                `;
+            })
+            .join('');
     }
 
     displayCurrentTF(data) {
         const currentTf = data.timeframes?.[data.current_timeframe];
         if (!currentTf) return;
 
-        // Trend
-        const trendEl = document.getElementById('currentTrend');
-        if (trendEl) {
-            trendEl.textContent = currentTf.trend_direction || 'Unknown';
-            trendEl.className = `metric-value ${(currentTf.trend_direction || '').toLowerCase()}`;
+        // MACRO (Overall/Big Picture)
+        const macroTrendEl = document.getElementById('macroTrend');
+        if (macroTrendEl) {
+            macroTrendEl.textContent = currentTf.macro_trend_direction || 'Unknown';
+            macroTrendEl.className = `metric-value ${(currentTf.macro_trend_direction || '').toLowerCase()}`;
         }
 
-        // Strength
-        const strengthEl = document.getElementById('currentStrength');
-        if (strengthEl) {
-            strengthEl.textContent = `${Math.round(currentTf.trend_strength || 0)}/100`;
+        const macroStrengthEl = document.getElementById('macroStrength');
+        if (macroStrengthEl) {
+            macroStrengthEl.textContent = `${Math.round(currentTf.macro_trend_strength || 0)}/100`;
         }
 
-        // Structure
-        const structureEl = document.getElementById('currentStructure');
-        if (structureEl) {
-            structureEl.textContent = `${Math.round(currentTf.structure_quality || 0)}/100`;
+        // MICRO (Session/Current)
+        const microTrendEl = document.getElementById('microTrend');
+        if (microTrendEl) {
+            microTrendEl.textContent = currentTf.micro_trend_direction || 'Unknown';
+            microTrendEl.className = `metric-value ${(currentTf.micro_trend_direction || '').toLowerCase()}`;
+        }
+
+        const microStrengthEl = document.getElementById('microStrength');
+        if (microStrengthEl) {
+            microStrengthEl.textContent = `${Math.round(currentTf.micro_trend_strength || 0)}/100`;
+        }
+
+        // MOMENTUM SPIKE (Recent explosive moves)
+        // Only show when momentum diverges from micro bias (smart alert)
+        const momentumEl = document.getElementById('momentumSpike');
+        if (momentumEl) {
+            const momentumDetected = currentTf.momentum_spike_detected;
+            const momentumDirection = currentTf.momentum_spike_direction || 'Unknown';
+            const microDirection = currentTf.micro_trend_direction || 'Unknown';
+            const strength = Math.round(currentTf.momentum_spike_strength || 0);
+
+            // Smart alert: only show if momentum detected AND diverges from micro
+            const isDivergent = momentumDirection !== microDirection &&
+                               momentumDirection !== 'Neutral' &&
+                               microDirection !== 'Neutral';
+            const showAlert = momentumDetected && isDivergent;
+
+            if (showAlert) {
+                momentumEl.style.display = 'flex';
+                momentumEl.className = `momentum-spike ${momentumDirection.toLowerCase()}`;
+                momentumEl.innerHTML = `
+                    <span class="momentum-icon">${momentumDirection === 'Bullish' ? '🚀' : momentumDirection === 'Bearish' ? '💥' : '⚡'}</span>
+                    <span class="momentum-text">
+                        <strong>${momentumDirection} Momentum Divergence</strong>
+                        <small>Strength: ${strength}/100 • Micro: ${microDirection}</small>
+                    </span>
+                `;
+            } else {
+                momentumEl.style.display = 'none';
+            }
         }
 
         // Counts
@@ -311,32 +836,54 @@ class MarketAnalysisManager {
         const tableEl = document.getElementById('timeframesTable');
         if (!tableEl) return;
 
-        const tfEntries = Object.entries(timeframes);
+        // Define the specific timeframes to display in order
+        const targetTimeframes = ['1w', '1d', '4h', '1h', '30m', '15m', '5m'];
+        
+        // Filter and order timeframes to show only the target ones
+        const tfEntries = targetTimeframes
+            .map(tf => {
+                if (timeframes[tf]) {
+                    return [tf, timeframes[tf]];
+                }
+                return null;
+            })
+            .filter(entry => entry !== null);
+
         if (tfEntries.length === 0) {
             tableEl.innerHTML = '<p class="empty-state">No timeframe data available</p>';
             return;
         }
 
-        tableEl.innerHTML = `
-            <table class="tf-table compact">
-                <thead>
-                    <tr>
-                        <th>TF</th>
-                        <th>Trend</th>
-                        <th>Strength</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${tfEntries.map(([tf, data]) => `
-                        <tr class="${tf === this.currentTimeframe ? 'current-tf-row' : ''}">
-                            <td class="tf-name">${tf}</td>
-                            <td class="trend-cell ${(data.trend_direction || '').toLowerCase()}">${data.trend_direction || '-'}</td>
-                            <td>${Math.round(data.trend_strength || 0)}</td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        `;
+        // Enhanced table with circular confidence indicators
+        const rows = tfEntries.map(([tf, data]) => {
+            const strength = Math.round(data.trend_strength || 0);
+            const direction = data.trend_direction || 'Neutral';
+            const isCurrent = tf === this.currentTimeframe;
+            const strokeColor = this.getStrengthColor(strength);
+
+            return `
+                <div class="tf-row ${isCurrent ? 'current-tf-row' : ''}">
+                    <div class="tf-name-col">
+                        <span class="tf-label">${tf}</span>
+                        ${isCurrent ? '<span class="current-badge">Current</span>' : ''}
+                    </div>
+                    <div class="tf-direction-col">
+                        <span class="direction-badge ${direction.toLowerCase()}">${direction}</span>
+                    </div>
+                    <div class="tf-strength-col">
+                        <svg class="mini-confidence-circle" viewBox="0 0 36 36">
+                            <path class="circle-bg" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32"/>
+                            <path class="circle-progress" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32"
+                                stroke-dasharray="${strength}, 100"
+                                style="stroke: ${strokeColor}"/>
+                            <text class="circle-text-mini" x="18" y="22">${strength}</text>
+                        </svg>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        tableEl.innerHTML = `<div class="tf-grid">${rows}</div>`;
     }
 
     showError(message) {
@@ -364,8 +911,19 @@ class MarketAnalysisManager {
         }
 
         this.autoRefreshInterval = setInterval(() => {
-            console.log('Auto-refreshing market analysis...');
-            this.loadAnalysis();
+            // Only refresh if panel is visible
+            const panel = document.getElementById('marketAnalysisPanel');
+            if (panel && panel.style.display !== 'none') {
+                console.log('Auto-refreshing market analysis...');
+                // Mark as not loaded to force refresh
+                if (this.currentView === 'general') {
+                    this.generalAnalysisLoaded = false;
+                    this.loadAnalysis();
+                } else {
+                    this.conceptAnalysisLoaded = false;
+                    this.loadConceptAnalysis();
+                }
+            }
         }, intervalMs);
     }
 

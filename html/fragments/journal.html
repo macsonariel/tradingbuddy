@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Journal — TradingBuddy</title>
+    <link rel="stylesheet" href="../../css/dashboard/fragments/journal.css">
+</head>
+<body>
+    <section class="journal-panel">
+        <header class="journal-header">
+            <div class="journal-title">
+                <h2>Trade Journal</h2>
+                <p class="muted">Review your past trades as visual cards</p>
+            </div>
+            <div class="journal-actions">
+                <div class="size-toggle" role="tablist" aria-label="Card size">
+                    <button id="sizeLarge" class="size-btn active" aria-pressed="true" title="Large cards">Large</button>
+                    <button id="sizeCompact" class="size-btn" aria-pressed="false" title="Compact cards">Compact</button>
+                </div>
+                <button id="addTrade" class="btn-primary">+ Add Trade</button>
+            </div>
+        </header>
+
+        <main>
+            <div id="journalGrid" class="journal-grid size-large">
+                <!-- Example trade cards (replace src with actual screenshots) -->
+                <article class="trade-card">
+                    <div class="thumb"><img src="../../img/dashboard/trade1.png" alt="Trade 1"></div>
+                    <div class="meta">
+                        <h3 class="trade-title">Long BTC — Breakout</h3>
+                        <div class="trade-sub">2025-12-01 · 1h</div>
+                    </div>
+                    <div class="stats">
+                        <div class="pnl positive">+3.5%</div>
+                        <div class="tags"><span class="tag">Breakout</span><span class="tag">Swing</span></div>
+                    </div>
+                </article>
+
+                <article class="trade-card">
+                    <div class="thumb"><img src="../../img/dashboard/trade2.png" alt="Trade 2"></div>
+                    <div class="meta">
+                        <h3 class="trade-title">Short ETH — Rejection</h3>
+                        <div class="trade-sub">2025-11-20 · 4h</div>
+                    </div>
+                    <div class="stats">
+                        <div class="pnl negative">-1.2%</div>
+                        <div class="tags"><span class="tag">Reject</span></div>
+                    </div>
+                </article>
+
+                <article class="trade-card">
+                    <div class="thumb"><img src="../../img/dashboard/trade3.png" alt="Trade 3"></div>
+                    <div class="meta">
+                        <h3 class="trade-title">Long SOL — Momentum</h3>
+                        <div class="trade-sub">2025-10-08 · 15m</div>
+                    </div>
+                    <div class="stats">
+                        <div class="pnl positive">+8.1%</div>
+                        <div class="tags"><span class="tag">Momentum</span></div>
+                    </div>
+                </article>
+
+                <!-- More cards can be appended here dynamically -->
+            </div>
+        </main>
+
+        <div id="emptyState" class="empty-state" style="display:none;">
+            <p>No trades yet — add your first trade snapshot.</p>
+            <button id="emptyAdd" class="btn-primary">Add Trade</button>
+        </div>
+    </section>
+
+    <script src="../../script/fragments/journal.js" defer></script>
+</body>
+</html>

@@ -286,11 +286,37 @@ class TimeframeAnalysis:
     consolidation_zones: Dict = field(default_factory=dict)
     emas: Dict = field(default_factory=dict)
     
-    # Derived metrics
-    trend_direction: str = 'Unknown'
+    # Derived metrics (DEFAULT: uses adaptive lookback)
+    trend_direction: str = 'Neutral'
     trend_strength: float = 0.0
     structure_quality: float = 0.0
-    
+
+    # MACRO metrics (Overall/Big Picture - longer lookback)
+    macro_trend_direction: str = 'Neutral'
+    macro_trend_strength: float = 0.0
+    macro_structure_quality: float = 0.0
+
+    # MICRO metrics (Session/Current - shorter lookback)
+    micro_trend_direction: str = 'Neutral'
+    micro_trend_strength: float = 0.0
+    micro_structure_quality: float = 0.0
+
+    # MOMENTUM metrics (Recent explosive moves - last 5-10 candles)
+    momentum_spike_direction: str = 'Neutral'  # Direction of recent momentum
+    momentum_spike_strength: float = 0.0        # Strength of momentum (0-100)
+    momentum_spike_detected: bool = False       # Is there a significant momentum spike?
+    momentum_candles_analyzed: int = 0          # Number of candles in momentum window
+
+    # VOLUME metrics (Recent volume analysis - for compact display)
+    volume_bars: List[float] = field(default_factory=list)  # Last 30 volume values
+    volume_direction: str = 'neutral'  # increasing, decreasing, neutral
+    volume_strength: float = 0.0  # Average volume score (0-1)
+
+    # VOLATILITY metrics (Recent volatility analysis - for compact display)
+    volatility_values: List[float] = field(default_factory=list)  # Last 15 ATR values
+    volatility_regime: str = 'NORMAL_VOL'  # LOW_VOL, NORMAL_VOL, HIGH_VOL
+    atr_current: float = 0.0  # Current ATR value
+
     # Counts
     swings_count: int = 0
     levels_count: int = 0
@@ -304,6 +330,22 @@ class TimeframeAnalysis:
             'trend_direction': self.trend_direction,
             'trend_strength': self.trend_strength,
             'structure_quality': self.structure_quality,
+            'macro_trend_direction': self.macro_trend_direction,
+            'macro_trend_strength': self.macro_trend_strength,
+            'macro_structure_quality': self.macro_structure_quality,
+            'micro_trend_direction': self.micro_trend_direction,
+            'micro_trend_strength': self.micro_trend_strength,
+            'micro_structure_quality': self.micro_structure_quality,
+            'momentum_spike_direction': self.momentum_spike_direction,
+            'momentum_spike_strength': self.momentum_spike_strength,
+            'momentum_spike_detected': self.momentum_spike_detected,
+            'momentum_candles_analyzed': self.momentum_candles_analyzed,
+            'volume_bars': self.volume_bars,
+            'volume_direction': self.volume_direction,
+            'volume_strength': self.volume_strength,
+            'volatility_values': self.volatility_values,
+            'volatility_regime': self.volatility_regime,
+            'atr_current': self.atr_current,
             'swings_count': self.swings_count,
             'levels_count': self.levels_count,
             'events_count': self.events_count,
@@ -391,34 +433,32 @@ class UniversalMarketAnalyzer:
     - Performance optimized (44-67% faster)
     """
 
-    # Candle-based lookback windows (in candles) for context (macro/HTF) and active (micro/current+LTF)
-    # Values are approximate midpoints of the recommended ranges:
-    # Macro / Context:
-    #   15m: 300–500  → 400
-    #   1H:  200–300  → 250
-    #   4H:  120–200  → 160
-    #   1D:   80–150  → 115
-    #   1W:   40–80   → 60
+    # MACRO LOOKBACK: Overall/Big Picture trend (longer time horizon)
+    # These represent the "overall direction" - what's the broader market context?
+    # Values chosen to capture significant market structure over days/weeks
     MACRO_CANDLE_LOOKBACK = {
-        '15m': 400,
-        '1h': 250,
-        '4h': 160,
-        '1d': 115,
-        '1w': 60,
+        '1m': 480,   # 8 hours of 1m candles
+        '5m': 288,   # ~24 hours (1 full day)
+        '15m': 192,  # ~2 days
+        '30m': 96,   # ~2 days
+        '1h': 168,   # ~1 week
+        '4h': 84,    # ~2 weeks
+        '1d': 60,    # ~2 months
+        '1w': 26,    # ~6 months
     }
 
-    # Micro / Active:
-    #   5m:  50–120  → 80
-    #   15m: 40–100  → 70
-    #   1H:  30–80   → 55
-    #   4H:  20–60   → 40
-    #   1D:  10–30   → 20
+    # MICRO LOOKBACK: Session/Current activity (shorter time horizon)
+    # These represent "what's happening now" - the current session or recent activity
+    # REDUCED VALUES for more current/recent analysis - helps traders see "what's happening RIGHT NOW"
     MICRO_CANDLE_LOOKBACK = {
-        '5m': 80,
-        '15m': 70,
-        '1h': 55,
-        '4h': 40,
-        '1d': 20,
+        '1m': 30,    # Last 30 minutes (reduced from 60)
+        '5m': 24,    # Last 2 hours (reduced from 48)
+        '15m': 16,   # Last 4 hours (reduced from 32)
+        '30m': 8,    # Last 4 hours (reduced from 16)
+        '1h': 12,    # Last 12 hours (reduced from 24)
+        '4h': 4,     # Last 16 hours (reduced from 6)
+        '1d': 3,     # Last 3 days (reduced from 5)
+        '1w': 2,     # Last 2 weeks (reduced from 4)
     }
 
     def __init__(self):
@@ -695,12 +735,49 @@ class UniversalMarketAnalyzer:
                 if verbose:
                     logger.debug(f"     → Analyzing volume...")
                 tf_analysis.volume_analysis = self.calculate_volume_analysis(chart_data)
-            
+
+                # Extract recent volume data for compact display (last 30 bars)
+                if tf_analysis.volume_analysis and isinstance(tf_analysis.volume_analysis, list):
+                    recent_volume = tf_analysis.volume_analysis[-30:]  # Last 30 volume results
+                    tf_analysis.volume_bars = [v.get('volume', 0) for v in recent_volume if isinstance(v, dict)]
+
+                    # Calculate volume direction and strength from recent data
+                    volume_directions = [v.get('direction', 'neutral') for v in recent_volume if isinstance(v, dict)]
+                    volume_scores = [v.get('score', 0) for v in recent_volume if isinstance(v, dict)]
+
+                    if volume_directions:
+                        # Most common direction
+                        increasing = volume_directions.count('increasing')
+                        decreasing = volume_directions.count('decreasing')
+                        if increasing > decreasing:
+                            tf_analysis.volume_direction = 'increasing'
+                        elif decreasing > increasing:
+                            tf_analysis.volume_direction = 'decreasing'
+                        else:
+                            tf_analysis.volume_direction = 'neutral'
+
+                    if volume_scores:
+                        tf_analysis.volume_strength = sum(volume_scores) / len(volume_scores)
+
             # 8. Volatility
             if self.calculate_volatility_analysis:
                 if verbose:
                     logger.debug(f"     → Calculating volatility...")
-                tf_analysis.volatility = self.calculate_volatility_analysis(chart_data)
+                volatility_results = self.calculate_volatility_analysis(chart_data)
+                tf_analysis.volatility = volatility_results
+
+                # Extract recent volatility data for compact display (last 15 values)
+                # volatility_scanner returns List[VolatilityResult] directly, not a dict
+                if volatility_results and isinstance(volatility_results, list):
+                    recent_volatility = volatility_results[-15:]  # Last 15 volatility results
+                    tf_analysis.volatility_values = [v.get('atr', 0) if isinstance(v, dict) else 0 for v in recent_volatility]
+
+                    # Get current volatility regime and ATR
+                    if recent_volatility:
+                        latest = recent_volatility[-1]
+                        if isinstance(latest, dict):
+                            tf_analysis.volatility_regime = latest.get('volRegime', 'NORMAL_VOL')
+                            tf_analysis.atr_current = latest.get('atr', 0.0)
             
             # 9. Events
             if self.detect_events:
@@ -746,7 +823,7 @@ class UniversalMarketAnalyzer:
         
         if not htf_analyses:
             return {
-                'direction': 'Unknown',
+                'direction': 'Neutral',
                 'confidence': 0,
                 'alignment': 0,
                 'source_timeframe': None,
@@ -878,7 +955,7 @@ class UniversalMarketAnalyzer:
             return {
                 'score': 0,
                 'status': 'No data',
-                'dominant_direction': 'Unknown',
+                'dominant_direction': 'Neutral',
                 'weighted_confidence': 0,
                 'timeframes_analyzed': 0,
                 'direction_breakdown': {},
@@ -942,7 +1019,7 @@ class UniversalMarketAnalyzer:
             dominant_direction = max(direction_weights.items(), key=lambda x: x[1])[0]
             dominant_weight = direction_weights[dominant_direction]
         else:
-            dominant_direction = 'Unknown'
+            dominant_direction = 'Neutral'
             dominant_weight = 0
 
         # Calculate alignment score (0-1)
@@ -984,6 +1061,48 @@ class UniversalMarketAnalyzer:
             )
         }
     
+    def _get_nuanced_direction(self, bullish_count: int, bearish_count: int, confidence: float = None) -> str:
+        """
+        Get nuanced direction label based on counts and optional confidence score.
+
+        Returns labels like:
+        - 'Strongly Bullish' (high confidence)
+        - 'Bullish' (medium-high confidence)
+        - 'Slightly Bullish' (low-medium confidence)
+        - 'Neutral' (no clear direction)
+        - 'Slightly Bearish', 'Bearish', 'Strongly Bearish'
+        """
+        total = bullish_count + bearish_count
+        if total == 0:
+            return 'Neutral'
+
+        bullish_pct = bullish_count / total
+        bearish_pct = bearish_count / total
+
+        # Calculate direction bias (-1 to 1, negative = bearish, positive = bullish)
+        bias = bullish_pct - bearish_pct
+
+        # Use confidence score if provided, otherwise use bias strength
+        strength = abs(confidence) if confidence is not None else abs(bias)
+
+        # Determine direction with nuance
+        if bias > 0.15:  # Bullish bias
+            if strength >= 0.7 or bias >= 0.5:
+                return 'Strongly Bullish'
+            elif strength >= 0.55 or bias >= 0.3:
+                return 'Bullish'
+            else:
+                return 'Slightly Bullish'
+        elif bias < -0.15:  # Bearish bias
+            if strength >= 0.7 or abs(bias) >= 0.5:
+                return 'Strongly Bearish'
+            elif strength >= 0.55 or abs(bias) >= 0.3:
+                return 'Bearish'
+            else:
+                return 'Slightly Bearish'
+        else:  # Neutral range (-0.15 to 0.15)
+            return 'Neutral'
+
     def _calculate_trend_direction(self, swings: List[Dict]) -> str:
         """
         Calculate trend direction from swings
@@ -996,7 +1115,7 @@ class UniversalMarketAnalyzer:
         This prevents recent noise from overriding the broader trend.
         """
         if not swings or len(swings) < 4:
-            return 'Unknown'
+            return 'Neutral'
 
         # Adaptive lookback based on total swings
         total_swings = len(swings)
@@ -1013,13 +1132,8 @@ class UniversalMarketAnalyzer:
         hh_hl = structures.count('HH') + structures.count('HL')
         lh_ll = structures.count('LH') + structures.count('LL')
 
-        # Require stronger conviction with more data
-        if hh_hl > lh_ll * 1.2:  # 20% margin
-            return 'Bullish'
-        elif lh_ll > hh_hl * 1.2:
-            return 'Bearish'
-        else:
-            return 'Neutral'
+        # Use nuanced direction based on structure counts
+        return self._get_nuanced_direction(hh_hl, lh_ll)
     
     def _calculate_trend_strength(self, phases: List[Dict]) -> float:
         """
@@ -1079,6 +1193,180 @@ class UniversalMarketAnalyzer:
         
         return quality * 100
 
+    def _detect_momentum_spike(self, chart_data: Dict, swings: List[Dict] = None, lookback_candles: int = 10) -> Dict:
+        """
+        Detect sudden momentum spikes from the last swing point.
+
+        Instead of using fixed candle lookback, this measures momentum from the most recent
+        swing point, giving a more accurate picture of current directional pressure.
+
+        This identifies explosive directional moves that might signal:
+        - Breakouts from consolidation
+        - Reversals from previous trend
+        - Strong momentum continuation
+        - Sudden shift in market sentiment
+
+        Args:
+            chart_data: Chart data with OHLC
+            swings: List of detected swing points (if available)
+            lookback_candles: Fallback number of candles if no swings (default: 10)
+
+        Returns:
+            Dict with momentum spike information:
+            - direction: 'Bullish', 'Bearish', or 'Neutral'
+            - strength: 0-100 (how strong the momentum is)
+            - detected: True if significant spike detected
+            - candles_analyzed: Number of candles analyzed
+            - price_change_pct: Percentage price change
+            - avg_candle_size: Average candle body size (relative to ATR)
+            - from_swing: True if measured from swing point
+        """
+        if not chart_data or 'close' not in chart_data:
+            return {
+                'direction': 'Neutral',
+                'strength': 0.0,
+                'detected': False,
+                'candles_analyzed': 0,
+                'price_change_pct': 0.0,
+                'avg_candle_size': 0.0,
+                'from_swing': False
+            }
+
+        closes = chart_data['close']
+        opens = chart_data['open']
+        highs = chart_data['high']
+        lows = chart_data['low']
+
+        total_candles = len(closes)
+        from_swing = False
+        start_index = total_candles - lookback_candles
+
+        # If swings are available, use the last swing point as starting point
+        if swings and len(swings) > 0:
+            # Find the most recent swing point
+            last_swing = None
+            for swing in reversed(swings):
+                if isinstance(swing, dict) and 'index' in swing:
+                    swing_idx = swing.get('index', -1)
+                    # Make sure swing is not the very last candle and is within reasonable range
+                    if swing_idx >= 0 and swing_idx < total_candles - 1:
+                        last_swing = swing
+                        break
+
+            if last_swing:
+                start_index = last_swing['index']
+                from_swing = True
+                lookback_candles = total_candles - start_index
+
+        # Ensure start_index is valid
+        if start_index < 0:
+            start_index = 0
+        if start_index >= total_candles - 1:
+            start_index = max(0, total_candles - lookback_candles)
+
+        # Ensure we have minimum candles
+        actual_lookback = total_candles - start_index
+        if actual_lookback < 3:  # Need minimum 3 candles
+            return {
+                'direction': 'Neutral',
+                'strength': 0.0,
+                'detected': False,
+                'candles_analyzed': actual_lookback,
+                'price_change_pct': 0.0,
+                'avg_candle_size': 0.0,
+                'from_swing': from_swing
+            }
+
+        # Get candles from start_index to end
+        recent_closes = closes[start_index:]
+        recent_opens = opens[start_index:]
+        recent_highs = highs[start_index:]
+        recent_lows = lows[start_index:]
+        lookback_candles = len(recent_closes)
+
+        # Calculate ATR for the entire dataset (for normalization)
+        atr = 0.0
+        if total_candles > 14:
+            true_ranges = []
+            for i in range(1, min(total_candles, 100)):  # Use last 100 candles for ATR
+                high_low = highs[i] - lows[i]
+                high_close = abs(highs[i] - closes[i-1])
+                low_close = abs(lows[i] - closes[i-1])
+                true_range = max(high_low, high_close, low_close)
+                true_ranges.append(true_range)
+            atr = sum(true_ranges) / len(true_ranges) if true_ranges else 0.0
+
+        if atr == 0:  # Fallback if ATR calculation fails
+            atr = (max(highs[-100:]) - min(lows[-100:])) / 20 if total_candles > 100 else (max(highs) - min(lows)) / 20
+
+        # 1. Price change over momentum window
+        start_price = recent_closes[0]
+        end_price = recent_closes[-1]
+        price_change = end_price - start_price
+        price_change_pct = (price_change / start_price * 100) if start_price != 0 else 0.0
+
+        # 2. Directional candles (how many are bullish vs bearish)
+        bullish_candles = sum(1 for i in range(lookback_candles) if recent_closes[i] > recent_opens[i])
+        bearish_candles = sum(1 for i in range(lookback_candles) if recent_closes[i] < recent_opens[i])
+
+        # 3. Average candle body size (normalized by ATR)
+        candle_bodies = [abs(recent_closes[i] - recent_opens[i]) for i in range(lookback_candles)]
+        avg_body_size = sum(candle_bodies) / lookback_candles if lookback_candles > 0 else 0.0
+        avg_body_size_normalized = (avg_body_size / atr) if atr != 0 else 0.0
+
+        # 4. Wicks vs Bodies (large bodies = strong momentum, small wicks = conviction)
+        body_to_wick_ratios = []
+        for i in range(lookback_candles):
+            body = abs(recent_closes[i] - recent_opens[i])
+            total_range = recent_highs[i] - recent_lows[i]
+            ratio = (body / total_range) if total_range != 0 else 0.0
+            body_to_wick_ratios.append(ratio)
+        avg_body_to_wick = sum(body_to_wick_ratios) / len(body_to_wick_ratios) if body_to_wick_ratios else 0.0
+
+        # 5. Consecutive moves (are candles consistently moving in one direction?)
+        consecutive_score = 0
+        for i in range(1, lookback_candles):
+            if (recent_closes[i] > recent_closes[i-1] and price_change > 0) or \
+               (recent_closes[i] < recent_closes[i-1] and price_change < 0):
+                consecutive_score += 1
+        consecutive_pct = consecutive_score / (lookback_candles - 1) if lookback_candles > 1 else 0.0
+
+        # Determine direction with nuance
+        direction = self._get_nuanced_direction(bullish_candles, bearish_candles, strength / 100.0)
+
+        # Calculate momentum strength (0-100)
+        # Factors:
+        # 1. Price change magnitude (normalized by ATR)
+        price_change_factor = min(abs(price_change) / (atr * 2), 1.0) * 40  # Max 40 points
+
+        # 2. Candle body size (larger bodies = stronger momentum)
+        body_size_factor = min(avg_body_size_normalized * 2, 1.0) * 30  # Max 30 points
+
+        # 3. Body-to-wick ratio (clean bodies = conviction)
+        conviction_factor = avg_body_to_wick * 15  # Max 15 points
+
+        # 4. Consecutive directional moves
+        consistency_factor = consecutive_pct * 15  # Max 15 points
+
+        strength = price_change_factor + body_size_factor + conviction_factor + consistency_factor
+        strength = min(strength, 100.0)  # Cap at 100
+
+        # Detect if spike is significant
+        # Criteria: strength > 60 AND abs(price_change_pct) > 0.5%
+        detected = strength > 60 and abs(price_change_pct) > 0.5
+
+        return {
+            'direction': direction,
+            'strength': strength,
+            'detected': detected,
+            'candles_analyzed': lookback_candles,
+            'price_change_pct': price_change_pct,
+            'avg_candle_size': avg_body_size_normalized,
+            'body_to_wick_ratio': avg_body_to_wick,
+            'consecutive_moves_pct': consecutive_pct * 100,
+            'from_swing': from_swing
+        }
+
     def _get_timeframe_role(self, tf: str, current_timeframe: str, selection: Dict) -> str:
         """
         Get logical role of timeframe for lookback purposes:
@@ -1114,29 +1402,18 @@ class UniversalMarketAnalyzer:
         selection: Dict,
     ) -> None:
         """
-        Recompute trend_direction, trend_strength, and structure_quality
-        using *candle-count* based lookbacks instead of pure swing-count lookbacks.
+        Compute BOTH macro (overall/big picture) and micro (session/current) perspectives
+        for each timeframe, providing dual-view analysis.
 
-        - HTFs use MACRO_CANDLE_LOOKBACK (context window)
-        - Current TF and LTFs use MICRO_CANDLE_LOOKBACK (active window)
+        For each timeframe:
+        - MACRO: Uses MACRO_CANDLE_LOOKBACK (shows overall market direction)
+        - MICRO: Uses MICRO_CANDLE_LOOKBACK (shows current session activity)
+        - DEFAULT: Uses role-based lookback (HTF=macro, current/LTF=micro)
         """
         if not analysis.timeframe_analyses:
             return
 
         for tf, tf_analysis in analysis.timeframe_analyses.items():
-            role = self._get_timeframe_role(tf, current_timeframe, selection)
-
-            # Decide which lookback table to use
-            if role == 'htf':
-                lookback_candles = self._get_macro_lookback_candles(tf)
-            elif role in ('current', 'ltf'):
-                lookback_candles = self._get_micro_lookback_candles(tf)
-            else:
-                continue
-
-            if not lookback_candles or lookback_candles <= 0:
-                continue
-
             chart_data = chart_data_by_timeframe.get(tf)
             if not chart_data or 'close' not in chart_data:
                 continue
@@ -1145,26 +1422,91 @@ class UniversalMarketAnalyzer:
             if total_candles == 0:
                 continue
 
-            cutoff_index = max(0, total_candles - lookback_candles)
+            # Get lookback values for both macro and micro
+            macro_lookback = self._get_macro_lookback_candles(tf)
+            micro_lookback = self._get_micro_lookback_candles(tf)
 
-            # Filter swings and phases to those within the candle lookback window
-            swings_for_trend = [
-                s for s in (tf_analysis.swings or [])
-                if isinstance(s, dict) and s.get('index', -1) >= cutoff_index
-            ]
+            # MACRO PERSPECTIVE: Overall/Big Picture
+            if macro_lookback and macro_lookback > 0:
+                macro_cutoff = max(0, total_candles - macro_lookback)
+                macro_swings = [
+                    s for s in (tf_analysis.swings or [])
+                    if isinstance(s, dict) and s.get('index', -1) >= macro_cutoff
+                ]
+                macro_phases = [
+                    p for p in (tf_analysis.phases or [])
+                    if isinstance(p, dict) and p.get('endIndex', -1) >= macro_cutoff
+                ]
 
-            phases_for_trend = [
-                p for p in (tf_analysis.phases or [])
-                if isinstance(p, dict) and p.get('endIndex', -1) >= cutoff_index
-            ]
+                try:
+                    tf_analysis.macro_trend_direction = self._calculate_trend_direction(macro_swings)
+                    tf_analysis.macro_trend_strength = self._calculate_trend_strength(macro_phases)
+                    tf_analysis.macro_structure_quality = self._calculate_structure_quality(macro_swings)
+                except Exception as e:
+                    logger.warning(f"Failed to compute macro metrics for {tf}: {e}")
 
-            # Recompute derived metrics based on filtered data
+            # MICRO PERSPECTIVE: Session/Current Activity
+            if micro_lookback and micro_lookback > 0:
+                micro_cutoff = max(0, total_candles - micro_lookback)
+                micro_swings = [
+                    s for s in (tf_analysis.swings or [])
+                    if isinstance(s, dict) and s.get('index', -1) >= micro_cutoff
+                ]
+                micro_phases = [
+                    p for p in (tf_analysis.phases or [])
+                    if isinstance(p, dict) and p.get('endIndex', -1) >= micro_cutoff
+                ]
+
+                try:
+                    tf_analysis.micro_trend_direction = self._calculate_trend_direction(micro_swings)
+                    tf_analysis.micro_trend_strength = self._calculate_trend_strength(micro_phases)
+                    tf_analysis.micro_structure_quality = self._calculate_structure_quality(micro_swings)
+                except Exception as e:
+                    logger.warning(f"Failed to compute micro metrics for {tf}: {e}")
+
+            # MOMENTUM SPIKE DETECTION: From last swing point
+            # Measures directional pressure since the most recent swing
+            # If no swings available, fallback to dynamic timeframe-based lookback
+            momentum_lookback_map = {
+                '1m': 15,   # Last 15 minutes
+                '5m': 12,   # Last hour
+                '15m': 8,   # Last 2 hours
+                '30m': 6,   # Last 3 hours
+                '1h': 10,   # Last 10 hours
+                '4h': 6,    # Last day
+                '1d': 5,    # Last week
+                '1w': 4,    # Last month
+            }
+            momentum_lookback = momentum_lookback_map.get(tf, 10)  # Default: 10 candles
+
             try:
-                tf_analysis.trend_direction = self._calculate_trend_direction(swings_for_trend)
-                tf_analysis.trend_strength = self._calculate_trend_strength(phases_for_trend)
-                tf_analysis.structure_quality = self._calculate_structure_quality(swings_for_trend)
+                # Pass swings to measure from last swing point
+                momentum_spike = self._detect_momentum_spike(
+                    chart_data,
+                    swings=tf_analysis.swings,
+                    lookback_candles=momentum_lookback
+                )
+                tf_analysis.momentum_spike_direction = momentum_spike['direction']
+                tf_analysis.momentum_spike_strength = momentum_spike['strength']
+                tf_analysis.momentum_spike_detected = momentum_spike['detected']
+                tf_analysis.momentum_candles_analyzed = momentum_spike['candles_analyzed']
             except Exception as e:
-                logger.warning(f"Failed to apply candle lookback for {tf}: {e}")
+                logger.warning(f"Failed to compute momentum spike for {tf}: {e}")
+
+            # DEFAULT PERSPECTIVE: Role-based (for backward compatibility)
+            # HTFs use macro, current/LTF use micro
+            role = self._get_timeframe_role(tf, current_timeframe, selection)
+
+            if role == 'htf':
+                # HTF defaults to macro view
+                tf_analysis.trend_direction = tf_analysis.macro_trend_direction
+                tf_analysis.trend_strength = tf_analysis.macro_trend_strength
+                tf_analysis.structure_quality = tf_analysis.macro_structure_quality
+            elif role in ('current', 'ltf'):
+                # Current TF and LTF default to micro view
+                tf_analysis.trend_direction = tf_analysis.micro_trend_direction
+                tf_analysis.trend_strength = tf_analysis.micro_trend_strength
+                tf_analysis.structure_quality = tf_analysis.micro_structure_quality
     
     def _print_header(self, symbol: str, current_tf: str, selection: Dict):
         """Print analysis header"""

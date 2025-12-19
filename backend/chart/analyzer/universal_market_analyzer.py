@@ -11,7 +11,8 @@ Features:
 - Performance optimized (44-67% faster than analyzing all TFs)
 
 Compatible with:
-- swing_scanner.py
+- macro_swing_scanner.py (external structure)
+- micro_swing_scanner.py (internal structure)
 - phase_scanner.py
 - key_levels_scanner.py
 - momentum_scanner.py
@@ -467,14 +468,22 @@ class UniversalMarketAnalyzer:
     
     def _import_scanners(self):
         """Import all scanner modules"""
-        # Prefer the new backend.chart.scanners locations, with graceful fallbacks
+        # Import both macro and micro swing scanners
         try:
-            from backend.chart.scanners.swing_scanner import detect_swing_structure
-            self.detect_swing_structure = detect_swing_structure
-            logger.info("✅ Loaded swing_scanner")
+            from backend.chart.scanners.macro_swing_scanner import detect_swing_structure as detect_macro_swings
+            self.detect_macro_swings = detect_macro_swings
+            logger.info("✅ Loaded macro_swing_scanner")
         except ImportError as e:
-            logger.warning(f"⚠️ Could not import swing_scanner from backend.chart.scanners: {e}")
-            self.detect_swing_structure = None
+            logger.warning(f"⚠️ Could not import macro_swing_scanner from backend.chart.scanners: {e}")
+            self.detect_macro_swings = None
+
+        try:
+            from backend.chart.scanners.micro_swing_scanner import detect_swing_structure as detect_micro_swings
+            self.detect_micro_swings = detect_micro_swings
+            logger.info("✅ Loaded micro_swing_scanner")
+        except ImportError as e:
+            logger.warning(f"⚠️ Could not import micro_swing_scanner from backend.chart.scanners: {e}")
+            self.detect_micro_swings = None
         
         try:
             from backend.chart.scanners.phase_scanner import detect_market_phases
@@ -696,16 +705,35 @@ class UniversalMarketAnalyzer:
                     logger.debug(f"     → Detecting consolidation zones...")
                 tf_analysis.consolidation_zones = self.calculate_consolidation_zones(chart_data)
             
-            # 3. Swings
-            if self.detect_swing_structure:
+            # 3. Swings (both macro and micro)
+            all_swings = []
+
+            # 3a. Macro swings (external structure)
+            if self.detect_macro_swings:
                 if verbose:
-                    logger.debug(f"     → Detecting swings...")
-                tf_analysis.swings = self.detect_swing_structure(
+                    logger.debug(f"     → Detecting macro swings...")
+                macro_swings = self.detect_macro_swings(
                     chart_data,
                     timeframe=timeframe,
                     sensitivity_factor=1.0
                 )
-                tf_analysis.swings_count = len(tf_analysis.swings)
+                all_swings.extend(macro_swings)
+
+            # 3b. Micro swings (internal structure)
+            if self.detect_micro_swings:
+                if verbose:
+                    logger.debug(f"     → Detecting micro swings...")
+                micro_swings = self.detect_micro_swings(
+                    chart_data,
+                    timeframe=timeframe,
+                    sensitivity_factor=1.0
+                )
+                all_swings.extend(micro_swings)
+
+            # Sort combined swings by index
+            all_swings.sort(key=lambda s: s.get("index", 0))
+            tf_analysis.swings = all_swings
+            tf_analysis.swings_count = len(tf_analysis.swings)
             
             # 4. Phases
             if self.detect_market_phases:
@@ -807,8 +835,9 @@ class UniversalMarketAnalyzer:
                 tf_analysis.events_count = len(tf_analysis.events)
             
             # Calculate derived metrics
-            tf_analysis.trend_direction = self._calculate_trend_direction(tf_analysis.swings)
+            # Calculate strength first, then use it to determine direction label for consistency
             tf_analysis.trend_strength = self._calculate_trend_strength(tf_analysis.phases)
+            tf_analysis.trend_direction = self._calculate_trend_direction(tf_analysis.swings, strength_score=tf_analysis.trend_strength)
             tf_analysis.structure_quality = self._calculate_structure_quality(tf_analysis.swings)
             
         except Exception as e:
@@ -1083,29 +1112,70 @@ class UniversalMarketAnalyzer:
         bias = bullish_pct - bearish_pct
 
         # Use confidence score if provided, otherwise use bias strength
+        # Confidence is normalized 0-1 (from strength score 0-100)
         strength = abs(confidence) if confidence is not None else abs(bias)
 
-        # Determine direction with nuance
+        # If we have a meaningful strength score (>= 25), use it to determine direction
+        # even if structures are balanced. This handles cases where phases show confidence
+        # but swing structures are balanced (e.g., strength=36 but structures are 5v5)
+        if confidence is not None and confidence >= 0.25:  # Strength >= 25
+            # Use the structure bias to determine direction, but strength to determine intensity
+            if bias > 0:  # Slight bullish bias
+                if strength >= 0.7:  # >= 70 strength
+                    return 'Strongly Bullish'
+                elif strength >= 0.5:  # 50-70 strength
+                    return 'Bullish'
+                elif strength >= 0.35:  # 35-50 strength
+                    return 'Slightly Bullish'
+                else:  # 25-35 strength
+                    return 'Slightly Bullish'
+            elif bias < 0:  # Slight bearish bias
+                if strength >= 0.7:  # >= 70 strength
+                    return 'Strongly Bearish'
+                elif strength >= 0.5:  # 50-70 strength
+                    return 'Bearish'
+                elif strength >= 0.35:  # 35-50 strength
+                    return 'Slightly Bearish'
+                else:  # 25-35 strength
+                    return 'Slightly Bearish'
+            else:  # bias == 0 (perfectly balanced)
+                # If structures are perfectly balanced but we have strength, 
+                # default to slight bullish (conservative approach)
+                if strength >= 0.5:
+                    return 'Bullish'
+                else:
+                    return 'Slightly Bullish'
+
+        # Determine direction with nuance (when strength is low or not provided)
+        # Align labels with strength score thresholds:
+        # - Strongly: >= 70 (0.7 normalized)
+        # - Regular: 50-70 (0.5-0.7 normalized)
+        # - Slightly: 35-50 (0.35-0.5 normalized)
+        # - Below 35: still use direction but very weak
         if bias > 0.15:  # Bullish bias
-            if strength >= 0.7 or bias >= 0.5:
+            if strength >= 0.7:  # >= 70 strength
                 return 'Strongly Bullish'
-            elif strength >= 0.55 or bias >= 0.3:
+            elif strength >= 0.5:  # 50-70 strength
                 return 'Bullish'
-            else:
+            elif strength >= 0.35:  # 35-50 strength
                 return 'Slightly Bullish'
+            else:  # < 35 strength but still bullish bias
+                return 'Bullish'  # Use regular label for very weak signals
         elif bias < -0.15:  # Bearish bias
-            if strength >= 0.7 or abs(bias) >= 0.5:
+            if strength >= 0.7:  # >= 70 strength
                 return 'Strongly Bearish'
-            elif strength >= 0.55 or abs(bias) >= 0.3:
+            elif strength >= 0.5:  # 50-70 strength
                 return 'Bearish'
-            else:
+            elif strength >= 0.35:  # 35-50 strength
                 return 'Slightly Bearish'
-        else:  # Neutral range (-0.15 to 0.15)
+            else:  # < 35 strength but still bearish bias
+                return 'Bearish'  # Use regular label for very weak signals
+        else:  # Neutral range (-0.15 to 0.15) AND low/no strength
             return 'Neutral'
 
-    def _calculate_trend_direction(self, swings: List[Dict]) -> str:
+    def _calculate_trend_direction(self, swings: List[Dict], strength_score: float = None) -> str:
         """
-        Calculate trend direction from swings
+        Calculate trend direction from swings, with optional strength score for label consistency
 
         Uses adaptive lookback:
         - If < 10 swings: use all swings
@@ -1113,6 +1183,10 @@ class UniversalMarketAnalyzer:
         - If > 20 swings: use last 12 swings (captures more structure)
 
         This prevents recent noise from overriding the broader trend.
+        
+        Args:
+            swings: List of swing dictionaries
+            strength_score: Optional strength score (0-100) to align direction label intensity
         """
         if not swings or len(swings) < 4:
             return 'Neutral'
@@ -1132,8 +1206,11 @@ class UniversalMarketAnalyzer:
         hh_hl = structures.count('HH') + structures.count('HL')
         lh_ll = structures.count('LH') + structures.count('LL')
 
-        # Use nuanced direction based on structure counts
-        return self._get_nuanced_direction(hh_hl, lh_ll)
+        # Normalize strength score to 0-1 if provided
+        confidence = (strength_score / 100.0) if strength_score is not None else None
+
+        # Use nuanced direction based on structure counts, with strength score for label intensity
+        return self._get_nuanced_direction(hh_hl, lh_ll, confidence=confidence)
     
     def _calculate_trend_strength(self, phases: List[Dict]) -> float:
         """
@@ -1439,8 +1516,9 @@ class UniversalMarketAnalyzer:
                 ]
 
                 try:
-                    tf_analysis.macro_trend_direction = self._calculate_trend_direction(macro_swings)
+                    # Calculate strength first, then use it for direction label consistency
                     tf_analysis.macro_trend_strength = self._calculate_trend_strength(macro_phases)
+                    tf_analysis.macro_trend_direction = self._calculate_trend_direction(macro_swings, strength_score=tf_analysis.macro_trend_strength)
                     tf_analysis.macro_structure_quality = self._calculate_structure_quality(macro_swings)
                 except Exception as e:
                     logger.warning(f"Failed to compute macro metrics for {tf}: {e}")
@@ -1458,8 +1536,9 @@ class UniversalMarketAnalyzer:
                 ]
 
                 try:
-                    tf_analysis.micro_trend_direction = self._calculate_trend_direction(micro_swings)
+                    # Calculate strength first, then use it for direction label consistency
                     tf_analysis.micro_trend_strength = self._calculate_trend_strength(micro_phases)
+                    tf_analysis.micro_trend_direction = self._calculate_trend_direction(micro_swings, strength_score=tf_analysis.micro_trend_strength)
                     tf_analysis.micro_structure_quality = self._calculate_structure_quality(micro_swings)
                 except Exception as e:
                     logger.warning(f"Failed to compute micro metrics for {tf}: {e}")

@@ -15,7 +15,7 @@ Version: 2.0 (Complete Rewrite)
 Author: Rewritten with comprehensive fixes
 """
 
-from typing import Dict, List, Optional, Any, Tuple
+from typing import Dict, List, Optional, Any, Tuple, Union
 import math
 import logging
 
@@ -337,6 +337,129 @@ def aggregate_candles(
 # CORE SWING DETECTION
 # ============================================================================
 
+def is_inside_bar(chart_data: Dict[str, Any], index: int) -> bool:
+    """
+    Check if a bar is an inside bar (high < prev high AND low > prev low)
+
+    Args:
+        chart_data: Chart data
+        index: Index to check
+
+    Returns:
+        True if inside bar
+    """
+    if index < 1 or index >= len(chart_data["high"]):
+        return False
+
+    try:
+        return (chart_data["high"][index] < chart_data["high"][index - 1] and
+                chart_data["low"][index] > chart_data["low"][index - 1])
+    except (IndexError, TypeError):
+        return False
+
+
+def is_swing_high_formed(chart_data: Dict[str, Any], offset0: int, offset1: int, offset2: int) -> bool:
+    """
+    Check if a swing high is formed: high[offset0] < high[offset1] > high[offset2]
+
+    Args:
+        chart_data: Chart data
+        offset0: Left bar index
+        offset1: Center bar index (potential swing high)
+        offset2: Right bar index
+
+    Returns:
+        True if swing high pattern exists
+    """
+    try:
+        if offset0 < 0 or offset1 < 0 or offset2 < 0:
+            return False
+        if offset2 >= len(chart_data["high"]):
+            return False
+
+        return (chart_data["high"][offset0] < chart_data["high"][offset1] and
+                chart_data["high"][offset1] > chart_data["high"][offset2])
+    except (IndexError, TypeError):
+        return False
+
+
+def is_swing_low_formed(chart_data: Dict[str, Any], offset0: int, offset1: int, offset2: int) -> bool:
+    """
+    Check if a swing low is formed: low[offset0] > low[offset1] < low[offset2]
+
+    Args:
+        chart_data: Chart data
+        offset0: Left bar index
+        offset1: Center bar index (potential swing low)
+        offset2: Right bar index
+
+    Returns:
+        True if swing low pattern exists
+    """
+    try:
+        if offset0 < 0 or offset1 < 0 or offset2 < 0:
+            return False
+        if offset2 >= len(chart_data["low"]):
+            return False
+
+        return (chart_data["low"][offset0] > chart_data["low"][offset1] and
+                chart_data["low"][offset1] < chart_data["low"][offset2])
+    except (IndexError, TypeError):
+        return False
+
+
+def find_highest_in_range(chart_data: Dict[str, Any], start: int, end: int) -> Tuple[int, float]:
+    """
+    Find the highest point in a range of bars
+
+    Args:
+        chart_data: Chart data
+        start: Start index (inclusive)
+        end: End index (inclusive)
+
+    Returns:
+        Tuple of (index, price) of highest point
+    """
+    highest_price = float('-inf')
+    highest_index = start
+
+    for i in range(start, min(end + 1, len(chart_data["high"]))):
+        try:
+            if chart_data["high"][i] > highest_price:
+                highest_price = chart_data["high"][i]
+                highest_index = i
+        except (IndexError, TypeError):
+            continue
+
+    return highest_index, highest_price
+
+
+def find_lowest_in_range(chart_data: Dict[str, Any], start: int, end: int) -> Tuple[int, float]:
+    """
+    Find the lowest point in a range of bars
+
+    Args:
+        chart_data: Chart data
+        start: Start index (inclusive)
+        end: End index (inclusive)
+
+    Returns:
+        Tuple of (index, price) of lowest point
+    """
+    lowest_price = float('inf')
+    lowest_index = start
+
+    for i in range(start, min(end + 1, len(chart_data["low"]))):
+        try:
+            if chart_data["low"][i] < lowest_price:
+                lowest_price = chart_data["low"][i]
+                lowest_index = i
+        except (IndexError, TypeError):
+            continue
+
+    return lowest_index, lowest_price
+
+
 def detect_swings(
     chart_data: Dict[str, Any],
     timeframe: str,
@@ -345,109 +468,218 @@ def detect_swings(
     volatility_regime: str = "normal"
 ) -> List[Dict[str, Any]]:
     """
-    Detect swing highs and lows from candlestick data
-    
+    Detect swing highs and lows from candlestick data using Pine Script logic
+
+    Improved to detect the actual highest/lowest point of a swing, not just
+    the pivot point. Based on bharatTrader's Swing Points indicator logic.
+
     Args:
         chart_data: Chart data with x, open, high, low, close arrays
         timeframe: Current timeframe (1m, 5m, 1h, etc.)
         sensitivity_factor: Sensitivity multiplier (default: 1.0)
         is_micro: If True, use smaller lookback for micro swings
         volatility_regime: Volatility state for adaptive lookback
-    
+
     Returns:
         List of swing dictionaries
     """
     if not validate_chart_data(chart_data, min_candles=10):
         logger.warning("Invalid chart data for swing detection")
         return []
-    
+
     # Calculate lookback
     if is_micro:
         base_lookback = get_adjusted_swing_lookback(timeframe, sensitivity_factor, volatility_regime)
         lookback = max(2, int(base_lookback * 0.5))  # Micro uses 50% of base
     else:
         lookback = get_adjusted_swing_lookback(timeframe, sensitivity_factor, volatility_regime)
-    
+
     swings = []
     n = len(chart_data["x"])
-    
-    # Need enough candles on both sides
-    min_lookback = max(2, int(lookback * 0.6))
-    
-    for i in range(min_lookback, n - min_lookback):
-        # Get candle data
-        try:
-            current_high = chart_data["high"][i]
-            current_low = chart_data["low"][i]
-            
-            if current_high is None or current_low is None:
-                continue
-        except (IndexError, TypeError):
-            continue
-        
-        # Check for swing high
-        is_swing_high = True
-        higher_count = 0
-        total_candles = (lookback * 2) + 1
-        
-        for j in range(i - lookback, i + lookback + 1):
-            if j == i or j < 0 or j >= n:
-                continue
-            
-            try:
-                if chart_data["high"][j] >= current_high:
-                    higher_count += 1
-            except (IndexError, TypeError):
-                continue
-        
-        # Require at least 70% of surrounding candles to have lower highs
-        if higher_count > (total_candles - 1) * 0.3:
-            is_swing_high = False
-        
-        # Check for swing low
-        is_swing_low = True
-        lower_count = 0
-        
-        for j in range(i - lookback, i + lookback + 1):
-            if j == i or j < 0 or j >= n:
-                continue
-            
-            try:
-                if chart_data["low"][j] <= current_low:
-                    lower_count += 1
-            except (IndexError, TypeError):
-                continue
-        
-        # Require at least 70% of surrounding candles to have higher lows
-        if lower_count > (total_candles - 1) * 0.3:
-            is_swing_low = False
-        
-        # Create swing high
-        if is_swing_high:
-            swing = {
-                "type": "high",
-                "index": i,
-                "price": current_high,
-                "timestamp": chart_data["x"][i],
-                "swingType": "micro" if is_micro else "macro",
-                "lookback": lookback
-            }
-            swings.append(swing)
-        
-        # Create swing low
-        if is_swing_low:
-            swing = {
-                "type": "low",
-                "index": i,
-                "price": current_low,
-                "timestamp": chart_data["x"][i],
-                "swingType": "micro" if is_micro else "macro",
-                "lookback": lookback
-            }
-            swings.append(swing)
-    
+
+    # Track offsets for non-inside bars (similar to Pine Script)
+    # These store the bar_index of non-inside bars
+    # We need to track previous values too (like Pine Script's [1] history operator)
+    offset1 = -1  # Most recent non-inside bar
+    offset2 = -1  # Second most recent non-inside bar
+    prev_offset1 = -1  # Previous value of offset1 (like offset1[1] in Pine)
+    prev_offset2 = -1  # Previous value of offset2 (like offset2[1] in Pine)
+
+    for i in range(n):
+        # Check if current bar is inside bar - if not inside bar, check for swings
+        # using PREVIOUS offset values
+        is_inside = is_inside_bar(chart_data, i)
+
+        if not is_inside:
+            # Current bar is not inside bar
+            # Check if prev_offset1 forms a swing using current bar, prev_offset1, and prev_offset2
+            if prev_offset1 >= 0 and prev_offset2 >= 0:
+                # Check for swing high: i < prev_offset1 > prev_offset2
+                # This means: high[i] < high[prev_offset1] > high[prev_offset2]
+                # Based on Pine Script: isTermHigh(offset0, offset1, offset2) where offset1 is the pivot
+                if is_swing_high_formed(chart_data, i, prev_offset1, prev_offset2):
+                    # prev_offset1 is the pivot point where swing high pattern is detected
+                    # The swing formation spans from prev_offset2 to i, with pivot at prev_offset1
+                    # We need to find the ACTUAL highest point within this swing formation
+                    # Search the entire swing range to find the absolute highest high
+                    range_start = max(0, prev_offset2)
+                    range_end = min(n - 1, i)
+
+                    # Find the actual highest point in the swing formation range
+                    highest_idx, highest_price = find_highest_in_range(chart_data, range_start, range_end)
+
+                    # Double-check: ensure we're using the actual high value from that candle
+                    if highest_idx >= 0 and highest_idx < len(chart_data["high"]):
+                        highest_price = chart_data["high"][highest_idx]
+                    else:
+                        # Fallback to pivot point if search failed
+                        highest_idx = prev_offset1
+                        highest_price = chart_data["high"][prev_offset1] if prev_offset1 < len(chart_data["high"]) else 0
+
+                    swing = {
+                        "type": "high",
+                        "index": highest_idx,
+                        "price": highest_price,
+                        "timestamp": chart_data["x"][highest_idx] if highest_idx < len(chart_data["x"]) else None,
+                        "swingType": "micro" if is_micro else "macro",
+                        "lookback": lookback,
+                        "pivot_index": prev_offset1  # Original pivot point for reference
+                    }
+                    swings.append(swing)
+
+                # Check for swing low: i > prev_offset1 < prev_offset2
+                # This means: low[i] > low[prev_offset1] < low[prev_offset2]
+                # Based on Pine Script: isTermLow(offset0, offset1, offset2) where offset1 is the pivot
+                if is_swing_low_formed(chart_data, i, prev_offset1, prev_offset2):
+                    # prev_offset1 is the pivot point where swing low pattern is detected
+                    # The swing formation spans from prev_offset2 to i, with pivot at prev_offset1
+                    # We need to find the ACTUAL lowest point within this swing formation
+                    # Search the entire swing range to find the absolute lowest low
+                    range_start = max(0, prev_offset2)
+                    range_end = min(n - 1, i)
+
+                    # Find the actual lowest point in the swing formation range
+                    lowest_idx, lowest_price = find_lowest_in_range(chart_data, range_start, range_end)
+
+                    # Double-check: ensure we're using the actual low value from that candle
+                    if lowest_idx >= 0 and lowest_idx < len(chart_data["low"]):
+                        lowest_price = chart_data["low"][lowest_idx]
+                    else:
+                        # Fallback to pivot point if search failed
+                        lowest_idx = prev_offset1
+                        lowest_price = chart_data["low"][prev_offset1] if prev_offset1 < len(chart_data["low"]) else 0
+
+                    swing = {
+                        "type": "low",
+                        "index": lowest_idx,
+                        "price": lowest_price,
+                        "timestamp": chart_data["x"][lowest_idx] if lowest_idx < len(chart_data["x"]) else None,
+                        "swingType": "micro" if is_micro else "macro",
+                        "lookback": lookback,
+                        "pivot_index": prev_offset1  # Original pivot point for reference
+                    }
+                    swings.append(swing)
+
+            # Update offsets (only for non-inside bars)
+            # Store previous values before updating
+            prev_offset2 = offset2
+            prev_offset1 = offset1
+
+            # Update current values
+            offset2 = offset1
+            offset1 = i
+
     logger.info(f"Detected {len(swings)} raw swings (lookback={lookback}, is_micro={is_micro})")
     return swings
+
+
+# ============================================================================
+# INTERNAL/EXTERNAL SWING FILTERING
+# ============================================================================
+
+def filter_internal_swings(
+    micro_swings: List[Dict[str, Any]],
+    macro_swings: List[Dict[str, Any]],
+    chart_data: Dict[str, Any]
+) -> List[Dict[str, Any]]:
+    """
+    Filter micro swings to only include those that are internal to macro swings.
+    
+    A micro swing is considered "internal" if it occurs between two consecutive
+    macro swings of opposite types (high between two lows, or low between two highs).
+    This ensures micro swings represent internal structure within the macro trend.
+    
+    Args:
+        micro_swings: List of detected micro swings
+        macro_swings: List of detected macro swings (external structure)
+        chart_data: Chart data for price validation
+    
+    Returns:
+        Filtered list of micro swings that are internal to macro structure
+    """
+    if not micro_swings or not macro_swings or len(macro_swings) < 2:
+        return micro_swings
+    
+    # Sort macro swings by index to ensure proper ordering
+    sorted_macro = sorted(macro_swings, key=lambda s: s.get("index", 0))
+    
+    internal_swings = []
+    
+    for micro_swing in micro_swings:
+        micro_idx = micro_swing.get("index", -1)
+        micro_type = micro_swing.get("type", "")
+        
+        if micro_idx < 0:
+            continue
+        
+        # Find the macro swings that bracket this micro swing
+        prev_macro = None
+        next_macro = None
+        
+        for i, macro_swing in enumerate(sorted_macro):
+            macro_idx = macro_swing.get("index", -1)
+            
+            if macro_idx < 0:
+                continue
+            
+            if macro_idx < micro_idx:
+                prev_macro = macro_swing
+            elif macro_idx > micro_idx and next_macro is None:
+                next_macro = macro_swing
+                break
+        
+        # A micro swing is internal if:
+        # 1. It's between two macro swings (has both prev and next)
+        # 2. The micro swing type is opposite to at least one of the macro swings
+        #    (e.g., micro high between two macro lows, or micro low between two macro highs)
+        is_internal = False
+        
+        if prev_macro and next_macro:
+            prev_type = prev_macro.get("type", "")
+            next_type = next_macro.get("type", "")
+            
+            # Micro swing is internal if it's opposite to the surrounding macro swings
+            # This means it's a correction/pullback within the macro trend
+            if micro_type == "high" and (prev_type == "low" or next_type == "low"):
+                is_internal = True
+            elif micro_type == "low" and (prev_type == "high" or next_type == "high"):
+                is_internal = True
+        elif prev_macro:
+            # If only previous macro exists, check if micro is opposite type
+            prev_type = prev_macro.get("type", "")
+            if micro_type != prev_type:
+                is_internal = True
+        elif next_macro:
+            # If only next macro exists, check if micro is opposite type
+            next_type = next_macro.get("type", "")
+            if micro_type != next_type:
+                is_internal = True
+        
+        if is_internal:
+            internal_swings.append(micro_swing)
+    
+    logger.info(f"Filtered {len(micro_swings)} micro swings to {len(internal_swings)} internal swings")
+    return internal_swings
 
 
 # ============================================================================
@@ -872,14 +1104,24 @@ def detect_swing_structure(
         # Filter to alternating
         micro_swings = filter_alternating_swings(micro_swings, chart_data)
         
+        # Filter micro swings to be internal to macro swings (external structure)
+        # This ensures micro swings are truly "internal" - occurring between macro swing points
+        if macro_swings and len(macro_swings) >= 2:
+            micro_swings = filter_internal_swings(micro_swings, macro_swings, chart_data)
+        
         # Add market structure
         micro_swings = determine_market_structure(micro_swings)
         
-        # Mark as micro
+        # Mark as micro/internal
         for swing in micro_swings:
             swing["isHigherTF"] = False
+            swing["isInternal"] = True  # Explicitly mark as internal
         
         all_swings.extend(micro_swings)
+    
+    # Mark macro swings as external
+    for swing in macro_swings:
+        swing["isExternal"] = True  # Explicitly mark as external
     
     # Sort by index
     all_swings.sort(key=lambda s: s.get("index", 0))
@@ -983,4 +1225,9 @@ __all__ = [
     'get_swing_lookback',
     'get_adjusted_swing_lookback',
     'aggregate_candles',
+    'is_inside_bar',
+    'is_swing_high_formed',
+    'is_swing_low_formed',
+    'find_highest_in_range',
+    'find_lowest_in_range',
 ]

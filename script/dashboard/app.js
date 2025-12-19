@@ -176,7 +176,13 @@ async function loadView(viewName) {
                 const scripts = doc.querySelectorAll('script');
                 scripts.forEach(script => {
                     const srcAttr = script.getAttribute('src');
+                    const typeAttr = script.getAttribute('type');
                     const newScript = document.createElement('script');
+
+                    // Preserve the type attribute (important for ES6 modules)
+                    if (typeAttr) {
+                        newScript.type = typeAttr;
+                    }
 
                     if (srcAttr) {
                         // Resolve relative script src against the fragment URL

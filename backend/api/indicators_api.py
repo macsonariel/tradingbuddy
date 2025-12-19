@@ -18,6 +18,8 @@ if project_root not in sys.path:
 
 # Import Python scanner modules
 from backend.chart.scanners.swing_scanner import detect_swing_structure
+from backend.chart.scanners.macro_swing_scanner import detect_swing_structure as detect_macro_swing_structure
+from backend.chart.scanners.micro_swing_scanner import detect_swing_structure as detect_micro_swing_structure
 # from backend.chart.scanners.evaluation.swing_detection_eval import evaluate_swings_with_quality  # Disabled per user request
 from backend.chart.scanners.phase_scanner import detect_market_phases
 from backend.chart.scanners.momentum_scanner import calculate_momentum
@@ -184,9 +186,123 @@ async def detect_swings(request: SwingDetectionRequest):
             result.append(swing_dict)
         
         return result
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Swing detection error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/macro-swing-detection")
+async def detect_macro_swings(request: SwingDetectionRequest):
+    """
+    Detect macro swing structure from chart data using macro_swing_scanner
+    
+    Args:
+        request: SwingDetectionRequest with chartData, timeframe, isHigherTF, sensitivityFactor
+    
+    Returns:
+        Array of macro swing objects with type, index, price, timestamp, structure, bos, choch, etc.
+    """
+    try:
+        # Convert request to dictionary format expected by Python module
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or []
+        }
+        
+        # Call Python macro swing detection
+        swings = detect_macro_swing_structure(
+            chart_data=chart_data,
+            timeframe=request.timeframe,
+            is_higher_tf=request.isHigherTF,
+            sensitivity_factor=request.sensitivityFactor
+        )
+        
+        # Convert Python datetime objects to ISO strings if needed
+        # Also ensure all values are JSON serializable
+        result = []
+        for swing in swings:
+            swing_dict = {}
+            for key, value in swing.items():
+                if key == "timestamp":
+                    # Convert datetime to ISO string if it's a datetime object
+                    if isinstance(value, datetime):
+                        swing_dict[key] = value.isoformat()
+                    else:
+                        swing_dict[key] = value
+                elif key == "candle":
+                    # Skip candle object (not needed in response)
+                    continue
+                else:
+                    swing_dict[key] = value
+            result.append(swing_dict)
+        
+        return result
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Macro swing detection error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/micro-swing-detection")
+async def detect_micro_swings(request: SwingDetectionRequest):
+    """
+    Detect micro swing structure from chart data using micro_swing_scanner
+    
+    Args:
+        request: SwingDetectionRequest with chartData, timeframe, isHigherTF, sensitivityFactor
+    
+    Returns:
+        Array of micro swing objects with type, index, price, timestamp, structure, bos, choch, etc.
+    """
+    try:
+        # Convert request to dictionary format expected by Python module
+        chart_data = {
+            "x": request.chartData.x,
+            "open": request.chartData.open,
+            "high": request.chartData.high,
+            "low": request.chartData.low,
+            "close": request.chartData.close,
+            "volume": request.chartData.volume or []
+        }
+        
+        # Call Python micro swing detection
+        swings = detect_micro_swing_structure(
+            chart_data=chart_data,
+            timeframe=request.timeframe,
+            is_higher_tf=request.isHigherTF,
+            sensitivity_factor=request.sensitivityFactor
+        )
+        
+        # Convert Python datetime objects to ISO strings if needed
+        result = []
+        for swing in swings:
+            swing_dict = {}
+            for key, value in swing.items():
+                if key == "timestamp":
+                    if isinstance(value, datetime):
+                        swing_dict[key] = value.isoformat()
+                    else:
+                        swing_dict[key] = value
+                elif key == "candle":
+                    continue
+                else:
+                    swing_dict[key] = value
+            result.append(swing_dict)
+        
+        return result
         
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Swing detection error: {str(e)}")
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Micro swing detection error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 @router.post("/smc-structures")
@@ -995,14 +1111,19 @@ async def universal_market_analysis_endpoint(request: UniversalMarketAnalysisReq
     try:
         from backend import data_fetcher
 
+        # Always analyze all timeframes for consistent display in the timeframes table
+        # User wants to see: 1W, 1D, 4h, 1h, 30m, 15m, 5m
+        all_timeframes = ['1w', '1d', '4h', '1h', '30m', '15m', '5m']
+        
+        # Also get relevant timeframes for HTF bias and LTF confirmation calculations
         selector = AdaptiveTimeframeSelector()
         selection = selector.select_relevant_timeframes(
             request.current_timeframe,
             include_reasoning=True,
         )
-
-        # Timeframes to load data for (HTF + current + LTF)
-        timeframes = selection.get("all", [request.current_timeframe])
+        
+        # Combine: use all_timeframes for analysis, but keep selection for HTF/LTF logic
+        timeframes = all_timeframes
         chart_data_by_timeframe: Dict[str, Dict[str, Any]] = {}
 
         # Fetch OHLCV data for each timeframe

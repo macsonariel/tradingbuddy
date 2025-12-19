@@ -605,6 +605,19 @@ class MarketAnalysisManager {
         return '#ef4444'; // Red
     }
 
+    getDirectionClass(direction) {
+        // Returns a CSS class name based on direction for styling current-tf-row
+        // Check in order: strongly -> slightly -> regular (to avoid partial matches)
+        const dir = direction.toLowerCase();
+        if (dir.includes('strongly bullish')) return 'dir-strongly-bullish';
+        if (dir.includes('strongly bearish')) return 'dir-strongly-bearish';
+        if (dir.includes('slightly bullish')) return 'dir-slightly-bullish';
+        if (dir.includes('slightly bearish')) return 'dir-slightly-bearish';
+        if (dir.includes('bullish')) return 'dir-bullish';
+        if (dir.includes('bearish')) return 'dir-bearish';
+        return 'dir-neutral';
+    }
+
     getGradientForStrength(value) {
         if (value >= 70) return 'linear-gradient(90deg, #22c55e, #16a34a)';
         if (value >= 50) return 'linear-gradient(90deg, #eab308, #ca8a04)';
@@ -860,9 +873,10 @@ class MarketAnalysisManager {
             const direction = data.trend_direction || 'Neutral';
             const isCurrent = tf === this.currentTimeframe;
             const strokeColor = this.getStrengthColor(strength);
+            const directionClass = this.getDirectionClass(direction);
 
             return `
-                <div class="tf-row ${isCurrent ? 'current-tf-row' : ''}">
+                <div class="tf-row ${isCurrent ? 'current-tf-row' : ''} ${directionClass}">
                     <div class="tf-name-col">
                         <span class="tf-label">${tf}</span>
                         ${isCurrent ? '<span class="current-badge">Current</span>' : ''}

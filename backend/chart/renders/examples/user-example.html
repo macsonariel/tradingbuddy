@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>User Render Example - Animated Chart</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        h1 {
+            color: #f1f5f9;
+            margin-bottom: 10px;
+        }
+
+        .description {
+            color: #94a3b8;
+            margin-bottom: 30px;
+        }
+
+        #chart-container {
+            width: 100%;
+            height: 600px;
+            background: #1e293b;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        }
+
+        .controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #3b82f6;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        button:hover {
+            background: #2563eb;
+            transform: translateY(-1px);
+        }
+
+        button:active {
+            transform: translateY(0);
+        }
+
+        button.secondary {
+            background: #64748b;
+        }
+
+        button.secondary:hover {
+            background: #475569;
+        }
+
+        .info-panel {
+            margin-top: 20px;
+            background: #1e293b;
+            padding: 20px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 14px;
+        }
+
+        .info-panel h3 {
+            margin-top: 0;
+            color: #f1f5f9;
+        }
+
+        .status {
+            color: #22c55e;
+        }
+
+        .status.rendering {
+            color: #f59e0b;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎨 User-Side Animated Chart Render</h1>
+        <p class="description">
+            This example demonstrates the user-facing render system with smooth animations,
+            staggered loading, and appealing visual effects.
+        </p>
+
+        <div id="chart-container">
+            <!-- D3/chart will be rendered here -->
+            <svg id="chart-svg" width="100%" height="100%"></svg>
+        </div>
+
+        <div class="controls">
+            <button onclick="renderWithAnimations()">🎬 Render with Animations</button>
+            <button onclick="renderMacroOnly()">📊 Render Macro Only</button>
+            <button onclick="renderMicroOnly()">🔍 Render Micro Only</button>
+            <button onclick="clearAll()" class="secondary">🗑️ Clear All</button>
+            <button onclick="toggleAnimations()" class="secondary">⚡ Toggle Animations</button>
+        </div>
+
+        <div class="info-panel">
+            <h3>Orchestrator Status</h3>
+            <div id="status">
+                <div>Status: <span class="status" id="render-status">Idle</span></div>
+                <div>Enabled Renderers: <span id="enabled-renderers">0</span></div>
+                <div>Animations: <span id="animations-enabled">On</span></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Import D3 -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+
+    <!-- Import render modules (adjust paths as needed) -->
+    <script type="module">
+        import { UserMacroSwingRender } from '../user/macro-swing-render.js';
+        import { UserMicroSwingRender } from '../user/micro-swing-render.js';
+        import { UserRenderOrchestrator } from '../user/render-orchestrator.js';
+
+        // Setup chart
+        const svg = d3.select('#chart-svg');
+        const width = 1340;
+        const height = 560;
+
+        // Dummy data (replace with real data)
+        const macroSwingsData = [
+            { timestamp: '2025-01-01T00:00:00', price: 50000, type: 'low', structure: 'L' },
+            { timestamp: '2025-01-05T00:00:00', price: 52000, type: 'high', structure: 'HH', bos: true },
+            { timestamp: '2025-01-10T00:00:00', price: 51000, type: 'low', structure: 'HL' },
+            { timestamp: '2025-01-15T00:00:00', price: 53000, type: 'high', structure: 'HH' }
+        ];
+
+        const microSwingsData = [
+            { timestamp: '2025-01-02T00:00:00', price: 50500, type: 'high', structure: 'H' },
+            { timestamp: '2025-01-03T00:00:00', price: 50200, type: 'low', structure: 'L' },
+            { timestamp: '2025-01-06T00:00:00', price: 51800, type: 'high', structure: 'HH' }
+        ];
+
+        const chartData = {
+            x: ['2025-01-01T00:00:00', '2025-01-02T00:00:00', /* ... */],
+            close: [50000, 50500, 50200, /* ... */]
+        };
+
+        // Create scales
+        const xScale = d3.scaleTime()
+            .domain([new Date('2025-01-01'), new Date('2025-01-20')])
+            .range([0, width]);
+
+        const yScale = d3.scaleLinear()
+            .domain([49000, 54000])
+            .range([height, 0]);
+
+        // Create overlay group
+        const overlay = svg.append('g')
+            .attr('class', 'overlay')
+            .attr('transform', 'translate(0, 0)');
+
+        // Initialize orchestrator
+        let orchestrator;
+        let animationsEnabled = true;
+
+        function initOrchestrator() {
+            orchestrator = new UserRenderOrchestrator(null, {
+                enableAnimations: animationsEnabled,
+                globalAnimationDelay: 200
+            });
+
+            // Register macro swings
+            const macroRenderer = new UserMacroSwingRender(null, {
+                animationDuration: 800,
+                enableAnimations: animationsEnabled
+            });
+            orchestrator.register('macro-swings', macroRenderer, {
+                priority: 10,
+                delay: 0,
+                zIndex: 1
+            });
+
+            // Register micro swings
+            const microRenderer = new UserMicroSwingRender(null, {
+                animationDuration: 600,
+                enableAnimations: animationsEnabled
+            });
+            orchestrator.register('micro-swings', microRenderer, {
+                priority: 5,
+                delay: 400,
+                zIndex: 2
+            });
+
+            updateStatus();
+        }
+
+        // Initialize on load
+        initOrchestrator();
+
+        // Global functions for buttons
+        window.renderWithAnimations = async function() {
+            updateStatus(true);
+            await orchestrator.renderAll({
+                'macro-swings': macroSwingsData,
+                'micro-swings': microSwingsData
+            }, {
+                overlay: overlay,
+                xScale: xScale,
+                yScale: yScale,
+                chartData: chartData
+            });
+            updateStatus(false);
+        };
+
+        window.renderMacroOnly = async function() {
+            updateStatus(true);
+            await orchestrator.renderSpecific(['macro-swings'], {
+                'macro-swings': macroSwingsData
+            }, {
+                overlay: overlay,
+                xScale: xScale,
+                yScale: yScale,
+                chartData: chartData
+            });
+            updateStatus(false);
+        };
+
+        window.renderMicroOnly = async function() {
+            updateStatus(true);
+            await orchestrator.renderSpecific(['micro-swings'], {
+                'micro-swings': microSwingsData
+            }, {
+                overlay: overlay,
+                xScale: xScale,
+                yScale: yScale,
+                chartData: chartData
+            });
+            updateStatus(false);
+        };
+
+        window.clearAll = function() {
+            orchestrator.clearAll();
+            updateStatus(false);
+        };
+
+        window.toggleAnimations = function() {
+            animationsEnabled = !animationsEnabled;
+            initOrchestrator(); // Reinitialize with new setting
+            document.getElementById('animations-enabled').textContent = animationsEnabled ? 'On' : 'Off';
+        };
+
+        function updateStatus(isRendering = false) {
+            const status = orchestrator.getStatus();
+            document.getElementById('render-status').textContent = isRendering ? 'Rendering...' : 'Idle';
+            document.getElementById('render-status').className = isRendering ? 'status rendering' : 'status';
+            document.getElementById('enabled-renderers').textContent = status.enabledRenderers.join(', ') || 'None';
+        }
+    </script>
+</body>
+</html>

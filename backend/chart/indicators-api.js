@@ -98,6 +98,59 @@ async function detectSwingStructure(chartData, timeframe, isHigherTF = false, se
         });
     } catch (error) {
         console.error('❌ Error detecting swings:', error);
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000.');
+        }
+        throw error;
+    }
+}
+
+/**
+ * Detect macro swing structure from chart data using Python backend
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {string} timeframe - Current timeframe (1m, 5m, 1h, etc.)
+ * @param {boolean} isHigherTF - Whether this is a higher timeframe (for uppercase labels)
+ * @param {number} sensitivityFactor - Optional sensitivity multiplier (default: 1.0)
+ * @returns {Promise<Array>} Array of macro swing objects with structure, BOS, CHOCH markers
+ */
+async function detectMacroSwingStructure(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/macro-swing-detection`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x,
+                    open: chartData.open,
+                    high: chartData.high,
+                    low: chartData.low,
+                    close: chartData.close,
+                    volume: chartData.volume || []
+                },
+                timeframe: timeframe,
+                isHigherTF: isHigherTF,
+                sensitivityFactor: sensitivityFactor
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(`Macro swing detection failed: ${error.detail || response.statusText}`);
+        }
+
+        const swings = await response.json();
+        
+        // Convert ISO timestamp strings back to Date objects if needed
+        return swings.map(swing => {
+            if (typeof swing.timestamp === 'string') {
+                swing.timestamp = new Date(swing.timestamp);
+            }
+            return swing;
+        });
+    } catch (error) {
+        console.error('❌ Error detecting macro swings:', error);
         // Provide more helpful error message for connection issues
         if (error.message && error.message.includes('Failed to fetch')) {
             throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
@@ -773,6 +826,60 @@ async function detectSupplyDemandConcept(chartData, options = {}) {
 }
 
 /**
+ * Detect micro swing structure from chart data using Python backend
+ * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
+ * @param {string} timeframe - Current timeframe (1m, 5m, 1h, etc.)
+ * @param {boolean} isHigherTF - Whether this is a higher timeframe (for uppercase labels)
+ * @param {number} sensitivityFactor - Optional sensitivity multiplier (default: 1.0)
+ * @returns {Promise<Array>} Array of micro swing objects with structure, BOS, CHOCH markers
+ */
+async function detectMicroSwingStructure(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/micro-swing-detection`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                chartData: {
+                    x: chartData.x,
+                    open: chartData.open,
+                    high: chartData.high,
+                    low: chartData.low,
+                    close: chartData.close,
+                    volume: chartData.volume || []
+                },
+                timeframe: timeframe,
+                isHigherTF: isHigherTF,
+                sensitivityFactor: sensitivityFactor
+            })
+        });
+
+        if (!response.ok) {
+            const error = await response.json();
+            throw new Error(`Micro swing detection failed: ${error.detail || response.statusText}`);
+        }
+
+        const swings = await response.json();
+        
+        // Convert ISO timestamp strings back to Date objects if needed
+        return swings.map(swing => {
+            if (typeof swing.timestamp === 'string') {
+                swing.timestamp = new Date(swing.timestamp);
+            }
+            return swing;
+        });
+    } catch (error) {
+        console.error('❌ Error detecting micro swings:', error);
+        // Provide more helpful error message for connection issues
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
+        }
+        throw error;
+    }
+}
+
+/**
  * Check if indicators API is available
  * @returns {Promise<boolean>} True if API is available
  */
@@ -784,5 +891,26 @@ async function checkIndicatorsAPI() {
         console.warn('⚠️ Indicators API not available:', error);
         return false;
     }
+}
+
+// Export functions to window for global access
+if (typeof window !== 'undefined') {
+    window.evaluateSwingsWithQuality = evaluateSwingsWithQuality;
+    window.detectSwingStructure = detectSwingStructure;
+    window.detectMacroSwingStructure = detectMacroSwingStructure;
+    window.detectMicroSwingStructure = detectMicroSwingStructure;
+    window.detectMarketPhases = detectMarketPhases;
+    window.detectMomentum = detectMomentum;
+    window.calculateMomentum = calculateMomentum;
+    window.detectVolume = detectVolume;
+    window.calculateEMA = calculateEMA;
+    window.calculateVolatility = calculateVolatility;
+    window.detectKeyLevels = detectKeyLevels;
+    window.detectEvents = detectEvents;
+    window.calculateConsolidationZones = calculateConsolidationZones;
+    window.runUniversalMarketAnalysis = runUniversalMarketAnalysis;
+    window.detectSMCStructures = detectSMCStructures;
+    window.detectSupplyDemandConcept = detectSupplyDemandConcept;
+    window.checkIndicatorsAPI = checkIndicatorsAPI;
 }
 

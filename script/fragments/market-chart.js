@@ -5,6 +5,9 @@
  * Uses Binance API for real-time data
  */
 
+// Import new render architecture
+import { initializeRenderSystem } from '../../backend/chart/renders/init-renders.js';
+
 // Configuration
 let currentSymbol = 'BTCUSDT';
 let currentTimeframe = '1h';
@@ -17,6 +20,10 @@ let reconnectTimeout = null; // Store reconnect timeout so it can be cleared in 
 // This is how many candles per timeframe the analyzer looks back.
 // We'll visualize this on the chart as a shaded region.
 const UMA_LOOKBACK_PERIODS = 500;
+
+// Swing sensitivity configuration
+// Lower value = more frequent swings, Higher value = less frequent swings
+let swingSensitivity = 0.5;
 
 // Chart data
 let chartData = {
@@ -49,6 +56,13 @@ const renderStates = {
     consolidation: false
 };
 
+// Render mode: true = User (animated), false = Admin (instant)
+let isUserRenderMode = true;
+
+// Orchestrators for managing multiple renders
+let adminOrchestrator = null;
+let userOrchestrator = null;
+
 // Binance API configuration
 const BINANCE_API_BASE = 'https://api.binance.com/api/v3';
 const BINANCE_WS_BASE = 'wss://stream.binance.com:9443/ws';
@@ -60,8 +74,29 @@ const timeframeMap = {
     '15m': '15m',
     '1h': '1h',
     '4h': '4h',
-    '1d': '1d'
+    '1d': '1d',
+    '1w': '1w',
+    '1M': '1M'
 };
+
+// Macro swing timeframe mapping (current TF → higher TF for macro swings)
+const macroSwingTimeframeMap = {
+    '5m': '15m',
+    '15m': '1h',
+    '1h': '4h',
+    '4h': '1d',
+    '1d': '1w',
+    '1w': '1M'
+};
+
+/**
+ * Get the higher timeframe for macro swing detection
+ * @param {string} currentTF - Current timeframe
+ * @returns {string|null} Higher timeframe or null if none
+ */
+function getMacroSwingTimeframe(currentTF) {
+    return macroSwingTimeframeMap[currentTF] || null;
+}
 
 // D3.js chart variables
 let svg, g, xScale, yScale, xAxis, yAxis, zoomBehavior;
@@ -69,8 +104,9 @@ let baseXScale, baseYScale; // Base scales that never change (used for zoom resc
 let margin = { top: 0, right: 80, bottom: 60, left: 0 };
 let width, height;
 let chartWidth, chartHeight;
-let currentZoomTransform = d3.zoomIdentity; // Track current zoom state
+let currentZoomTransform = null; // Track current zoom state (initialized after D3 loads)
 let chartInitialized = false; // Track if chart has been initialized with domains
+let currentPriceLine = null; // Current price line element
 
 // Helper function to set default chart view (3x zoom, 10% right margin, 5% top/bottom padding)
 /**
@@ -376,6 +412,11 @@ async function initMarketChart() {
  */
 async function initializeChart() {
     console.log('Starting chart initialization...');
+    
+    // Initialize zoom transform now that D3 is available
+    if (currentZoomTransform === null && typeof d3 !== 'undefined') {
+        currentZoomTransform = d3.zoomIdentity;
+    }
     
     // Get container dimensions
     const container = d3.select('#candlestickChart').node();
@@ -1562,6 +1603,50 @@ function initializeRenderToggles() {
     
     // Reset chart button
     document.getElementById('resetChartBtn').addEventListener('click', resetChartToDefault);
+    
+    // Swing sensitivity slider
+    const sensitivitySlider = document.getElementById('swingSensitivitySlider');
+    const sensitivityValue = document.getElementById('swingSensitivityValue');
+    
+    if (sensitivitySlider && sensitivityValue) {
+        // Set initial slider value to match the variable
+        sensitivitySlider.value = swingSensitivity.toString();
+        // Update display value
+        sensitivityValue.textContent = swingSensitivity.toFixed(1);
+        
+        // Handle slider change
+        sensitivitySlider.addEventListener('input', (e) => {
+            const newValue = parseFloat(e.target.value);
+            if (!isNaN(newValue) && newValue !== swingSensitivity) {
+                swingSensitivity = newValue;
+                sensitivityValue.textContent = swingSensitivity.toFixed(1);
+                
+                // Always refresh swing detection when slider changes
+                // This ensures the chart updates even if swings aren't currently visible
+                // The detectAndDrawSwings function will check render states internally
+                if (chartData && chartData.x.length > 0) {
+                    updateChartDisplay();
+                }
+            }
+        });
+        
+        // Also handle on change event as backup
+        sensitivitySlider.addEventListener('change', (e) => {
+            const newValue = parseFloat(e.target.value);
+            if (!isNaN(newValue)) {
+                swingSensitivity = newValue;
+                sensitivityValue.textContent = swingSensitivity.toFixed(1);
+                if (chartData && chartData.x.length > 0) {
+                    updateChartDisplay();
+                }
+            }
+        });
+    } else {
+        console.warn('Swing sensitivity slider elements not found:', {
+            slider: !!sensitivitySlider,
+            value: !!sensitivityValue
+        });
+    }
 }
 
 /**
@@ -2333,60 +2418,169 @@ async function resetChart() {
 
 // Placeholder functions for algorithm detection (to be implemented)
 async function detectAndDrawSwings(overlay) {
-    if (!renderStates.swings && !renderStates.macroSwings && !renderStates.microSwings) {
-        return;
-    }
-    
-    if (typeof detectSwingStructure !== 'function' && typeof evaluateSwingsWithQuality !== 'function') {
-        console.error('Swing detection API not loaded.');
-        return;
-    }
-
-    const isHigherTF = currentTimeframe === '4h' || currentTimeframe === '1d';
-    
-    try {
-        if (typeof evaluateSwingsWithQuality === 'function') {
-            detectedSwings = await evaluateSwingsWithQuality(
-                chartData,
-                currentTimeframe,
-                isHigherTF
-            );
+    // Handle macro swings separately using macro swing scanner
+    // Macro swings use swing points from the next higher timeframe
+    if (renderStates.macroSwings) {
+        if (typeof detectMacroSwingStructure !== 'function') {
+            console.error('Macro swing detection API not loaded.');
         } else {
-            detectedSwings = await detectSwingStructure(
-                chartData,
-                currentTimeframe,
-                isHigherTF
-            );
+            try {
+                // Get the higher timeframe for macro swings
+                const macroTimeframe = getMacroSwingTimeframe(currentTimeframe);
+                
+                if (!macroTimeframe) {
+                    console.warn(`No higher timeframe available for macro swings on ${currentTimeframe}`);
+                    return;
+                }
+                
+                // Fetch data for the higher timeframe
+                const macroInterval = timeframeMap[macroTimeframe] || macroTimeframe;
+                const higherTFCandles = await fetchHistoricalData(currentSymbol, macroInterval, 5000);
+                
+                if (!higherTFCandles || higherTFCandles.length === 0) {
+                    console.warn(`No data available for higher timeframe ${macroTimeframe}`);
+                    return;
+                }
+                
+                // Convert to chart data format
+                const macroChartData = {
+                    x: higherTFCandles.map(c => c.timestamp),
+                    open: higherTFCandles.map(c => c.open),
+                    high: higherTFCandles.map(c => c.high),
+                    low: higherTFCandles.map(c => c.low),
+                    close: higherTFCandles.map(c => c.close),
+                    volume: higherTFCandles.map(c => c.volume)
+                };
+                
+                // Detect macro swings on the higher timeframe data
+                const macroSwings = await detectMacroSwingStructure(
+                    macroChartData,
+                    macroTimeframe,
+                    false, // Not a higher TF from the macro TF's perspective
+                    swingSensitivity
+                );
+                
+                if (macroSwings.length > 0) {
+                    // Use new modular render architecture with orchestrators
+                    const orchestrator = isUserRenderMode ? userOrchestrator : adminOrchestrator;
+
+                    if (orchestrator) {
+                        console.log(`Rendering macro swings in ${isUserRenderMode ? 'User' : 'Admin'} mode...`);
+
+                        // Render using orchestrator
+                        await orchestrator.renderAll({
+                            'macro-swings': macroSwings
+                        }, {
+                            overlay: overlay,
+                            xScale: xScale,
+                            yScale: yScale,
+                            chartData: chartData
+                        });
+
+                        console.log(`✅ Macro swings rendered (${macroSwings.length} swings)`);
+                    } else {
+                        // Fallback to legacy renderers if orchestrators not initialized
+                        console.warn('Orchestrators not initialized, falling back to legacy render');
+                        if (typeof renderMacroSwingsD3 === 'function') {
+                            renderMacroSwingsD3(macroSwings, overlay, xScale, yScale, {
+                                showLabels: true,
+                                showBOS: true,
+                                showCHOCH: true,
+                                showLines: true,
+                                chartData: chartData
+                            });
+                        }
+                    }
+                }
+            } catch (error) {
+                console.error('Error in macro swing detection:', error);
+            }
         }
-    } catch (error) {
-        console.error('Error in swing detection:', error);
-        return;
     }
     
-    if (detectedSwings.length === 0) return;
-
-    // Filter swings
-    let swingsToRender = detectedSwings;
-    if (!renderStates.swings) {
-        swingsToRender = [];
-        if (renderStates.macroSwings) {
-            swingsToRender.push(...detectedSwings.filter(s => s.swingType === 'macro'));
-        }
-        if (renderStates.microSwings) {
-            swingsToRender.push(...detectedSwings.filter(s => s.swingType === 'micro'));
+    // Handle micro swings separately using micro swing scanner
+    if (renderStates.microSwings) {
+        if (typeof detectMicroSwingStructure !== 'function') {
+            console.error('Micro swing detection API not loaded.');
+        } else {
+            try {
+                // Detect micro swings on current timeframe data
+                const microSwings = await detectMicroSwingStructure(
+                    chartData,
+                    currentTimeframe,
+                    false, // Not a higher TF
+                    swingSensitivity
+                );
+                
+                if (microSwings.length > 0) {
+                    // Use micro swing renderer if available, otherwise fall back to regular renderer
+                    if (typeof renderMicroSwingsD3 === 'function') {
+                        renderMicroSwingsD3(microSwings, overlay, xScale, yScale, {
+                            showLabels: true,
+                            showBOS: true,
+                            showCHOCH: true,
+                            showLines: true,
+                            chartData: chartData // Pass current chart data for rendering alignment
+                        });
+                    } else if (typeof renderSwingsD3 === 'function') {
+                        // Fallback to regular renderer
+                        renderSwingsD3(microSwings, overlay, xScale, yScale, {
+                            showLabels: true,
+                            showBOS: true,
+                            showCHOCH: true,
+                            showLines: true,
+                            chartData: chartData
+                        });
+                    }
+                }
+            } catch (error) {
+                console.error('Error in micro swing detection:', error);
+            }
         }
     }
+    
+    // Handle regular swings using original scanner
+    if (renderStates.swings) {
+        if (typeof detectSwingStructure !== 'function' && typeof evaluateSwingsWithQuality !== 'function') {
+            console.error('Swing detection API not loaded.');
+            return;
+        }
 
-    if (swingsToRender.length === 0) return;
+        const isHigherTF = currentTimeframe === '4h' || currentTimeframe === '1d';
+        
+        try {
+            if (typeof evaluateSwingsWithQuality === 'function') {
+                detectedSwings = await evaluateSwingsWithQuality(
+                    chartData,
+                    currentTimeframe,
+                    isHigherTF,
+                    swingSensitivity
+                );
+            } else {
+                detectedSwings = await detectSwingStructure(
+                    chartData,
+                    currentTimeframe,
+                    isHigherTF,
+                    swingSensitivity
+                );
+            }
+        } catch (error) {
+            console.error('Error in swing detection:', error);
+            return;
+        }
+        
+        if (detectedSwings.length === 0) return;
 
-    if (typeof renderSwingsD3 === 'function') {
-        renderSwingsD3(swingsToRender, overlay, xScale, yScale, {
-            showLabels: true,
-            showBOS: true,
-            showCHOCH: true,
-            showLines: true,
-            showQualityScores: true
-        });
+        if (typeof renderSwingsD3 === 'function') {
+            renderSwingsD3(detectedSwings, overlay, xScale, yScale, {
+                showLabels: true,
+                showBOS: true,
+                showCHOCH: true,
+                showLines: true,
+                showQualityScores: true,
+                chartData: chartData
+            });
+        }
     }
 }
 
@@ -2645,7 +2839,7 @@ async function detectAndDrawEMAs(overlay) {
 
 async function detectAndDrawConsolidation(overlay) {
     if (!renderStates.consolidation) return;
-    
+
     if (typeof calculateConsolidationZones !== 'function') {
         console.error('Consolidation zones calculation function not loaded.');
         return;
@@ -2657,14 +2851,66 @@ async function detectAndDrawConsolidation(overlay) {
         const zonesData = await calculateConsolidationZones(chartData, {
             loopback_period: 14, min_consolidation_length: 5, max_bars_back: 1100
         });
-        
+
         if (!zonesData || !zonesData.zones || zonesData.zones.length === 0) return;
-        
+
         if (typeof renderConsolidationD3 === 'function') {
             renderConsolidationD3(zonesData, chartData, overlay, xScale, yScale);
         }
     } catch (error) {
         console.error('Error in consolidation detection:', error);
     }
+}
+
+/**
+ * Initialize render orchestrators (Admin and User)
+ */
+function initializeRenderOrchestrators() {
+    // Use the imported initialization system
+    const renderSystem = initializeRenderSystem();
+
+    // Assign to global variables
+    adminOrchestrator = renderSystem.adminOrchestrator;
+    userOrchestrator = renderSystem.userOrchestrator;
+}
+
+/**
+ * Initialize render mode toggle
+ */
+function initializeRenderModeToggle() {
+    const toggle = document.getElementById('userRenderMode');
+    if (!toggle) {
+        console.warn('User render mode toggle not found');
+        return;
+    }
+
+    // Set initial state
+    toggle.checked = isUserRenderMode;
+
+    // Add change listener
+    toggle.addEventListener('change', (e) => {
+        isUserRenderMode = e.target.checked;
+        console.log(`Render mode switched to: ${isUserRenderMode ? 'User (Animated)' : 'Admin (Instant)'}`);
+
+        // Re-render if macro swings are currently visible
+        if (renderStates.macroSwings) {
+            console.log('Re-rendering macro swings with new render mode...');
+            renderAlgorithms();
+        }
+    });
+
+    console.log('✅ Render mode toggle initialized');
+}
+
+// Initialize orchestrators and toggle when DOM is ready
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+        initializeRenderOrchestrators();
+        initializeRenderModeToggle();
+    });
+} else {
+    // DOM already loaded
+    initializeRenderOrchestrators();
+    initializeRenderModeToggle();
 }
 

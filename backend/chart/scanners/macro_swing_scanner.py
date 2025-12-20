@@ -59,6 +59,82 @@ BASE_LOOKBACK_MAP = {
 }
 
 # ============================================================================
+# SIMPLE FILE-BASED CACHE FOR DETECTION RESULTS
+# ============================================================================
+import os
+import json
+import hashlib
+import time
+from typing import Optional
+
+# Directory to store cache files (backend/.cache)
+CACHE_DIR = os.path.join(os.path.dirname(__file__), "..", "..", ".cache")
+try:
+    os.makedirs(CACHE_DIR, exist_ok=True)
+except Exception:
+    CACHE_DIR = None
+
+
+def _chart_fingerprint(chart_data: Dict[str, Any], sample_size: int = 100) -> str:
+    """
+    Create a compact fingerprint of chart data using the last N timestamps and closes.
+    """
+    try:
+        xs = chart_data.get("x", [])
+        closes = chart_data.get("close", [])
+        take = min(len(closes), sample_size)
+        if take <= 0:
+            return "empty"
+
+        s_parts = []
+        # use last `take` entries
+        start = len(closes) - take
+        for i in range(start, len(closes)):
+            s_parts.append(f"{xs[i]}:{closes[i]}")
+
+        payload = "|".join(s_parts)
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+    except Exception:
+        return "err"
+
+
+def _cache_path(key_hash: str) -> Optional[str]:
+    if not CACHE_DIR:
+        return None
+    return os.path.join(CACHE_DIR, f"macro_swing_{key_hash}.json")
+
+
+def _load_cache(key_hash: str, max_age_seconds: Optional[int] = None) -> Optional[List[Dict[str, Any]]]:
+    path = _cache_path(key_hash)
+    if not path:
+        return None
+    try:
+        if not os.path.exists(path):
+            return None
+
+        if max_age_seconds is not None:
+            mtime = os.path.getmtime(path)
+            if (time.time() - mtime) > max_age_seconds:
+                return None
+
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _save_cache(key_hash: str, data: List[Dict[str, Any]]) -> None:
+    path = _cache_path(key_hash)
+    if not path:
+        return
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, default=lambda o: o.__dict__ if hasattr(o, "__dict__") else o)
+    except Exception:
+        pass
+
+
+# ============================================================================
 # UTILITY FUNCTIONS
 # ============================================================================
 
@@ -95,6 +171,38 @@ def validate_chart_data(chart_data: Dict[str, Any], min_candles: int = 5) -> boo
         return False
     
     return True
+
+
+# ============================================================================
+# CANDLE REDUCTION (performance)
+# ============================================================================
+# Reduce scanned candles for large charts to improve performance. By default
+# keep the last 50 bars or half the incoming candles (whichever is larger).
+REDUCE_CANDLES_FACTOR = 0.5
+REDUCE_MIN_KEEP = 50
+
+
+def _maybe_reduce_chart(chart_data: Dict[str, Any], factor: float = REDUCE_CANDLES_FACTOR, min_keep: int = REDUCE_MIN_KEEP) -> Dict[str, Any]:
+    """
+    Return a sliced copy of chart_data with only the most recent bars if the
+    incoming dataset is large. Does not modify the original dict.
+    """
+    try:
+        n = len(chart_data.get("x", []))
+        if n <= min_keep:
+            return chart_data
+
+        keep = max(int(n * factor), min_keep)
+        new = {}
+        for k, v in chart_data.items():
+            if isinstance(v, list):
+                new[k] = v[-keep:]
+            else:
+                new[k] = v
+        logger.info(f"⏱️ Reduced chart candles from {n} to {keep} for performance")
+        return new
+    except Exception:
+        return chart_data
 
 
 def validate_swing(swing: Dict[str, Any]) -> bool:
@@ -331,6 +439,48 @@ def aggregate_candles(
     if return_index_map:
         return aggregated, index_map
     return aggregated
+
+
+def refine_swing_indices(
+    swings: List[Dict[str, Any]],
+    chart_data: Dict[str, Any],
+    index_map: Dict[int, List[int]]
+) -> List[Dict[str, Any]]:
+    """
+    Refine swing indices by snapping them to the actual high/low within the aggregated range
+    
+    Args:
+        swings: List of swings detected on aggregated data
+        chart_data: Original (lower timeframe) chart data
+        index_map: Mapping from aggregated index to original indices
+        
+    Returns:
+        List of swings with refined indices and prices
+    """
+    for swing in swings:
+        agg_index = swing.get("index")
+        if agg_index is not None and agg_index in index_map:
+            original_indices = index_map[agg_index]
+            if not original_indices:
+                continue
+                
+            swing_type = swing.get("type")
+            start_idx = original_indices[0]
+            end_idx = original_indices[-1]
+            
+            if swing_type == "high":
+                best_idx, max_high = find_highest_in_range(chart_data, start_idx, end_idx)
+                swing["index"] = best_idx
+                swing["price"] = max_high
+                swing["timestamp"] = chart_data["x"][best_idx]
+                
+            elif swing_type == "low":
+                best_idx, min_low = find_lowest_in_range(chart_data, start_idx, end_idx)
+                swing["index"] = best_idx
+                swing["price"] = min_low
+                swing["timestamp"] = chart_data["x"][best_idx]
+                
+    return swings
 
 
 # ============================================================================
@@ -773,25 +923,83 @@ def determine_market_structure(swings: List[Dict[str, Any]]) -> List[Dict[str, A
 
 
 # ============================================================================
-# BOS/CHOCH DETECTION (FIXED ATTRIBUTION)
+# BOS DETECTION
 # ============================================================================
 
 
-def detect_bos_and_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def detect_bos(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """
-    CORRECTED BOS/CHOCH Detection with Proper Logic
+    Detect BOS (Break of Structure) = Continuation
     
-    BOS (Break of Structure) = Continuation
-    - HH breaks previous HH in uptrend
-    - LL breaks previous LL in downtrend
+    BOS occurs when:
+    - HH breaks previous HH in uptrend (Bullish BOS)
+    - LL breaks previous LL in downtrend (Bearish BOS)
     
-    CHoCH (Change of Character) = Reversal
+    Args:
+        swings: List of swings with structure labels
+    
+    Returns:
+        Swings with bos flags and break data
+    """
+    if len(swings) < 2:
+        return swings
+    
+    # Initialize BOS fields
+    for swing in swings:
+        if "bos" not in swing:
+            swing["bos"] = False
+        if "brokenSwingIndex" not in swing:
+            swing["brokenSwingIndex"] = None
+        if "breakLevel" not in swing:
+            swing["breakLevel"] = None
+    
+    # Add temporary index tracking
+    for idx, swing in enumerate(swings):
+        swing["_idx"] = idx
+    
+    highs = [s for s in swings if s["type"] == "high"]
+    lows = [s for s in swings if s["type"] == "low"]
+    
+    # Bullish BOS: HH breaks previous HH
+    for i in range(1, len(highs)):
+        if highs[i].get("structure") == "HH":
+            highs[i]["bos"] = True
+            highs[i]["brokenSwingIndex"] = highs[i-1]["_idx"]
+            highs[i]["breakLevel"] = highs[i-1]["price"]
+            logger.info(f"✅ Bullish BOS detected at index {highs[i]['index']} (breaks index {highs[i-1]['index']})")
+    
+    # Bearish BOS: LL breaks previous LL
+    for i in range(1, len(lows)):
+        if lows[i].get("structure") == "LL":
+            lows[i]["bos"] = True
+            lows[i]["brokenSwingIndex"] = lows[i-1]["_idx"]
+            lows[i]["breakLevel"] = lows[i-1]["price"]
+            logger.info(f"✅ Bearish BOS detected at index {lows[i]['index']} (breaks index {lows[i-1]['index']})")
+    
+    # Cleanup temporary indices
+    for swing in swings:
+        if "_idx" in swing:
+            del swing["_idx"]
+    
+    return swings
+
+
+# ============================================================================
+# CHOCH DETECTION
+# ============================================================================
+
+
+def detect_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Detect CHoCH (Change of Character) = Reversal
+    
+    CHoCH occurs when:
     - LL that breaks the HL which PRECEDED and ENABLED a HH (uptrend break)
     - HH that breaks the LH which PRECEDED and ENABLED a LL (downtrend break)
     
-    CRITICAL RULE (from user feedback):
-    For CHoCH, the broken swing must have been followed by at least one
-    continuation move (HH after HL, or LL after LH) before the reversal.
+    CRITICAL RULE:
+    The broken swing must have been followed by at least one continuation move
+    (HH after HL, or LL after LH) before the reversal.
     
     Example: HH, HL, HH, HL, HH, LL
     - The LL must break the HL that CREATED one of the HHs
@@ -801,133 +1009,110 @@ def detect_bos_and_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         swings: List of swings with structure labels
     
     Returns:
-        Swings with bos/choch flags and break data
+        Swings with choch flags and break data
     """
-    if len(swings) < 4:
+    # CHoCH detection (non-destructive)
+    # - Marks `choch` and records `chochBrokenSwingIndex`/`chochBreakLevel`
+    # - Does NOT clear or overwrite BOS-related fields (`bos`, `brokenSwingIndex`, `breakLevel`)
+    # - Enforces the rule that the broken swing must have enabled a continuation move
+    if not swings:
         return swings
-    
-    # Initialize
-    for swing in swings:
-        swing["bos"] = False
-        swing["choch"] = False
-        swing["brokenSwingIndex"] = None
-        swing["breakLevel"] = None
-    
-    # Add index tracking
-    for idx, swing in enumerate(swings):
-        swing["_idx"] = idx
-    
-    highs = [s for s in swings if s["type"] == "high"]
-    lows = [s for s in swings if s["type"] == "low"]
-    
-    # ========================================
-    # STEP 1: DETECT BOS (Continuation)
-    # ========================================
-    
-    # Bullish BOS: HH breaks previous HH
-    for i in range(1, len(highs)):
-        if highs[i].get("structure") == "HH":
-            highs[i]["bos"] = True
-            highs[i]["brokenSwingIndex"] = highs[i-1]["_idx"]
-            highs[i]["breakLevel"] = highs[i-1]["price"]
-    
-    # Bearish BOS: LL breaks previous LL
-    for i in range(1, len(lows)):
-        if lows[i].get("structure") == "LL":
-            lows[i]["bos"] = True
-            lows[i]["brokenSwingIndex"] = lows[i-1]["_idx"]
-            lows[i]["breakLevel"] = lows[i-1]["price"]
-    
-    # ========================================
-    # STEP 2: DETECT CHOCH (Reversal)
-    # CHoCH overrides BOS
-    # ========================================
-    
-    # BEARISH CHoCH: LL that breaks HL which created a HH
-    for i in range(len(lows)):
-        current_low = lows[i]
-        
-        # Only process LL structures
-        if current_low.get("structure") != "LL":
+
+    # Initialize fields and temporary index for stable references
+    for idx, s in enumerate(swings):
+        s.setdefault("choch", False)
+        s.setdefault("chochBrokenSwingIndex", None)
+        s.setdefault("chochBreakLevel", None)
+        s["_idx"] = idx
+
+    # Helper to find nearest previous swing of given type+structure
+    def find_prev_of_structure(start_idx: int, swing_type: str, structure: str) -> Optional[Dict[str, Any]]:
+        for j in range(start_idx - 1, -1, -1):
+            s = swings[j]
+            if s.get("type") == swing_type and s.get("structure") == structure:
+                return s
+        return None
+
+    # For LL breaking HL (uptrend reversal) -- low breaks prior HL which had enabled a HH
+    # Walk lows and check conditions
+    lows = [s for s in swings if s.get("type") == "low"]
+    for i, low in enumerate(lows):
+        if low.get("structure") != "LL":
             continue
-        
-        # Look backwards for HLs that this LL might be breaking
-        for j in range(i-1, -1, -1):
-            prev_low = lows[j]
-            
-            # Skip if not HL
-            if prev_low.get("structure") != "HL":
-                continue
-            
-            # Does this LL break below this HL?
-            if current_low["price"] >= prev_low["price"]:
-                continue  # Doesn't break this HL
-            
-            # KEY CHECK: Was this HL followed by at least one HH?
-            # Find all highs between this HL and current LL
-            highs_between = [
-                h for h in highs
-                if h["_idx"] > prev_low["_idx"] and h["_idx"] < current_low["_idx"]
-            ]
-            
-            # Check if any of these highs were HH
-            has_hh_after = any(h.get("structure") == "HH" for h in highs_between)
-            
-            if has_hh_after:
-                # This HL created at least one HH, and we're breaking it = CHoCH!
-                current_low["choch"] = True
-                current_low["brokenSwingIndex"] = prev_low["_idx"]
-                current_low["breakLevel"] = prev_low["price"]
-                current_low["bos"] = False  # CHoCH takes priority
-                break  # Found the CHoCH, stop looking
-        
-        # If no CHoCH found, the BOS flag (if set) remains
-    
-    # BULLISH CHoCH: HH that breaks LH which created a LL
-    for i in range(len(highs)):
-        current_high = highs[i]
-        
-        # Only process HH structures
-        if current_high.get("structure") != "HH":
+
+        # Find previous HL low
+        # We need the list index in `swings`, so use the stored `_idx`
+        prev_hl = None
+        # search backwards in swings using indices
+        for j in range(low["_idx"] - 1, -1, -1):
+            cand = swings[j]
+            if cand.get("type") == "low" and cand.get("structure") == "HL":
+                prev_hl = cand
+                break
+
+        if not prev_hl:
             continue
-        
-        # Look backwards for LHs that this HH might be breaking
-        for j in range(i-1, -1, -1):
-            prev_high = highs[j]
-            
-            # Skip if not LH
-            if prev_high.get("structure") != "LH":
-                continue
-            
-            # Does this HH break above this LH?
-            if current_high["price"] <= prev_high["price"]:
-                continue  # Doesn't break this LH
-            
-            # KEY CHECK: Was this LH followed by at least one LL?
-            # Find all lows between this LH and current HH
-            lows_between = [
-                l for l in lows
-                if l["_idx"] > prev_high["_idx"] and l["_idx"] < current_high["_idx"]
-            ]
-            
-            # Check if any of these lows were LL
-            has_ll_after = any(l.get("structure") == "LL" for l in lows_between)
-            
-            if has_ll_after:
-                # This LH created at least one LL, and we're breaking it = CHoCH!
-                current_high["choch"] = True
-                current_high["brokenSwingIndex"] = prev_high["_idx"]
-                current_high["breakLevel"] = prev_high["price"]
-                current_high["bos"] = False  # CHoCH takes priority
-                break  # Found the CHoCH, stop looking
-        
-        # If no CHoCH found, the BOS flag (if set) remains
-    
-    # Cleanup
-    for swing in swings:
-        if "_idx" in swing:
-            del swing["_idx"]
-    
+
+        # Ensure there was at least one HH after that HL and before this LL (the continuation)
+        start_idx = prev_hl["_idx"]
+        end_idx = low["_idx"]
+        found_hh = False
+        for mid in range(start_idx + 1, end_idx):
+            mid_s = swings[mid]
+            if mid_s.get("type") == "high" and mid_s.get("structure") == "HH":
+                found_hh = True
+                break
+
+        if not found_hh:
+            continue
+
+        # Mark CHoCH on this low (non-destructive)
+        low["choch"] = True
+        low["chochBrokenSwingIndex"] = prev_hl.get("_idx")
+        low["chochBreakLevel"] = prev_hl.get("price")
+        logger.info(f"🔁 CHoCH (uptrend->reversal) detected at index {low.get('index')} breaking HL at index {prev_hl.get('index')}")
+
+    # For HH breaking LH (downtrend reversal) -- high breaks prior LH which had enabled a LL
+    highs = [s for s in swings if s.get("type") == "high"]
+    for i, high in enumerate(highs):
+        if high.get("structure") != "HH":
+            continue
+
+        # Find previous LH high
+        prev_lh = None
+        for j in range(high["_idx"] - 1, -1, -1):
+            cand = swings[j]
+            if cand.get("type") == "high" and cand.get("structure") == "LH":
+                prev_lh = cand
+                break
+
+        if not prev_lh:
+            continue
+
+        # Ensure there was at least one LL after that LH and before this HH (the continuation)
+        start_idx = prev_lh["_idx"]
+        end_idx = high["_idx"]
+        found_ll = False
+        for mid in range(start_idx + 1, end_idx):
+            mid_s = swings[mid]
+            if mid_s.get("type") == "low" and mid_s.get("structure") == "LL":
+                found_ll = True
+                break
+
+        if not found_ll:
+            continue
+
+        # Mark CHoCH on this high (non-destructive)
+        high["choch"] = True
+        high["chochBrokenSwingIndex"] = prev_lh.get("_idx")
+        high["chochBreakLevel"] = prev_lh.get("price")
+        logger.info(f"🔁 CHoCH (downtrend->reversal) detected at index {high.get('index')} breaking LH at index {prev_lh.get('index')}")
+
+    # Cleanup temporary indices
+    for s in swings:
+        if "_idx" in s:
+            del s["_idx"]
+
     return swings
 
 
@@ -959,6 +1144,8 @@ def detect_swing_structure(
     if not validate_chart_data(chart_data):
         logger.error("Invalid chart data provided")
         return []
+    # Reduce candles for performance on large charts
+    chart_data = _maybe_reduce_chart(chart_data)
     
     # Use sensitivity factor for macro swings
     # Lower sensitivity = larger lookback = fewer swings
@@ -978,16 +1165,30 @@ def detect_swing_structure(
     # Add market structure
     macro_swings = determine_market_structure(macro_swings)
     
-    # Add BOS/CHOCH
-    macro_swings = detect_bos_and_choch(macro_swings)
+    # Sort by index BEFORE BOS/CHOCH detection to ensure stable indices
+    macro_swings.sort(key=lambda s: s.get("index", 0))
+    
+    # Add BOS (after sorting, so brokenSwingIndex references are stable)
+    macro_swings = detect_bos(macro_swings)
+    
+    # Add CHoCH independently (after sorting, so brokenSwingIndex references are stable)
+    macro_swings = detect_choch(macro_swings)
+    
+    # Log summary counts for BOS and CHoCH for easier debugging
+    try:
+        bos_count = sum(1 for s in macro_swings if s.get("bos"))
+        choch_count = sum(1 for s in macro_swings if s.get("choch"))
+        print(f"✅ [MACRO SWINGS] Detected {bos_count} BOS and {choch_count} CHoCH")
+        logger.info(f"Summary: Detected {bos_count} BOS and {choch_count} CHoCH in macro swings")
+    except Exception:
+        # Safe fallback: don't let logging interfere with detection
+        print("⚠️ [MACRO SWINGS] BOS/CHoCH counting failed")
+        logger.info("Summary: BOS/CHoCH counting failed")
     
     # Mark as higher TF if applicable
     for swing in macro_swings:
         swing["isHigherTF"] = is_higher_tf
         swing["isExternal"] = True  # Mark as external structure
-    
-    # Sort by index
-    macro_swings.sort(key=lambda s: s.get("index", 0))
     
     logger.info(f"Total macro swings detected: {len(macro_swings)}")
     return macro_swings
@@ -1015,7 +1216,22 @@ def detect_multi_timeframe_swings(
     """
     if not validate_chart_data(chart_data):
         return []
-    
+
+    # Reduce candles for performance before fingerprinting/detection
+    chart_data = _maybe_reduce_chart(chart_data)
+
+    # Try to load cached result (cache keyed by timeframe, sensitivity and recent data fingerprint)
+    try:
+        fp = _chart_fingerprint(chart_data)
+        key_string = f"{current_timeframe}:{sensitivity_factor}:{fp}"
+        key_hash = hashlib.sha256(key_string.encode("utf-8")).hexdigest()
+        cached = _load_cache(key_hash, max_age_seconds=300)  # 5 minutes
+        if cached is not None:
+            logger.info("Using cached multi-timeframe swings")
+            return cached
+    except Exception:
+        key_hash = None
+
     all_swings = []
     
     # Current timeframe swings
@@ -1049,15 +1265,8 @@ def detect_multi_timeframe_swings(
                 is_higher_tf=True
             )
             
-            # Map indices back to original timeframe
-            for swing in higher_swings:
-                agg_index = swing.get("index")
-                if agg_index is not None and agg_index in index_map:
-                    # Use middle index of mapped range
-                    original_indices = index_map[agg_index]
-                    if original_indices:
-                        swing["index"] = original_indices[len(original_indices) // 2]
-                        swing["timestamp"] = chart_data["x"][swing["index"]]
+            # Map indices back to original timeframe and refine them
+            higher_swings = refine_swing_indices(higher_swings, chart_data, index_map)
             
             all_swings.extend(higher_swings)
     
@@ -1065,6 +1274,14 @@ def detect_multi_timeframe_swings(
     all_swings.sort(key=lambda s: s.get("index", 0))
     
     logger.info(f"Multi-timeframe detection: {len(all_swings)} total swings")
+
+    # Save to cache (best-effort)
+    try:
+        if key_hash:
+            _save_cache(key_hash, all_swings)
+    except Exception:
+        pass
+
     return all_swings
 
 
@@ -1078,9 +1295,11 @@ __all__ = [
     'detect_swings',
     'filter_alternating_swings',
     'determine_market_structure',
-    'detect_bos_and_choch',
+    'detect_bos',
+    'detect_choch',
     'validate_swing',
     'validate_chart_data',
+    'refine_swing_indices',
     'get_swing_lookback',
     'get_adjusted_swing_lookback',
     'aggregate_candles',

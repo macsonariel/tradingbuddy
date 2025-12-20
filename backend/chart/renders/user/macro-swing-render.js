@@ -85,6 +85,7 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
     async drawBreakLinesAnimated(swings, chartData, swingsGroup, xScale, yScale) {
         const breakLinesGroup = swingsGroup.append('g').attr('class', 'break-lines-group');
         const duration = this.config.animationDuration * 0.6; // 60% of total duration
+        const { startTime, endTime } = this.getVisibleRange(xScale, 100);
 
         swings.forEach((swing, swingIndex) => {
             if (swing.brokenSwingIndex == null || swing.breakLevel == null) return;
@@ -109,6 +110,10 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
             const y = yScale(breakLevel);
             const styling = this.getBreakLineStyling(renderAsCHOCH, renderAsBOS, swing.type);
 
+            // Check if line is visible (skip animation for off-screen)
+            const swingTime = new Date(swing.timestamp);
+            const isVisible = swingTime >= startTime && swingTime <= endTime;
+
             // Animate horizontal line with fade-in
             const line = breakLinesGroup.append('line')
                 .attr('class', renderAsCHOCH ? 'swing-choch' : 'swing-bos')
@@ -119,28 +124,41 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
                 .attr('stroke', styling.color)
                 .attr('stroke-width', styling.strokeWidth)
                 .attr('stroke-dasharray', styling.dashArray)
-                .attr('opacity', 0); // Start invisible
+                .attr('opacity', isVisible ? 0 : styling.opacity); // Start invisible only if visible
 
-            // Expand line and fade in
-            line.transition()
-                .duration(duration)
-                .ease(d3.easeCubicOut)
-                .attr('x2', x2)
-                .attr('opacity', styling.opacity);
+            // Expand line and fade in (skip animation if off-screen)
+            if (isVisible) {
+                line.transition()
+                    .duration(duration)
+                    .ease(d3.easeCubicOut)
+                    .attr('x2', x2)
+                    .attr('opacity', styling.opacity);
+            } else {
+                // Render instantly for off-screen elements
+                line.attr('x2', x2);
+            }
 
             // Add tick and label after line is drawn
+            const tickDelay = isVisible ? duration : 0;
             setTimeout(() => {
                 this.drawBreakTick(breakLinesGroup, x2, y, swing.type, styling);
                 this.drawBreakLineLabel(breakLinesGroup, swing, x2, y, renderAsCHOCH, styling);
 
-                // Fade in tick and label
-                breakLinesGroup.selectAll('.break-tick, .break-line-label, .break-line-label-bg')
-                    .filter((d, i, nodes) => nodes[i].getAttribute('x') == x2 || nodes[i].getAttribute('cx') == x2)
-                    .attr('opacity', 0)
-                    .transition()
-                    .duration(200)
-                    .attr('opacity', d => d3.select(this).attr('opacity') || styling.opacity);
-            }, duration);
+                // Fade in tick and label (skip animation if off-screen)
+                if (isVisible) {
+                    breakLinesGroup.selectAll('.break-tick, .break-line-label, .break-line-label-bg')
+                        .filter((d, i, nodes) => nodes[i].getAttribute('x') == x2 || nodes[i].getAttribute('cx') == x2)
+                        .attr('opacity', 0)
+                        .transition()
+                        .duration(200)
+                        .attr('opacity', d => d3.select(this).attr('opacity') || styling.opacity);
+                } else {
+                    // Instantly show for off-screen
+                    breakLinesGroup.selectAll('.break-tick, .break-line-label, .break-line-label-bg')
+                        .filter((d, i, nodes) => nodes[i].getAttribute('x') == x2 || nodes[i].getAttribute('cx') == x2)
+                        .attr('opacity', styling.opacity);
+                }
+            }, tickDelay);
         });
     }
 
@@ -149,8 +167,10 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
      */
     async drawSwingLinesAnimated(swings, swingsGroup, xScale, yScale, lines) {
         const linesGroup = swingsGroup.append('g').attr('class', 'swing-lines-group');
-        const duration = this.config.animationDuration * 0.5; // 50% of total
+        // Make line drawing twice as fast: use half the previous duration
+        const duration = this.config.animationDuration * 0.25; // 25% of total (2x speed)
         const delayBetweenLines = 50; // ms between each line
+        const { startTime, endTime } = this.getVisibleRange(xScale, 100);
 
         for (let i = 1; i < swings.length; i++) {
             const prevSwing = swings[i - 1];
@@ -163,25 +183,37 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
             const y2 = yScale(currSwing.price);
             const styling = this.getSwingLineStyling(currSwing);
 
+            // Check if line is in visible range
+            const currTime = new Date(currSwing.timestamp);
+            const isVisible = currTime >= startTime && currTime <= endTime;
+
             // Create line starting from first point
             const line = linesGroup.append('line')
                 .attr('class', 'swing-line')
                 .attr('x1', x1)
                 .attr('y1', y1)
-                .attr('x2', x1) // Start at same point
-                .attr('y2', y1)
+                .attr('x2', isVisible ? x1 : x2) // Start at same point only if visible
+                .attr('y2', isVisible ? y1 : y2)
                 .attr('stroke', styling.color)
                 .attr('stroke-width', styling.strokeWidth)
-                .attr('opacity', 0);
+                .attr('opacity', isVisible ? 0 : styling.opacity);
 
-            // Animate line drawing
-            await this.delay(delayBetweenLines);
-            line.transition()
-                .duration(duration)
-                .ease(d3.easeQuadOut)
-                .attr('x2', x2)
-                .attr('y2', y2)
-                .attr('opacity', styling.opacity);
+            // Animate line drawing (only for visible lines)
+            if (isVisible) {
+                await this.delay(delayBetweenLines);
+
+                // Start transition
+                line.transition()
+                    .duration(duration)
+                    .ease(d3.easeQuadOut)
+                    .attr('x2', x2)
+                    .attr('y2', y2)
+                    .attr('opacity', styling.opacity);
+
+                // Headstart next line when this one is ~80% complete
+                const headstartMs = Math.max(0, Math.floor(duration * 0.8));
+                await new Promise(resolve => setTimeout(resolve, headstartMs));
+            }
 
             lines.push(line);
         }
@@ -194,6 +226,7 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
         const labelsGroup = swingsGroup.append('g').attr('class', 'swing-labels-group');
         const duration = 300; // Quick pop-in
         const delayBetweenLabels = 30; // ms between each label
+        const { startTime, endTime } = this.getVisibleRange(xScale, 100);
 
         for (const swing of swings) {
             if (!swing.timestamp) continue;
@@ -203,16 +236,20 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
             const labelText = swing.structure || (swing.type === 'high' ? 'H' : 'L');
             const styling = this.getSwingLabelStyling(swing);
 
+            // Check if label is visible
+            const swingTime = new Date(swing.timestamp);
+            const isVisible = swingTime >= startTime && swingTime <= endTime;
+
             // Circle - starts small and grows
             const circle = labelsGroup.append('circle')
                 .attr('class', 'swing-label')
                 .attr('cx', x)
                 .attr('cy', y)
-                .attr('r', 0) // Start at 0
+                .attr('r', isVisible ? 0 : 5) // Start at 0 only if visible
                 .attr('fill', styling.fillColor)
                 .attr('stroke', styling.strokeColor)
                 .attr('stroke-width', 1.5)
-                .attr('opacity', 0);
+                .attr('opacity', isVisible ? 0 : styling.opacity);
 
             // Text - starts invisible
             const textY = swing.type === 'high' ? y - 12 : y + 18;
@@ -224,21 +261,23 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
                 .attr('fill', styling.textColor)
                 .attr('font-size', '10px')
                 .attr('font-weight', 'bold')
-                .attr('opacity', 0)
+                .attr('opacity', isVisible ? 0 : 1)
                 .text(labelText);
 
-            // Animate pop-in with bounce effect
-            await this.delay(delayBetweenLabels);
-            circle.transition()
-                .duration(duration)
-                .ease(d3.easeBackOut.overshoot(1.5))
-                .attr('r', 5)
-                .attr('opacity', styling.opacity);
+            // Animate pop-in with bounce effect (only for visible labels)
+            if (isVisible) {
+                await this.delay(delayBetweenLabels);
+                circle.transition()
+                    .duration(duration)
+                    .ease(d3.easeBackOut.overshoot(1.5))
+                    .attr('r', 5)
+                    .attr('opacity', styling.opacity);
 
-            text.transition()
-                .duration(duration)
-                .ease(d3.easeBackOut)
-                .attr('opacity', 1);
+                text.transition()
+                    .duration(duration)
+                    .ease(d3.easeBackOut)
+                    .attr('opacity', 1);
+            }
 
             labels.push({ x, y, text: labelText });
         }
@@ -286,6 +325,36 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
             textColor: swing.type === 'high' ? '#7c3aed' : '#ec4899',
             opacity: 1.0
         };
+    }
+
+    /**
+     * Get visible x-range with buffer (for viewport filtering)
+     */
+    getVisibleRange(xScale, buffer = 50) {
+        const domain = xScale.domain();
+        const range = xScale.range();
+        
+        // Add buffer (pixels) to each side
+        const startX = Math.min(...range) - buffer;
+        const endX = Math.max(...range) + buffer;
+        
+        // Convert back to time domain
+        const startTime = xScale.invert(startX);
+        const endTime = xScale.invert(endX);
+        
+        return { startTime, endTime, startX, endX };
+    }
+
+    /**
+     * Check if swing is in visible viewport (with buffer)
+     */
+    isSwingVisible(swing, xScale, buffer = 50) {
+        if (!swing.timestamp) return false;
+        
+        const swingTime = new Date(swing.timestamp);
+        const { startTime, endTime } = this.getVisibleRange(xScale, buffer);
+        
+        return swingTime >= startTime && swingTime <= endTime;
     }
 
     /**

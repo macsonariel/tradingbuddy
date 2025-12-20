@@ -1,76 +1,237 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>Journal — TradingBuddy</title>
+    <title>Trade Journal — TradingBuddy</title>
     <link rel="stylesheet" href="../../css/dashboard/fragments/journal.css">
 </head>
+
 <body>
-    <section class="journal-panel">
+    <div class="journal-container">
+        <!-- Header -->
         <header class="journal-header">
-            <div class="journal-title">
-                <h2>Trade Journal</h2>
-                <p class="muted">Review your past trades as visual cards</p>
-            </div>
-            <div class="journal-actions">
-                <div class="size-toggle" role="tablist" aria-label="Card size">
-                    <button id="sizeLarge" class="size-btn active" aria-pressed="true" title="Large cards">Large</button>
-                    <button id="sizeCompact" class="size-btn" aria-pressed="false" title="Compact cards">Compact</button>
+            <div class="header-content">
+                <h1>Trade Journal</h1>
+                <div class="header-stats">
+                    <div class="stat-item">
+                        <span class="stat-label">Total Trades</span>
+                        <span class="stat-value">47</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Win Rate</span>
+                        <span class="stat-value positive">68%</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">Total P&L</span>
+                        <span class="stat-value positive">+24.3%</span>
+                    </div>
                 </div>
-                <button id="addTrade" class="btn-primary">+ Add Trade</button>
+            </div>
+            <div class="header-actions">
+                <button class="btn btn-secondary" onclick="alert('Export functionality')">
+                    📊 Export
+                </button>
+                <button class="btn btn-primary" onclick="alert('Redirecting to Add Trade page...')">
+                    ✏️ New Trade
+                </button>
             </div>
         </header>
 
-        <main>
-            <div id="journalGrid" class="journal-grid size-large">
-                <!-- Example trade cards (replace src with actual screenshots) -->
-                <article class="trade-card">
-                    <div class="thumb"><img src="../../img/dashboard/trade1.png" alt="Trade 1"></div>
-                    <div class="meta">
-                        <h3 class="trade-title">Long BTC — Breakout</h3>
-                        <div class="trade-sub">2025-12-01 · 1h</div>
+        <!-- Control Bar -->
+        <div class="control-bar">
+            <div class="controls-top">
+                <div class="controls-filters">
+                    <div class="filter-group">
+                        <button class="filter-btn active" onclick="filterTrades('all', this)">All</button>
+                        <button class="filter-btn" onclick="filterTrades('wins', this)">Wins</button>
+                        <button class="filter-btn" onclick="filterTrades('losses', this)">Losses</button>
                     </div>
-                    <div class="stats">
-                        <div class="pnl positive">+3.5%</div>
-                        <div class="tags"><span class="tag">Breakout</span><span class="tag">Swing</span></div>
+                    <div class="filter-group">
+                        <button class="filter-btn" onclick="filterTrades('breakout', this)">Breakout</button>
+                        <button class="filter-btn" onclick="filterTrades('momentum', this)">Momentum</button>
+                        <button class="filter-btn" onclick="filterTrades('swing', this)">Swing</button>
                     </div>
-                </article>
-
-                <article class="trade-card">
-                    <div class="thumb"><img src="../../img/dashboard/trade2.png" alt="Trade 2"></div>
-                    <div class="meta">
-                        <h3 class="trade-title">Short ETH — Rejection</h3>
-                        <div class="trade-sub">2025-11-20 · 4h</div>
-                    </div>
-                    <div class="stats">
-                        <div class="pnl negative">-1.2%</div>
-                        <div class="tags"><span class="tag">Reject</span></div>
-                    </div>
-                </article>
-
-                <article class="trade-card">
-                    <div class="thumb"><img src="../../img/dashboard/trade3.png" alt="Trade 3"></div>
-                    <div class="meta">
-                        <h3 class="trade-title">Long SOL — Momentum</h3>
-                        <div class="trade-sub">2025-10-08 · 15m</div>
-                    </div>
-                    <div class="stats">
-                        <div class="pnl positive">+8.1%</div>
-                        <div class="tags"><span class="tag">Momentum</span></div>
-                    </div>
-                </article>
-
-                <!-- More cards can be appended here dynamically -->
+                </div>
+                <div class="view-toggle">
+                    <button class="view-btn active" onclick="changeView('grid', this)">Grid</button>
+                    <button class="view-btn" onclick="changeView('compact', this)">Compact</button>
+                    <button class="view-btn" onclick="changeView('list', this)">List</button>
+                </div>
             </div>
-        </main>
-
-        <div id="emptyState" class="empty-state" style="display:none;">
-            <p>No trades yet — add your first trade snapshot.</p>
-            <button id="emptyAdd" class="btn-primary">Add Trade</button>
+            <div class="search-sort">
+                <div class="search-box">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" placeholder="Search trades..." oninput="searchTrades(this.value)">
+                </div>
+                <select class="sort-select" onchange="sortTrades(this.value)">
+                    <option value="date-desc">Latest First</option>
+                    <option value="date-asc">Oldest First</option>
+                    <option value="pnl-desc">Highest P&L</option>
+                    <option value="pnl-asc">Lowest P&L</option>
+                    <option value="duration">Duration</option>
+                </select>
+            </div>
         </div>
-    </section>
 
-    <script src="../../script/fragments/journal.js" defer></script>
+        <!-- Trade Grid -->
+        <div class="journal-grid view-grid" id="journalGrid">
+            <!-- Trade Card 1 -->
+            <article class="trade-card" data-pnl="3.5" data-type="win" data-tags="breakout,swing"
+                data-date="2025-12-01">
+                <div class="card-thumbnail">
+                    <img src="../../img/dashboard/trade1.png" alt="Trade 1">
+                    <div class="card-badge win">WIN</div>
+                </div>
+                <div class="card-content">
+                    <div class="card-header">
+                        <h3 class="card-title">Long BTC — Breakout</h3>
+                        <div class="card-meta">
+                            <span class="card-meta-item">📅 Dec 1, 2025</span>
+                            <span class="card-meta-item">⏱️ 1h</span>
+                        </div>
+                    </div>
+                    <div class="card-stats">
+                        <div class="pnl-badge positive">+3.5%</div>
+                        <div class="card-tags">
+                            <span class="tag">Breakout</span>
+                            <span class="tag">Swing</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Trade Card 2 -->
+            <article class="trade-card" data-pnl="-1.2" data-type="loss" data-tags="reject" data-date="2025-11-20">
+                <div class="card-thumbnail">
+                    <img src="../../img/dashboard/trade2.png" alt="Trade 2">
+                    <div class="card-badge loss">LOSS</div>
+                </div>
+                <div class="card-content">
+                    <div class="card-header">
+                        <h3 class="card-title">Short ETH — Rejection</h3>
+                        <div class="card-meta">
+                            <span class="card-meta-item">📅 Nov 20, 2025</span>
+                            <span class="card-meta-item">⏱️ 4h</span>
+                        </div>
+                    </div>
+                    <div class="card-stats">
+                        <div class="pnl-badge negative">-1.2%</div>
+                        <div class="card-tags">
+                            <span class="tag">Reject</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Trade Card 3 -->
+            <article class="trade-card" data-pnl="8.1" data-type="win" data-tags="momentum" data-date="2025-10-08">
+                <div class="card-thumbnail">
+                    <img src="../../img/dashboard/trade3.png" alt="Trade 3">
+                    <div class="card-badge win">WIN</div>
+                </div>
+                <div class="card-content">
+                    <div class="card-header">
+                        <h3 class="card-title">Long SOL — Momentum</h3>
+                        <div class="card-meta">
+                            <span class="card-meta-item">📅 Oct 8, 2025</span>
+                            <span class="card-meta-item">⏱️ 15m</span>
+                        </div>
+                    </div>
+                    <div class="card-stats">
+                        <div class="pnl-badge positive">+8.1%</div>
+                        <div class="card-tags">
+                            <span class="tag">Momentum</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Trade Card 4 -->
+            <article class="trade-card" data-pnl="5.8" data-type="win" data-tags="breakout" data-date="2025-09-15">
+                <div class="card-thumbnail">
+                    <img src="../../img/dashboard/trade4.png" alt="Trade 4">
+                    <div class="card-badge win">WIN</div>
+                </div>
+                <div class="card-content">
+                    <div class="card-header">
+                        <h3 class="card-title">Long AVAX — Breakout</h3>
+                        <div class="card-meta">
+                            <span class="card-meta-item">📅 Sep 15, 2025</span>
+                            <span class="card-meta-item">⏱️ 2h</span>
+                        </div>
+                    </div>
+                    <div class="card-stats">
+                        <div class="pnl-badge positive">+5.8%</div>
+                        <div class="card-tags">
+                            <span class="tag">Breakout</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Trade Card 5 -->
+            <article class="trade-card" data-pnl="-2.3" data-type="loss" data-tags="swing" data-date="2025-09-01">
+                <div class="card-thumbnail">
+                    <img src="../../img/dashboard/trade5.png" alt="Trade 5">
+                    <div class="card-badge loss">LOSS</div>
+                </div>
+                <div class="card-content">
+                    <div class="card-header">
+                        <h3 class="card-title">Short ADA — Failed Support</h3>
+                        <div class="card-meta">
+                            <span class="card-meta-item">📅 Sep 1, 2025</span>
+                            <span class="card-meta-item">⏱️ 6h</span>
+                        </div>
+                    </div>
+                    <div class="card-stats">
+                        <div class="pnl-badge negative">-2.3%</div>
+                        <div class="card-tags">
+                            <span class="tag">Swing</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+
+            <!-- Trade Card 6 -->
+            <article class="trade-card" data-pnl="12.4" data-type="win" data-tags="momentum,swing"
+                data-date="2025-08-22">
+                <div class="card-thumbnail">
+                    <img src="../../img/dashboard/trade6.png" alt="Trade 6">
+                    <div class="card-badge win">WIN</div>
+                </div>
+                <div class="card-content">
+                    <div class="card-header">
+                        <h3 class="card-title">Long MATIC — Strong Momentum</h3>
+                        <div class="card-meta">
+                            <span class="card-meta-item">📅 Aug 22, 2025</span>
+                            <span class="card-meta-item">⏱️ 3h</span>
+                        </div>
+                    </div>
+                    <div class="card-stats">
+                        <div class="pnl-badge positive">+12.4%</div>
+                        <div class="card-tags">
+                            <span class="tag">Momentum</span>
+                            <span class="tag">Swing</span>
+                        </div>
+                    </div>
+                </div>
+            </article>
+        </div>
+
+        <!-- Empty State (hidden by default) -->
+        <div class="empty-state" id="emptyState" style="display: none;">
+            <div class="empty-state-icon">📊</div>
+            <h3>No Trades Yet</h3>
+            <p>Start building your trading history by adding your first trade</p>
+            <button class="btn btn-primary" onclick="alert('Redirecting to Add Trade page...')">
+                ✏️ Add Your First Trade
+            </button>
+        </div>
+    </div>
+
+    <script src="../../script/fragments/journal.js"></script>
 </body>
+
 </html>

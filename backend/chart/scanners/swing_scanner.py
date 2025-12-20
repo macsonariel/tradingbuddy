@@ -333,6 +333,48 @@ def aggregate_candles(
     return aggregated
 
 
+def refine_swing_indices(
+    swings: List[Dict[str, Any]],
+    chart_data: Dict[str, Any],
+    index_map: Dict[int, List[int]]
+) -> List[Dict[str, Any]]:
+    """
+    Refine swing indices by snapping them to the actual high/low within the aggregated range
+    
+    Args:
+        swings: List of swings detected on aggregated data
+        chart_data: Original (lower timeframe) chart data
+        index_map: Mapping from aggregated index to original indices
+        
+    Returns:
+        List of swings with refined indices and prices
+    """
+    for swing in swings:
+        agg_index = swing.get("index")
+        if agg_index is not None and agg_index in index_map:
+            original_indices = index_map[agg_index]
+            if not original_indices:
+                continue
+                
+            swing_type = swing.get("type")
+            start_idx = original_indices[0]
+            end_idx = original_indices[-1]
+            
+            if swing_type == "high":
+                best_idx, max_high = find_highest_in_range(chart_data, start_idx, end_idx)
+                swing["index"] = best_idx
+                swing["price"] = max_high
+                swing["timestamp"] = chart_data["x"][best_idx]
+                
+            elif swing_type == "low":
+                best_idx, min_low = find_lowest_in_range(chart_data, start_idx, end_idx)
+                swing["index"] = best_idx
+                swing["price"] = min_low
+                swing["timestamp"] = chart_data["x"][best_idx]
+                
+    return swings
+
+
 # ============================================================================
 # CORE SWING DETECTION
 # ============================================================================
@@ -1190,15 +1232,8 @@ def detect_multi_timeframe_swings(
                 is_higher_tf=True
             )
             
-            # Map indices back to original timeframe
-            for swing in higher_swings:
-                agg_index = swing.get("index")
-                if agg_index is not None and agg_index in index_map:
-                    # Use middle index of mapped range
-                    original_indices = index_map[agg_index]
-                    if original_indices:
-                        swing["index"] = original_indices[len(original_indices) // 2]
-                        swing["timestamp"] = chart_data["x"][swing["index"]]
+            # Map indices back to original timeframe and refine them
+            higher_swings = refine_swing_indices(higher_swings, chart_data, index_map)
             
             all_swings.extend(higher_swings)
     
@@ -1222,6 +1257,7 @@ __all__ = [
     'detect_bos_and_choch',
     'validate_swing',
     'validate_chart_data',
+    'refine_swing_indices',
     'get_swing_lookback',
     'get_adjusted_swing_lookback',
     'aggregate_candles',

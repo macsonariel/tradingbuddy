@@ -27,6 +27,13 @@ except ImportError as e:
     print(f"Warning: Could not import indicators_api: {e}")
     indicators_api = None
 
+# Import narrator_api with error handling
+try:
+    from backend.api import narrator_api
+except ImportError as e:
+    print(f"Warning: Could not import narrator_api: {e}")
+    narrator_api = None
+
 app = FastAPI(
     title="Trading Buddy API",
     description="Market analysis API for Trading Buddy",
@@ -52,6 +59,13 @@ if indicators_api:
     print("✅ Indicators API router loaded successfully")
 else:
     print("⚠️ Indicators API router not available")
+
+# Include narrator router if available
+if narrator_api:
+    app.include_router(narrator_api.router)
+    print("✅ Narrator API router loaded successfully")
+else:
+    print("⚠️ Narrator API router not available")
 
 
 @app.get("/")

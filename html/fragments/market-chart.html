@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="../../css/dashboard/fragments/market-chart.css">
     <link rel="stylesheet" href="../../css/dashboard/fragments/market-analysis-panel.css">
     <link rel="stylesheet" href="../../css/dashboard/market-analysis.css">
+    <link rel="stylesheet" href="../../css/dashboard/chart-narrator.css">
     <!-- D3.js CDN -->
     <script src="https://d3js.org/d3.v7.min.js"></script>
     <script src="../../script/dashboard/market-analysis.js" defer></script>
@@ -192,6 +193,7 @@
                 <button class="toggle-btn" id="toggleVolatility" data-algo="volatility">Volatility</button>
                 <button class="toggle-btn" id="toggleMomentum" data-algo="momentum">Momentum</button>
                 <button class="toggle-btn" id="toggleVolume" data-algo="volume">Volume</button>
+                <button class="toggle-btn" id="narratorToggle" title="Toggle Chart Narrator (Visual Assistant)">🎯 Narrator</button>
             </div>
 
             <!-- Market Analysis Toggle - Removed (panel loads automatically) -->
@@ -248,7 +250,7 @@
                     <svg id="candlestickChart"></svg>
 
                     <!-- Loading Overlay -->
-                    <div id="loadingOverlay" class="loading-overlay">
+                    <div id="loadingOverlay" class="loading-overlay hidden">
                         <div class="spinner"></div>
                         <p>Loading chart data...</p>
                     </div>
@@ -667,9 +669,15 @@
         <div id="toastContainer" class="toast-container"></div>
 
         <!-- Scripts -->
+        <!-- Optimized Canvas-based renders (high performance) -->
+        <script src="../../backend/chart/renders/macro-swing-render-canvas.js"></script>
+        <script src="../../backend/chart/renders/micro-swing-render-canvas.js"></script>
+        <script src="../../backend/chart/renders/canvas-render-integration.js"></script>
+
         <!-- Legacy renders (for backward compatibility) -->
         <script src="../../backend/chart/renders/swing-render.js"></script>
         <script src="../../backend/chart/renders/micro-swing-render.js"></script>
+        <script src="../../backend/chart/renders/macro-swing-render.js"></script>
         <script src="../../backend/chart/renders/phase-render.js"></script>
         <script src="../../backend/chart/renders/volatility-render.js"></script>
         <script src="../../backend/chart/renders/key-levels-render.js"></script>
@@ -681,7 +689,7 @@
         <script src="../../backend/chart/indicators-api.js"></script>
 
         <!-- Main chart script with new modular architecture (ES6 module) -->
-        <script type="module" src="../../script/fragments/market-chart.js?v=1.0.0"></script>
+        <script type="module" src="../../script/fragments/market-chart.js?v=1.0.1"></script>
 </body>
 
 </html>

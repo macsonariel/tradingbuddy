@@ -458,7 +458,8 @@ header h1 {
     color: var(--text-primary);
 }
 
-.tool-btn.active {
+.tool-btn.active,
+.icon-btn.active {
     background: var(--blue);
     color: white;
 }
@@ -665,6 +666,8 @@ header h1 {
     width: 100%;
     height: 100%;
     display: block;
+    position: relative;
+    z-index: 1; /* Ensure chart SVG is above background but below canvas overlays */
 }
 
 .indicator-panel {
@@ -755,16 +758,18 @@ header h1 {
     left: 0;
     width: 100%;
     height: 100%;
-    background: rgba(0, 0, 0, 0.5);
+    background: rgba(0, 0, 0, 0.8);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    z-index: 1000;
+    z-index: 9999; /* Very high to overlay everything when shown */
+    pointer-events: none; /* Don't block interactions when hidden */
 }
 
 .loading-overlay.hidden {
     display: none;
+    pointer-events: none;
 }
 
 .spinner {
@@ -1282,4 +1287,33 @@ header h1 {
     .chart-wrapper {
         height: 100vh;
     }
+}
+/* ============================================
+   OPTIMIZED CANVAS RENDERING LAYERS
+   ============================================ */
+
+/* Canvas container for optimized renderers */
+.optimized-canvas-container {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none !important;
+    z-index: 5;
+    background: transparent !important;
+    overflow: visible;
+    opacity: 1;
+    visibility: visible;
+}
+
+/* Individual canvas layers */
+.optimized-canvas-layer {
+    position: absolute !important;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none !important;
+    background: transparent !important;
 }

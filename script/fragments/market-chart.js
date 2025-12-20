@@ -7,6 +7,7 @@
 
 // Import new render architecture
 import { initializeRenderSystem } from '../../backend/chart/renders/init-renders.js';
+import { createChartNarrator } from '../../backend/chart/renders/core/narrator-integration.js';
 
 // Configuration
 let currentSymbol = 'BTCUSDT';
@@ -37,12 +38,14 @@ let chartData = {
 
 // Store detected swings
 let detectedSwings = [];
+let detectedMacroSwings = [];
 
 // Store detected phases
 let detectedPhases = [];
 
 // Algorithm render toggles - track which renders are enabled
 const renderStates = {
+    narrator: false,  // Narrator toggle
     swings: false,
     macroSwings: false,
     microSwings: false,
@@ -101,6 +104,7 @@ function getMacroSwingTimeframe(currentTF) {
 // D3.js chart variables
 let svg, g, xScale, yScale, xAxis, yAxis, zoomBehavior;
 let baseXScale, baseYScale; // Base scales that never change (used for zoom rescaling)
+let chartNarrator = null; // Narrator instance for visual analysis
 let margin = { top: 0, right: 80, bottom: 60, left: 0 };
 let width, height;
 let chartWidth, chartHeight;
@@ -643,6 +647,11 @@ async function initializeChart() {
                         }
                         updateChartDisplayImmediate();
                         recordFrameForFps();
+                        
+                        // Update narrator scales after pan
+                        if (chartNarrator && xUpdated) {
+                            chartNarrator.updateScales(xScale, yScale);
+                        }
                     });
                 }
             }
@@ -725,6 +734,11 @@ async function initializeChart() {
                     }
                     updateChartDisplayImmediate();
                     recordFrameForFps();
+                    
+                    // Update narrator scales after zoom
+                    if (chartNarrator) {
+                        chartNarrator.updateScales(xScale, yScale);
+                    }
                 });
             }
         });
@@ -996,6 +1010,32 @@ async function initializeChart() {
     // Create grid lines (will be updated in renderChart)
     // Grid lines are created dynamically in renderChart() to match current scale domains
 
+    // Initialize narrator system for visual analysis
+    try {
+        console.log('🎬 Initializing narrator system...');
+        const chartConfig = {
+            svg: svg.node(),
+            g: g.node(),
+            xScale,
+            yScale,
+            chartData
+        };
+        console.log('📋 Chart config:', chartConfig);
+        chartNarrator = createChartNarrator(chartConfig, {
+            showToggleButton: false,  // We use our own button in the toolbar
+            initiallyVisible: false,
+            apiBaseUrl: 'http://localhost:8000'
+        });
+        console.log('🔧 chartNarrator created:', chartNarrator);
+        
+        // Initialize narrator with D3 elements
+        await chartNarrator.init(g, xScale, yScale, chartData);
+        console.log('✅ Chart narrator initialized and ready');
+    } catch (error) {
+        console.error('❌ Failed to initialize narrator:', error);
+        console.error('Error stack:', error.stack);
+    }
+
     // Load initial data
     await loadHistoricalData();
     
@@ -1100,6 +1140,44 @@ async function loadHistoricalData() {
         
         // Draw algorithm renders if enabled
         await updateChartDisplay();
+        
+        // Update narrator's references to latest chart data and scales
+        if (chartNarrator) {
+            chartNarrator.chartData = chartData;
+            chartNarrator.xScale = xScale;
+            chartNarrator.yScale = yScale;
+            console.log('📊 Updated narrator chartData reference');
+        }
+        
+        // Count visible candles and log on reload
+        try {
+            const domain = xScale && xScale.domain ? xScale.domain() : null;
+            if (domain && domain.length === 2) {
+                const [visibleStart, visibleEnd] = domain;
+                const xData = chartData.x || [];
+                const startTs = visibleStart.getTime ? visibleStart.getTime() : visibleStart;
+                const endTs = visibleEnd.getTime ? visibleEnd.getTime() : visibleEnd;
+                let visibleCount = 0;
+                for (let i = 0; i < xData.length; i++) {
+                    const t = xData[i] && xData[i].getTime ? xData[i].getTime() : xData[i];
+                    if (t >= startTs && t <= endTs) visibleCount++;
+                }
+                console.log(`📈 Visible candles on reload: ${visibleCount}`);
+            } else {
+                console.log('📈 Visible candles on reload: domain unavailable');
+            }
+        } catch (e) {
+            console.warn('Could not compute visible candle count:', e);
+        }
+        // Load narrator analysis only if enabled
+        if (chartNarrator && renderStates.narrator) {
+            try {
+                await chartNarrator.loadAnalysis(currentSymbol, currentTimeframe, { swingOnly: true });
+                console.log('✅ Narrator analysis loaded');
+            } catch (error) {
+                console.error('❌ Failed to load narrator analysis:', error);
+            }
+        }
         
         clearTimeout(timeoutId); // Clear timeout on success
         console.log('Chart loaded successfully');
@@ -1884,6 +1962,56 @@ function setupEventListeners() {
         if (wasRunning) await startUpdate();
     });
 
+    // Narrator toggle
+    const narratorToggleBtn = document.getElementById('narratorToggle');
+    console.log('🔍 Narrator button found:', narratorToggleBtn);
+    if (narratorToggleBtn) {
+        narratorToggleBtn.addEventListener('click', async () => {
+            console.log('🎯 Narrator button clicked! Current state:', renderStates.narrator);
+            console.log('🔍 chartNarrator exists:', !!chartNarrator);
+            
+            renderStates.narrator = !renderStates.narrator;
+            narratorToggleBtn.classList.toggle('active', renderStates.narrator);
+            
+            if (renderStates.narrator && chartNarrator) {
+                // Update narrator's references to current chart state
+                chartNarrator.chartData = chartData;
+                chartNarrator.xScale = xScale;
+                chartNarrator.yScale = yScale;
+                console.log('📊 Updated narrator with current chart state');
+                
+                // Enable macro swings when narrator is activated
+                if (!renderStates.macroSwings) {
+                    console.log('📊 Enabling macro swings for narrator...');
+                    renderStates.macroSwings = true;
+                    updateToggleButtonStates();
+                    await updateChartDisplay();
+                }
+                
+                // Load narrator analysis
+                console.log(`📖 Loading narrator analysis for ${currentSymbol} @ ${currentTimeframe}...`);
+                try {
+                    const result = await chartNarrator.loadAnalysis(currentSymbol, currentTimeframe, { swingOnly: true });
+                    console.log('✅ Narrator activated successfully');
+                    console.log('📊 Narrator result:', result);
+                } catch (error) {
+                    console.error('❌ Failed to activate narrator:', error);
+                    console.error('Error stack:', error.stack);
+                }
+            } else if (!renderStates.narrator && chartNarrator) {
+                // Hide narrator UI
+                console.log('🚫 Hiding narrator...');
+                chartNarrator.hide();
+                console.log('Narrator deactivated');
+            } else if (!chartNarrator) {
+                console.error('❌ chartNarrator is not initialized!');
+            }
+        });
+        console.log('✅ Narrator button event listener attached');
+    } else {
+        console.error('❌ Narrator button not found in DOM!');
+    }
+
     // Theme toggle
     if (themeToggleBtn) {
         themeToggleBtn.addEventListener('click', toggleTheme);
@@ -1932,6 +2060,50 @@ function setupEventListeners() {
     // Start/Stop, Reset, and Zoom buttons removed from UI
     // Zoom still works via mouse wheel/gestures
 }
+
+/**
+ * Listen for narrator events to highlight swings
+ */
+window.addEventListener('narrator-highlight-swings', (event) => {
+    const { indices, timestamps, step, stepIndex } = event.detail;
+    console.log(`📍 Narrator event received for step ${stepIndex}:`, step.title);
+    console.log('  Indices to highlight:', indices);
+    console.log('  Timestamps to highlight (ms):', timestamps);
+    console.log('  macroSwings enabled:', renderStates.macroSwings);
+    console.log('  detectedMacroSwings available:', !!detectedMacroSwings, 'count:', detectedMacroSwings?.length);
+    
+    // Make sure macro swings are visible
+    if (!renderStates.macroSwings) {
+        console.log('  ⚠️ Macro swings not enabled, skipping highlight');
+        return;
+    }
+    
+    // Get current macro swings from detected data
+    if (!detectedMacroSwings || detectedMacroSwings.length === 0) {
+        console.log('  ⚠️ No macro swings available');
+        return;
+    }
+    
+    // Ensure g is a d3 selection
+    const gSelection = g.select ? g : d3.select(g);
+    console.log('  Using d3 selection:', gSelection);
+    
+    // Call highlight function
+    if (typeof window.highlightSwingPoints === 'function') {
+        console.log('  ✅ Calling highlightSwingPoints with', detectedMacroSwings.length, 'macro swings...');
+        window.highlightSwingPoints(indices, timestamps || [], gSelection, xScale, yScale, chartData, detectedMacroSwings);
+    } else {
+        console.error('  ❌ highlightSwingPoints function not found on window object');
+    }
+});
+
+window.addEventListener('narrator-clear-highlights', () => {
+    console.log('🧹 Clearing narrator swing highlights');
+    const gSelection = g.select ? g : d3.select(g);
+    if (typeof window.clearNarratorHighlights === 'function') {
+        window.clearNarratorHighlights(gSelection);
+    }
+});
 
 /**
  * Fetch historical candlestick data from Binance
@@ -2459,6 +2631,10 @@ async function detectAndDrawSwings(overlay) {
                     false, // Not a higher TF from the macro TF's perspective
                     swingSensitivity
                 );
+                
+                // Store macro swings for narrator to access
+                detectedMacroSwings = macroSwings;
+                console.log(`📊 Stored ${detectedMacroSwings.length} macro swings for narrator`);
                 
                 if (macroSwings.length > 0) {
                     // Use new modular render architecture with orchestrators

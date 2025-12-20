@@ -46,10 +46,22 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
     if (showBreakLines) {
         const breakLinesGroup = swingsGroup.append('g').attr('class', 'break-lines-group');
         
+        // Debug logging
+        const bosOnly = swings.filter(s => s.bos && !s.choch);
+        const chochOnly = swings.filter(s => s.choch);
+        console.log(`🎯 [MACRO] BOS: ${bosOnly.length}, CHoCH: ${chochOnly.length}, Total: ${swings.length}`);
+        
+        let renderedCount = 0;
+        let skippedCount = 0;
+        
         swings.forEach((swing, swingIndex) => {
             // Skip if no break data
-            if (swing.brokenSwingIndex == null) return;
-            if (swing.breakLevel == null) return;
+            if (swing.brokenSwingIndex == null) {
+                return;
+            }
+            if (swing.breakLevel == null) {
+                return;
+            }
             
             // PRIORITY CHECK: CHoCH takes priority over BOS
             let isCHOCH = swing.choch && showCHOCH;
@@ -58,8 +70,18 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
             if (!isCHOCH && !isBOS) return;
             
             // Get the broken swing (start of the horizontal level)
+            // brokenSwingIndex is the position in the swings array
+            if (swing.brokenSwingIndex < 0 || swing.brokenSwingIndex >= swings.length) {
+                console.warn(`⚠️ [MACRO] Invalid brokenSwingIndex ${swing.brokenSwingIndex} for swing at index ${swingIndex}`);
+                skippedCount++;
+                return;
+            }
             const brokenSwing = swings[swing.brokenSwingIndex];
-            if (!brokenSwing || !brokenSwing.timestamp) return;
+            if (!brokenSwing || !brokenSwing.timestamp) {
+                console.warn(`⚠️ [MACRO] No broken swing found at index ${swing.brokenSwingIndex}`);
+                skippedCount++;
+                return;
+            }
             
             // Start: broken swing timestamp
             const startTime = new Date(brokenSwing.timestamp);
@@ -193,7 +215,11 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
                 .attr('stroke-width', 2.5)
                 .attr('opacity', 0.8)
                 .style('pointer-events', 'none');
+            
+            renderedCount++;
         });
+        
+        console.log(`✅ [MACRO] Rendered: ${renderedCount}, Skipped: ${skippedCount}`);
     }
 
     // ========================================
@@ -296,11 +322,176 @@ function renderMacroSwingsD3(swings, overlay, xScale, yScale, options = {}) {
     return renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, options);
 }
 
+/**
+ * Highlight specific swing points (called by narrator)
+ */
+function highlightSwingPoints(swingIndices, swingTimestamps, overlay, xScale, yScale, chartData, swings) {
+    console.log('🎨 highlightSwingPoints called');
+    console.log('  Indices requested:', swingIndices);
+    console.log('  Timestamps requested (ms):', swingTimestamps);
+    console.log('  Overlay type:', overlay);
+    console.log('  Swings available:', swings?.length);
+    
+    if (!swingIndices || swingIndices.length === 0) {
+        console.log('  ⚠️ No indices to highlight');
+        return;
+    }
+    
+    if (!swings || swings.length === 0) {
+        console.log('  ⚠️ No swings data available');
+        return;
+    }
+    
+    // Log first few swings to see their structure
+    console.log('  First 3 swings structure:', swings.slice(0, 3).map(s => ({
+        index: s.index,
+        timestamp: s.timestamp,
+        price: s.price,
+        type: s.type
+    })));
+    
+    // Clear previous narrator highlights
+    overlay.selectAll('.narrator-swing-highlight').remove();
+    console.log('  Cleared previous highlights');
+    
+    const highlightGroup = overlay.append('g').attr('class', 'narrator-swing-highlight');
+    console.log('  Created highlight group');
+    
+    // Get visible domain range from xScale
+    const domain = xScale.domain();
+    const visibleStart = domain[0].getTime();
+    const visibleEnd = domain[1].getTime();
+    console.log(`  Visible time range: ${new Date(visibleStart).toISOString()} to ${new Date(visibleEnd).toISOString()}`);
+    
+    let highlightedCount = 0;
+    let skippedOffscreen = 0;
+    
+    swingIndices.forEach((targetIndex, idx) => {
+        console.log(`  Looking for swing at index ${targetIndex} (slot ${idx})...`);
+
+        let swing = null;
+
+        // If timestamps were provided, try to match by timestamp first
+        const targetTsMs = Array.isArray(swingTimestamps) && swingTimestamps[idx] ? swingTimestamps[idx] : null;
+        if (targetTsMs) {
+            const targetTsSec = Math.floor(targetTsMs / 1000);
+            console.log(`    Trying timestamp match: ${new Date(targetTsMs).toISOString()} (sec ${targetTsSec})`);
+            // Exact timestamp match
+            swing = swings.find(s => {
+                try {
+                    const sTs = typeof s.timestamp === 'number' ? s.timestamp : Math.floor(new Date(s.timestamp).getTime() / 1000);
+                    return sTs === targetTsSec;
+                } catch (e) {
+                    return false;
+                }
+            });
+            if (swing) console.log(`    ✅ Timestamp exact match found: swing.index=${swing.index}`);
+        }
+
+        // If no timestamp match, fall back to index matching
+        if (!swing) {
+            // PRIORITY 1: Try exact index match (most accurate)
+            swing = swings.find(s => s.index === targetIndex);
+            if (swing) {
+                console.log(`    ✅ Exact match found by index: swing.index=${swing.index}`);
+            } else {
+                // PRIORITY 2: Try array position as fallback
+                if (targetIndex >= 0 && targetIndex < swings.length) {
+                    console.log(`    No exact match, trying array position ${targetIndex}`);
+                    swing = swings[targetIndex];
+                    console.log(`    Array position swing: index=${swing?.index}`);
+                }
+
+                // PRIORITY 3: Find closest index as last resort
+                if (!swing) {
+                    console.log(`    No position match, finding closest swing...`);
+                    let minDiff = Infinity;
+                    swings.forEach(s => {
+                        const diff = Math.abs(s.index - targetIndex);
+                        if (diff < minDiff) {
+                            minDiff = diff;
+                            swing = s;
+                        }
+                    });
+                    if (swing) {
+                        console.log(`    Found closest swing at index ${swing.index} (diff: ${minDiff})`);
+                    }
+                }
+            }
+        }
+        
+        if (!swing) {
+            console.warn(`  ⚠️ Swing not found for index ${targetIndex}`);
+            return;
+        }
+        
+        // Check if swing is within visible viewport
+        const swingTime = new Date(swing.timestamp).getTime();
+        if (swingTime < visibleStart || swingTime > visibleEnd) {
+            console.log(`  ⏭️ Skipping offscreen swing at index ${swing.index} (timestamp: ${new Date(swing.timestamp).toISOString()})`);
+            skippedOffscreen++;
+            return;
+        }
+        
+        console.log(`  ✅ Found visible swing:`, {
+            index: swing.index,
+            type: swing.type,
+            price: swing.price,
+            timestamp: new Date(swing.timestamp).toISOString()
+        });
+        
+        const x = xScale(new Date(swing.timestamp));
+        const y = yScale(swing.price);
+        
+        console.log(`  Drawing at x=${x.toFixed(1)}, y=${y.toFixed(1)}`);
+        
+        // Draw pulsing circle around the swing point
+        const circle = highlightGroup.append('circle')
+            .attr('cx', x)
+            .attr('cy', y)
+            .attr('r', 12)
+            .attr('fill', 'none')
+            .attr('stroke', '#FFD700')
+            .attr('stroke-width', 3)
+            .attr('opacity', 0)
+            .style('pointer-events', 'none');
+        
+        // Pulse animation
+        function pulse() {
+            circle
+                .transition()
+                .duration(1000)
+                .attr('r', 20)
+                .attr('opacity', 1)
+                .transition()
+                .duration(1000)
+                .attr('r', 12)
+                .attr('opacity', 0.3)
+                .on('end', pulse);
+        }
+        pulse();
+        
+        highlightedCount++;
+        console.log(`  ✨ Highlighted swing at index ${swing.index} (${swing.type})`);
+    });
+    
+    console.log(`🎉 Total highlights: ${highlightedCount} drawn, ${skippedOffscreen} skipped (offscreen)`);
+}
+
+/**
+ * Clear narrator swing highlights
+ */
+function clearNarratorHighlights(overlay) {
+    overlay.selectAll('.narrator-swing-highlight').remove();
+}
+
 // Export
 if (typeof window !== 'undefined') {
     window.renderSwingsD3 = renderSwingsD3;
     window.renderSwingsD3Enhanced = renderSwingsD3Enhanced;
     window.renderMacroSwingsD3 = renderMacroSwingsD3;
+    window.highlightSwingPoints = highlightSwingPoints;
+    window.clearNarratorHighlights = clearNarratorHighlights;
 }
 
 if (typeof module !== 'undefined' && module.exports) {

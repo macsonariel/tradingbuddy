@@ -9,6 +9,8 @@ import { AdminMacroSwingRender } from './admin/macro-swing-render.js';
 import { UserMacroSwingRender } from './user/macro-swing-render.js';
 import { AdminRenderOrchestrator } from './admin/render-orchestrator.js';
 import { UserRenderOrchestrator } from './user/render-orchestrator.js';
+import ChartNarratorRender from './narrator-render.js';
+import { createChartNarrator } from './core/narrator-integration.js';
 
 /**
  * Initialize and return configured orchestrators
@@ -61,10 +63,25 @@ export function initializeRenderSystem() {
     };
 }
 
+/**
+ * Initialize narrator system separately (optional add-on)
+ * Call this after chart is ready with overlay and scales
+ */
+export async function initializeNarrator(chart, overlay, xScale, yScale, chartData, config = {}) {
+    const narrator = createChartNarrator(chart, config);
+    await narrator.init(overlay, xScale, yScale, chartData);
+    
+    console.log('✅ Chart Narrator initialized');
+    
+    return narrator;
+}
+
 // Export classes for direct use if needed
 export {
     AdminMacroSwingRender,
     UserMacroSwingRender,
     AdminRenderOrchestrator,
-    UserRenderOrchestrator
+    UserRenderOrchestrator,
+    ChartNarratorRender,
+    createChartNarrator
 };

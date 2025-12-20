@@ -487,14 +487,7 @@ def _detect_bos_choch(swing_highs: List[Dict], swing_lows: List[Dict]) -> List[S
             has_hh_after = any(h.get('structure') == 'HH' for h in highs_between)
 
             if has_hh_after:
-                # Remove the BOS structure if it exists
-                if current_low.get('_is_bos'):
-                    structures = [s for s in structures if not (
-                        s.direction == 'bearish' and
-                        s.end_index == current_low['timestamp_index']
-                    )]
-
-                # Add CHoCH structure
+                # Add CHoCH structure (do not remove existing BOS; keep both)
                 structures.append(StructureLine(
                     kind='CHoCH',
                     direction='bearish',
@@ -505,7 +498,6 @@ def _detect_bos_choch(swing_highs: List[Dict], swing_lows: List[Dict]) -> List[S
                     structure_direction_after=1,
                 ))
                 current_low['_is_choch'] = True
-                current_low['_is_bos'] = False
                 break
 
     # BULLISH CHoCH: HH that breaks LH which created a LL
@@ -536,14 +528,7 @@ def _detect_bos_choch(swing_highs: List[Dict], swing_lows: List[Dict]) -> List[S
             has_ll_after = any(l.get('structure') == 'LL' for l in lows_between)
 
             if has_ll_after:
-                # Remove the BOS structure if it exists
-                if current_high.get('_is_bos'):
-                    structures = [s for s in structures if not (
-                        s.direction == 'bullish' and
-                        s.end_index == current_high['timestamp_index']
-                    )]
-
-                # Add CHoCH structure
+                # Add CHoCH structure (do not remove existing BOS; keep both)
                 structures.append(StructureLine(
                     kind='CHoCH',
                     direction='bullish',
@@ -554,7 +539,6 @@ def _detect_bos_choch(swing_highs: List[Dict], swing_lows: List[Dict]) -> List[S
                     structure_direction_after=2,
                 ))
                 current_high['_is_choch'] = True
-                current_high['_is_bos'] = False
                 break
 
     # Sort structures by end_index (chronological order)

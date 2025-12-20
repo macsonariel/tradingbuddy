@@ -57,6 +57,31 @@ BASE_LOOKBACK_MAP = {
     "1M": 20    # 20 months (was 20)
 }
 
+
+# ============================================================================
+# CANDLE REDUCTION (performance)
+# ============================================================================
+REDUCE_CANDLES_FACTOR = 0.5
+REDUCE_MIN_KEEP = 50
+
+
+def _maybe_reduce_chart(chart_data: Dict[str, Any], factor: float = REDUCE_CANDLES_FACTOR, min_keep: int = REDUCE_MIN_KEEP) -> Dict[str, Any]:
+    try:
+        n = len(chart_data.get("x", []))
+        if n <= min_keep:
+            return chart_data
+        keep = max(int(n * factor), min_keep)
+        new = {}
+        for k, v in chart_data.items():
+            if isinstance(v, list):
+                new[k] = v[-keep:]
+            else:
+                new[k] = v
+        logger.info(f"⏱️ Reduced chart candles from {n} to {keep} for performance (micro scanner)")
+        return new
+    except Exception:
+        return chart_data
+
 # ============================================================================
 # UTILITY FUNCTIONS
 # ============================================================================
@@ -374,6 +399,9 @@ def detect_swings(
     if not validate_chart_data(chart_data, min_candles=10):
         logger.warning("Invalid chart data for swing detection")
         return []
+
+    # Reduce candles for performance on large charts
+    chart_data = _maybe_reduce_chart(chart_data)
 
     # Calculate lookback
     lookback = get_adjusted_swing_lookback(timeframe, sensitivity_factor, volatility_regime)
@@ -720,6 +748,7 @@ def detect_bos_and_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             highs[i]["bos"] = True
             highs[i]["brokenSwingIndex"] = highs[i-1]["_idx"]
             highs[i]["breakLevel"] = highs[i-1]["price"]
+            logger.info(f"✅ [MICRO] Bullish BOS at array idx {highs[i]['_idx']} (breaks idx {highs[i-1]['_idx']})")
     
     # Bearish BOS: LL breaks previous LL
     for i in range(1, len(lows)):
@@ -727,6 +756,7 @@ def detect_bos_and_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             lows[i]["bos"] = True
             lows[i]["brokenSwingIndex"] = lows[i-1]["_idx"]
             lows[i]["breakLevel"] = lows[i-1]["price"]
+            logger.info(f"✅ [MICRO] Bearish BOS at array idx {lows[i]['_idx']} (breaks idx {lows[i-1]['_idx']})")
     
     # ========================================
     # STEP 2: DETECT CHOCH (Reversal)
@@ -768,7 +798,7 @@ def detect_bos_and_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 current_low["choch"] = True
                 current_low["brokenSwingIndex"] = prev_low["_idx"]
                 current_low["breakLevel"] = prev_low["price"]
-                current_low["bos"] = False  # CHoCH takes priority
+                logger.info(f"🔄 [MICRO] Bearish CHOCH at array idx {current_low['_idx']} (breaks HL at idx {prev_low['_idx']})")
                 break  # Found the CHoCH, stop looking
         
         # If no CHoCH found, the BOS flag (if set) remains
@@ -808,7 +838,7 @@ def detect_bos_and_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                 current_high["choch"] = True
                 current_high["brokenSwingIndex"] = prev_high["_idx"]
                 current_high["breakLevel"] = prev_high["price"]
-                current_high["bos"] = False  # CHoCH takes priority
+                logger.info(f"🔄 [MICRO] Bullish CHOCH at array idx {current_high['_idx']} (breaks LH at idx {prev_high['_idx']})")
                 break  # Found the CHoCH, stop looking
         
         # If no CHoCH found, the BOS flag (if set) remains

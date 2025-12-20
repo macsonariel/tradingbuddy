@@ -46,10 +46,22 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
     if (showBreakLines) {
         const breakLinesGroup = swingsGroup.append('g').attr('class', 'break-lines-group');
         
+        // Debug logging
+        const bosOnly = swings.filter(s => s.bos && !s.choch);
+        const chochOnly = swings.filter(s => s.choch);
+        console.log(`🎯 [MICRO] BOS: ${bosOnly.length}, CHoCH: ${chochOnly.length}, Total: ${swings.length}`);
+        
+        let renderedCount = 0;
+        let skippedCount = 0;
+        
         swings.forEach((swing, swingIndex) => {
             // Skip if no break data
-            if (swing.brokenSwingIndex == null) return;
-            if (swing.breakLevel == null) return;
+            if (swing.brokenSwingIndex == null) {
+                return;
+            }
+            if (swing.breakLevel == null) {
+                return;
+            }
             
             // PRIORITY CHECK: CHoCH takes priority over BOS
             let isCHOCH = swing.choch && showCHOCH;
@@ -58,8 +70,18 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
             if (!isCHOCH && !isBOS) return;
             
             // Get the broken swing (start of the horizontal level)
+            // brokenSwingIndex is the position in the swings array
+            if (swing.brokenSwingIndex < 0 || swing.brokenSwingIndex >= swings.length) {
+                console.warn(`⚠️ [MICRO] Invalid brokenSwingIndex ${swing.brokenSwingIndex} for swing at index ${swingIndex}`);
+                skippedCount++;
+                return;
+            }
             const brokenSwing = swings[swing.brokenSwingIndex];
-            if (!brokenSwing || !brokenSwing.timestamp) return;
+            if (!brokenSwing || !brokenSwing.timestamp) {
+                console.warn(`⚠️ [MICRO] No broken swing found at index ${swing.brokenSwingIndex}`);
+                skippedCount++;
+                return;
+            }
             
             // Start: broken swing timestamp
             const startTime = new Date(brokenSwing.timestamp);
@@ -193,7 +215,11 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
                 .attr('stroke-width', 2.5)
                 .attr('opacity', 0.8)
                 .style('pointer-events', 'none');
+            
+            renderedCount++;
         });
+        
+        console.log(`✅ [MICRO] Rendered: ${renderedCount}, Skipped: ${skippedCount}`);
     }
 
     // ========================================

@@ -90,8 +90,12 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
             if (swing.brokenSwingIndex == null || swing.breakLevel == null) return;
 
             const isCHOCH = swing.choch && this.config.showCHOCH;
-            const isBOS = swing.bos && this.config.showBOS && !swing.choch;
+            const isBOS = swing.bos && this.config.showBOS;
             if (!isCHOCH && !isBOS) return;
+
+            // If both are true, CHoCH takes visual priority
+            const renderAsCHOCH = isCHOCH;
+            const renderAsBOS = isBOS && !isCHOCH;
 
             const brokenSwing = swings[swing.brokenSwingIndex];
             if (!brokenSwing || !brokenSwing.timestamp) return;
@@ -103,11 +107,11 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
             const x1 = xScale(startTime);
             const x2 = xScale(endTime);
             const y = yScale(breakLevel);
-            const styling = this.getBreakLineStyling(isCHOCH, isBOS, swing.type);
+            const styling = this.getBreakLineStyling(renderAsCHOCH, renderAsBOS, swing.type);
 
             // Animate horizontal line with fade-in
             const line = breakLinesGroup.append('line')
-                .attr('class', isCHOCH ? 'swing-choch' : 'swing-bos')
+                .attr('class', renderAsCHOCH ? 'swing-choch' : 'swing-bos')
                 .attr('x1', x1)
                 .attr('y1', y)
                 .attr('x2', x1) // Start collapsed
@@ -127,7 +131,7 @@ export class UserMacroSwingRender extends MacroSwingRenderCore {
             // Add tick and label after line is drawn
             setTimeout(() => {
                 this.drawBreakTick(breakLinesGroup, x2, y, swing.type, styling);
-                this.drawBreakLineLabel(breakLinesGroup, swing, x2, y, isCHOCH, styling);
+                this.drawBreakLineLabel(breakLinesGroup, swing, x2, y, renderAsCHOCH, styling);
 
                 // Fade in tick and label
                 breakLinesGroup.selectAll('.break-tick, .break-line-label, .break-line-label-bg')

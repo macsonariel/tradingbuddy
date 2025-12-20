@@ -82,15 +82,25 @@ export class MacroSwingRenderCore extends BaseRender {
     drawBreakLines(swings, chartData, swingsGroup, xScale, yScale) {
         const breakLinesGroup = swingsGroup.append('g').attr('class', 'break-lines-group');
 
+        // Debug: Log BOS/CHoCH counts
+        const bosCount = swings.filter(s => s.bos && !s.choch).length;
+        const chochCount = swings.filter(s => s.choch).length;
+        const bothCount = swings.filter(s => s.bos && s.choch).length;
+        console.log(`📊 Swing break analysis: ${bosCount} BOS-only, ${chochCount} CHoCH (${bothCount} had both flags), ${swings.length} total swings`);
+
         swings.forEach((swing, swingIndex) => {
             // Skip if no break data
             if (swing.brokenSwingIndex == null || swing.breakLevel == null) return;
 
             // PRIORITY: CHoCH takes priority over BOS
             const isCHOCH = swing.choch && this.config.showCHOCH;
-            const isBOS = swing.bos && this.config.showBOS && !swing.choch;
+            const isBOS = swing.bos && this.config.showBOS;
 
             if (!isCHOCH && !isBOS) return;
+
+            // If both are true, CHoCH takes visual priority
+            const renderAsCHOCH = isCHOCH;
+            const renderAsBOS = isBOS && !isCHOCH;
 
             // Get the broken swing (start of horizontal level)
             const brokenSwing = swings[swing.brokenSwingIndex];
@@ -106,11 +116,11 @@ export class MacroSwingRenderCore extends BaseRender {
             const y = yScale(breakLevel);
 
             // Get styling based on type
-            const styling = this.getBreakLineStyling(isCHOCH, isBOS, swing.type);
+            const styling = this.getBreakLineStyling(renderAsCHOCH, renderAsBOS, swing.type);
 
             // Draw the horizontal line
             breakLinesGroup.append('line')
-                .attr('class', isCHOCH ? 'swing-choch' : 'swing-bos')
+                .attr('class', renderAsCHOCH ? 'swing-choch' : 'swing-bos')
                 .attr('x1', x1)
                 .attr('y1', y)
                 .attr('x2', x2)
@@ -124,7 +134,7 @@ export class MacroSwingRenderCore extends BaseRender {
             this.drawBreakTick(breakLinesGroup, x2, y, swing.type, styling);
 
             // Draw label
-            this.drawBreakLineLabel(breakLinesGroup, swing, x2, y, isCHOCH, styling);
+            this.drawBreakLineLabel(breakLinesGroup, swing, x2, y, renderAsCHOCH, styling);
         });
     }
 

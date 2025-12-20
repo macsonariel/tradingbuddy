@@ -2902,14 +2902,39 @@ function initializeRenderModeToggle() {
     console.log('✅ Render mode toggle initialized');
 }
 
+// Profile Dropdown Toggle for Chart
+function initializeProfileDropdown() {
+    const profileToggleChart = document.getElementById('profileToggleChart');
+    const profileDropdownChart = document.getElementById('profileDropdownChart');
+    const profileDropdownContainer = profileToggleChart ? profileToggleChart.closest('.profile-dropdown') : null;
+
+    if (profileToggleChart && profileDropdownChart) {
+        profileToggleChart.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (profileDropdownContainer) {
+                profileDropdownContainer.classList.toggle('active');
+            }
+        });
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function(event) {
+            if (profileDropdownContainer && !profileDropdownContainer.contains(event.target)) {
+                profileDropdownContainer.classList.remove('active');
+            }
+        });
+    }
+}
+
 // Initialize orchestrators and toggle when DOM is ready
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
+        initializeProfileDropdown();
         initializeRenderOrchestrators();
         initializeRenderModeToggle();
     });
 } else {
     // DOM already loaded
+    initializeProfileDropdown();
     initializeRenderOrchestrators();
     initializeRenderModeToggle();
 }

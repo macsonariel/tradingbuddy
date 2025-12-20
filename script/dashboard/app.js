@@ -233,6 +233,36 @@ async function loadView(viewName) {
         // Update active menu items
         updateActiveMenu(viewName);
 
+        // Show/hide top-navbar based on route
+        const topNavbar = document.querySelector('.top-navbar');
+        if (topNavbar) {
+            if (viewName === 'home') {
+                topNavbar.style.display = 'none';
+            } else {
+                topNavbar.style.display = 'block';
+            }
+        }
+
+        // Remove top margin on main-container when route is 'home'
+        const mainContainer = document.querySelector('.main-container');
+        if (mainContainer) {
+            if (viewName === 'home') {
+                mainContainer.style.marginTop = '0';
+            } else {
+                mainContainer.style.marginTop = '';
+            }
+        }
+
+        // Show/hide nav-right based on route
+        const navRight = document.querySelector('.nav-right');
+        if (navRight) {
+            if (viewName === 'home') {
+                navRight.style.display = 'none';
+            } else {
+                navRight.style.display = 'flex';
+            }
+        }
+
         // Save to localStorage
         localStorage.setItem('lastRoute', viewName);
 
@@ -269,6 +299,37 @@ function updateActiveMenu(routeName) {
 document.addEventListener('DOMContentLoaded', function() {
     // Load last visited route or default to home
     const lastRoute = localStorage.getItem('lastRoute') || 'home';
+    
+    // Set initial top-navbar visibility
+    const topNavbar = document.querySelector('.top-navbar');
+    if (topNavbar) {
+        if (lastRoute === 'home') {
+            topNavbar.style.display = 'none';
+        } else {
+            topNavbar.style.display = 'block';
+        }
+    }
+    
+    // Set initial main-container margin
+    const mainContainer = document.querySelector('.main-container');
+    if (mainContainer) {
+        if (lastRoute === 'home') {
+            mainContainer.style.marginTop = '0';
+        } else {
+            mainContainer.style.marginTop = '';
+        }
+    }
+    
+    // Set initial nav-right visibility
+    const navRight = document.querySelector('.nav-right');
+    if (navRight) {
+        if (lastRoute === 'home') {
+            navRight.style.display = 'none';
+        } else {
+            navRight.style.display = 'flex';
+        }
+    }
+    
     loadView(lastRoute);
 
     // Set up route click handlers

@@ -5,9 +5,22 @@
  * Uses Binance API for real-time data
  */
 
-// Import new render architecture
-import { initializeRenderSystem } from '../../backend/chart/renders/init-renders.js';
-import { createChartNarrator } from '../../backend/chart/renders/core/narrator-integration.js';
+// Render modules were removed. Provide lightweight local stubs
+// so the chart can operate without importing deleted modules.
+function initializeRenderSystem() {
+    return { adminOrchestrator: null, userOrchestrator: null };
+}
+
+function createChartNarrator(config = {}, opts = {}) {
+    return {
+        init: async () => {},
+        enable: () => {},
+        disable: () => {},
+        isEnabled: () => false,
+        loadAnalysis: async () => {},
+        updateScales: () => {},
+    };
+}
 
 // Configuration
 let currentSymbol = 'BTCUSDT';
@@ -43,6 +56,9 @@ let detectedMacroSwings = [];
 // Store detected phases
 let detectedPhases = [];
 
+// Store Universal Structure Pipeline data
+let universalStructureData = null;
+
 // Algorithm render toggles - track which renders are enabled
 const renderStates = {
     narrator: false,  // Narrator toggle
@@ -55,6 +71,7 @@ const renderStates = {
     volatility: false,
     momentum: false,
     volume: false,
+    universalStructure: true,  // Enable universal structure by default
     emas: false,
     consolidation: false
 };
@@ -69,6 +86,9 @@ let userOrchestrator = null;
 // Binance API configuration
 const BINANCE_API_BASE = 'https://api.binance.com/api/v3';
 const BINANCE_WS_BASE = 'wss://stream.binance.com:9443/ws';
+
+// Backend API base (use window override if set). Default to uvicorn dev server.
+const BACKEND_API_BASE = (typeof window !== 'undefined' && window.BACKEND_API_BASE) ? window.BACKEND_API_BASE : 'http://127.0.0.1:8000';
 
 // Timeframe mapping to Binance intervals
 const timeframeMap = {
@@ -351,6 +371,12 @@ async function initMarketChart() {
         await waitForIndicatorsAPI();
         setupEventListeners();
         initializeRenderToggles();
+            // Collect and export swings for multiple timeframes when chart loads
+            try {
+                collectAndExportSwings();
+            } catch (e) {
+                console.warn('collectAndExportSwings failed at init:', e);
+            }
     } catch (error) {
         console.error('Failed to initialize market chart:', error);
         // Ensure loading overlay is not left hanging
@@ -1141,6 +1167,65 @@ async function loadHistoricalData() {
         // Draw algorithm renders if enabled
         await updateChartDisplay();
         
+        // Run Universal Structure Pipeline automatically
+        try {
+            if (typeof runUniversalStructurePipeline === 'function') {
+                console.log(`\n🔧 Auto-running Universal Structure Pipeline for ${currentSymbol} @ ${currentTimeframe}...`);
+                const result = await runUniversalStructurePipeline({
+                    symbol: currentSymbol,
+                    current_timeframe: currentTimeframe,
+                    periods: UMA_LOOKBACK_PERIODS
+                });
+                
+                // Store pipeline data globally
+                universalStructureData = result;
+                
+                console.log('\n' + '='.repeat(80));
+                console.log('🎯 UNIVERSAL STRUCTURE PIPELINE RESULTS');
+                console.log('='.repeat(80));
+                console.log(`📊 Symbol: ${currentSymbol}`);
+                console.log(`⏱️  Timeframes: ${result.timeframes_analyzed.join(', ')}`);
+                
+                // Stage 1: Swings
+                console.log('\n[STAGE 1] SWING SCANNER');
+                Object.entries(result.swings_by_timeframe).forEach(([tf, count]) => {
+                    console.log(`  ${tf}: ${count} swings detected`);
+                });
+                
+                // Stage 2: Events  
+                console.log('\n[STAGE 2] EVENT SCANNER');
+                console.log(`  Total events: ${result.events.length}`);
+                result.events.forEach((event, i) => {
+                    console.log(`  ${i + 1}. [${event.timeframe}] ${event.type} ${event.direction} @ ${event.price.toFixed(2)}`);
+                });
+                
+                // Stage 3: Phases
+                console.log('\n[STAGE 3] PHASE ANALYZER');
+                Object.entries(result.phases_by_timeframe).forEach(([tf, phases]) => {
+                    console.log(`  [${tf}] ${phases.length} phase(s)`);
+                    phases.forEach((phase, i) => {
+                        console.log(`    ${i + 1}. ${phase.phase} (conf: ${phase.confidence.toFixed(2)}) - Bull: ${phase.bullish_events} | Bear: ${phase.bearish_events}`);
+                    });
+                });
+                
+                console.log('\n📦 Full pipeline result:', result);
+                console.log('='.repeat(80) + '\n');
+                
+                // Render visualization if enabled
+                if (renderStates.universalStructure && typeof renderUniversalStructure === 'function') {
+                    console.log('🎨 Universal Structure data stored; scheduling redraw for visualization...');
+                    // Trigger a chart redraw so the universal structure renderer runs inside the overlay group
+                    try {
+                        await updateChartDisplay();
+                    } catch (e) {
+                        console.warn('Failed to trigger redraw for Universal Structure visualization:', e);
+                    }
+                }
+            }
+        } catch (error) {
+            console.error('❌ Failed to auto-run Universal Structure Pipeline:', error);
+        }
+        
         // Update narrator's references to latest chart data and scales
         if (chartNarrator) {
             chartNarrator.chartData = chartData;
@@ -1667,17 +1752,17 @@ function handleYAxisZoom(event) {
 function initializeRenderToggles() {
     updateToggleButtonStates();
     
-    document.getElementById('toggleSwings').addEventListener('click', () => toggleRender('swings'));
-    document.getElementById('toggleMacroSwings').addEventListener('click', () => toggleRender('macroSwings'));
-    document.getElementById('toggleMicroSwings').addEventListener('click', () => toggleRender('microSwings'));
-    document.getElementById('togglePhases').addEventListener('click', () => toggleRender('phases'));
-    document.getElementById('toggleKeyLevels').addEventListener('click', () => toggleRender('keyLevels'));
-    document.getElementById('toggleEvents').addEventListener('click', () => toggleRender('events'));
-    document.getElementById('toggleVolatility').addEventListener('click', () => toggleRender('volatility'));
-    document.getElementById('toggleMomentum').addEventListener('click', () => toggleRender('momentum'));
-    document.getElementById('toggleVolume').addEventListener('click', () => toggleRender('volume'));
-    document.getElementById('toggleEMAs').addEventListener('click', () => toggleRender('emas'));
-    document.getElementById('toggleConsolidation').addEventListener('click', () => toggleRender('consolidation'));
+    document.getElementById('toggleSwings').addEventListener('click', (e) => { e.preventDefault(); toggleRender('swings'); });
+    document.getElementById('toggleMacroSwings').addEventListener('click', async (e) => { e.preventDefault(); await toggleRender('macroSwings'); });
+    document.getElementById('toggleMicroSwings').addEventListener('click', (e) => { e.preventDefault(); toggleRender('microSwings'); });
+    document.getElementById('togglePhases').addEventListener('click', (e) => { e.preventDefault(); toggleRender('phases'); });
+    document.getElementById('toggleKeyLevels').addEventListener('click', (e) => { e.preventDefault(); toggleRender('keyLevels'); });
+    document.getElementById('toggleEvents').addEventListener('click', (e) => { e.preventDefault(); toggleRender('events'); });
+    document.getElementById('toggleVolatility').addEventListener('click', (e) => { e.preventDefault(); toggleRender('volatility'); });
+    document.getElementById('toggleMomentum').addEventListener('click', (e) => { e.preventDefault(); toggleRender('momentum'); });
+    document.getElementById('toggleVolume').addEventListener('click', (e) => { e.preventDefault(); toggleRender('volume'); });
+    document.getElementById('toggleEMAs').addEventListener('click', (e) => { e.preventDefault(); toggleRender('emas'); });
+    document.getElementById('toggleConsolidation').addEventListener('click', (e) => { e.preventDefault(); toggleRender('consolidation'); });
     
     // Reset chart button
     document.getElementById('resetChartBtn').addEventListener('click', resetChartToDefault);
@@ -1727,10 +1812,68 @@ function initializeRenderToggles() {
     }
 }
 
+function formatTFKey(tf) {
+    // Keep minute 'm' lowercase to avoid confusion with monthly 'M'
+    if (tf.endsWith('m') && tf !== '1M') return tf;
+    return tf.toUpperCase();
+}
+
+async function collectAndExportSwings() {
+    const tfs = ['1m','5m','15m','30m','1h','4h','1d','1w','1M'];
+
+    const chartPayload = {
+        x: chartData.x,
+        open: chartData.open,
+        high: chartData.high,
+        low: chartData.low,
+        close: chartData.close,
+        volume: chartData.volume || []
+    };
+
+    const swingsByTF = {};
+
+    for (const tf of tfs) {
+        try {
+            const body = JSON.stringify({ chartData: chartPayload, timeframe: tf, sensitivityFactor: 1.0 });
+            const resp = await fetch(`${BACKEND_API_BASE}/api/indicators/swing-detection`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body
+            });
+            if (!resp.ok) {
+                console.warn('Swing detection failed for', tf, resp.statusText);
+                continue;
+            }
+            const data = await resp.json();
+            const key = formatTFKey(tf);
+            // Backend already provides id, timestamp, type, price - just pass through
+            swingsByTF[key] = data || [];
+        } catch (e) {
+            console.error('Error collecting swings for', tf, e);
+        }
+    }
+
+    try {
+        const resp = await fetch(`${BACKEND_API_BASE}/api/indicators/export-swings`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ swings: swingsByTF })
+        });
+        if (!resp.ok) {
+            console.warn('Export swings failed:', await resp.text());
+        } else {
+            const result = await resp.json();
+            console.log('Swings exported:', result);
+        }
+    } catch (e) {
+        console.error('Export swings request failed:', e);
+    }
+}
+
 /**
  * Toggle render state for an algorithm
  */
-function toggleRender(algoName) {
+async function toggleRender(algoName) {
     renderStates[algoName] = !renderStates[algoName];
     updateToggleButtonStates();
     
@@ -1740,6 +1883,7 @@ function toggleRender(algoName) {
         updateChartDisplay();
     }
 }
+
 
 /**
  * Update toggle button visual states
@@ -1845,6 +1989,10 @@ async function updateChartDisplayImmediate() {
     
     if (renderStates.phases) {
         promises.push(detectAndDrawPhases(overlay));
+    }
+
+    if (renderStates.universalStructure) {
+        promises.push(detectAndDrawUniversalStructure(overlay));
     }
     
     if (renderStates.keyLevels) {
@@ -1994,6 +2142,31 @@ function setupEventListeners() {
                     const result = await chartNarrator.loadAnalysis(currentSymbol, currentTimeframe, { swingOnly: true });
                     console.log('✅ Narrator activated successfully');
                     console.log('📊 Narrator result:', result);
+                    // Trigger server-side scanner summary generation
+                    try {
+                        console.log('🔁 Requesting server scanner summary...');
+                        // Call backend API (not the static live-server)
+                        const backendBase = window.__BACKEND_BASE__ || 'http://localhost:8000';
+                        const resp = await fetch(`${backendBase}/api/summarize-scanners`, { method: 'POST' });
+                        const json = await (resp.ok ? resp.json() : Promise.resolve({ status: 'error', http: resp.status }));
+                        console.log('📄 Summarize scanners response:', json);
+                        if (json && json.status === 'ok') {
+                            // Optionally fetch the generated summary and log first lines
+                            try {
+                                const sumResp = await fetch(`${backendBase}/backend/chart/summary/sum.txt`);
+                                if (sumResp.ok) {
+                                    const txt = await sumResp.text();
+                                    console.log('📄 sum.txt (head):', txt.split('\n').slice(0,20).join('\n'));
+                                } else {
+                                    console.warn('Could not fetch sum.txt from server');
+                                }
+                            } catch (err) {
+                                console.warn('Error fetching sum.txt:', err);
+                            }
+                        }
+                    } catch (err) {
+                        console.warn('Failed to request scanner summary:', err);
+                    }
                 } catch (error) {
                     console.error('❌ Failed to activate narrator:', error);
                     console.error('Error stack:', error.stack);
@@ -2043,7 +2216,26 @@ function setupEventListeners() {
                         current_timeframe: tf,
                         periods: UMA_LOOKBACK_PERIODS
                     });
-                    console.log('✅ Universal Market Analysis result:', analysis);
+                    
+                    console.log('\n' + '='.repeat(80));
+                    console.log('✅ UNIVERSAL MARKET ANALYSIS COMPLETE');
+                    console.log('='.repeat(80));
+                    console.log(`📊 Symbol: ${symbol} | Timeframe: ${tf}`);
+                    console.log(`📈 Analyzed Timeframes: ${Object.keys(analysis.timeframes || {}).join(', ')}`);
+                    
+                    // Log each timeframe's analysis
+                    if (analysis.timeframes) {
+                        Object.entries(analysis.timeframes).forEach(([timeframe, tfData]) => {
+                            console.log(`\n[${timeframe.toUpperCase()}] ${tfData.trend_direction || 'UNKNOWN'} (strength: ${tfData.trend_strength || 0})`);
+                            console.log(`  Swings: ${tfData.swings_count || 0} | Events: ${tfData.events_count || 0} | Levels: ${tfData.levels_count || 0}`);
+                            console.log(`  Macro: ${tfData.macro_trend_direction || 'UNKNOWN'} (${tfData.macro_trend_strength || 0})`);
+                            console.log(`  Micro: ${tfData.micro_trend_direction || 'UNKNOWN'} (${tfData.micro_trend_strength || 0})`);
+                        });
+                    }
+                    
+                    console.log('\n📊 Complete analysis object:', analysis);
+                    console.log('='.repeat(80) + '\n');
+                    
                     // Optional: later we can surface this in a dedicated UI panel
                 } catch (error) {
                     console.error('❌ Failed to run Universal Market Analyzer:', error);
@@ -2055,6 +2247,16 @@ function setupEventListeners() {
             runAnalyzerBtn.disabled = true;
             runAnalyzerBtn.title = 'Waiting for indicators-api.js to load...';
         }
+    }
+    
+    // Universal Structure Pipeline - Now runs automatically on chart load
+    // Button listener disabled - pipeline runs after chart data is fetched
+    const runPipelineBtn = document.getElementById('runPipelineBtn');
+    if (runPipelineBtn) {
+        // Disable button since pipeline runs automatically
+        runPipelineBtn.disabled = true;
+        runPipelineBtn.title = 'Pipeline runs automatically on chart load';
+        console.log('ℹ️  Universal Structure Pipeline runs automatically on chart load');
     }
 
     // Start/Stop, Reset, and Zoom buttons removed from UI
@@ -2803,6 +3005,27 @@ async function detectAndDrawPhases(overlay) {
     }
 }
 
+async function detectAndDrawUniversalStructure(overlay) {
+    if (!renderStates.universalStructure) return;
+
+    if (!universalStructureData) return;
+
+    try {
+        // Render phases and events from the stored pipeline data
+        if (typeof renderUniversalStructure === 'function') {
+            renderUniversalStructure(universalStructureData, chartData, overlay, xScale, yScale, {
+                selectedTimeframe: currentTimeframe,
+                showSwings: true,
+                showEvents: false,
+                showPhases: false,
+                clearExisting: true
+            });
+        }
+    } catch (err) {
+        console.error('Error rendering universal structure:', err);
+    }
+}
+
 async function detectAndDrawKeyLevels(overlay) {
     // Check if rendering is enabled
     if (!renderStates.keyLevels) {
@@ -3042,12 +3265,9 @@ async function detectAndDrawConsolidation(overlay) {
  * Initialize render orchestrators (Admin and User)
  */
 function initializeRenderOrchestrators() {
-    // Use the imported initialization system
-    const renderSystem = initializeRenderSystem();
-
-    // Assign to global variables
-    adminOrchestrator = renderSystem.adminOrchestrator;
-    userOrchestrator = renderSystem.userOrchestrator;
+    // No-op: render orchestrators removed from repository.
+    adminOrchestrator = null;
+    userOrchestrator = null;
 }
 
 /**

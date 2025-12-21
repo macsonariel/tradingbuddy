@@ -67,11 +67,13 @@ const routes = {
     },
     'journal': {
         title: 'Journal',
-        fragment: '../../html/fragments/journal.html',
-        onLoad: () => {
-            // Journal will be initialized by the fragment's script
-            console.log('Journal fragment loaded');
-        }
+        content: `
+            <div class="view-container">
+                <h1 class="view-title">Trading Journal</h1>
+                <p class="view-subtitle">Your journaling dashboard.</p>
+                <p style="color: var(--text-secondary); margin-top: 1rem;">Track your trades, analyze performance, and improve your strategy.</p>
+            </div>
+        `
     },
     'watchlist': {
         title: 'Watchlist',

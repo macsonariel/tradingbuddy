@@ -337,7 +337,7 @@ header h1 {
     font-size: 14px;
 }
 
-.render-mode-control input[type="checkbox"]:not(:checked) + span::after {
+.render-mode-control input[type="checkbox"]:not(:checked)+span::after {
     content: '⚡';
 }
 
@@ -667,7 +667,8 @@ header h1 {
     height: 100%;
     display: block;
     position: relative;
-    z-index: 1; /* Ensure chart SVG is above background but below canvas overlays */
+    z-index: 1;
+    /* Ensure chart SVG is above background but below canvas overlays */
 }
 
 .indicator-panel {
@@ -763,8 +764,10 @@ header h1 {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    z-index: 9999; /* Very high to overlay everything when shown */
-    pointer-events: none; /* Don't block interactions when hidden */
+    z-index: 9999;
+    /* Very high to overlay everything when shown */
+    pointer-events: none;
+    /* Don't block interactions when hidden */
 }
 
 .loading-overlay.hidden {
@@ -782,7 +785,9 @@ header h1 {
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .loading-overlay p {
@@ -1087,6 +1092,7 @@ header h1 {
         transform: translateX(100%);
         opacity: 0;
     }
+
     to {
         transform: translateX(0);
         opacity: 1;
@@ -1181,6 +1187,7 @@ header h1 {
    ============================================ */
 
 @media (max-width: 1024px) {
+
     .left-panel,
     .right-panel {
         width: 240px;
@@ -1267,6 +1274,7 @@ header h1 {
    ============================================ */
 
 @media print {
+
     header,
     .secondary-toolbar,
     .status-bar,
@@ -1288,6 +1296,7 @@ header h1 {
         height: 100vh;
     }
 }
+
 /* ============================================
    OPTIMIZED CANVAS RENDERING LAYERS
    ============================================ */

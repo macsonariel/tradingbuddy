@@ -48,6 +48,7 @@ class ImpulseConsolidationPhase:
             'end_idx': self.end_idx,
             'start_time': self.start_time,
             'end_time': self.end_time,
+            'timestamp': self.start_time,
             'start_price': self.start_price,
             'end_price': self.end_price,
             'high': self.high,

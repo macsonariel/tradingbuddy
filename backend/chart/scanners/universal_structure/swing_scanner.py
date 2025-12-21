@@ -4,8 +4,291 @@ Complete rewrite with robust error handling and fixed logic
 
 Features:
 - Robust None/type checking throughout
-- Fixed swing invalidation logic (ATR-based, not overly aggressive)
-- Proper BOS/CHOCH attribution
+- Adaptive lookback periods by timeframe
+- Multi-timeframe support with candle aggregation
+- Alternating swing validation
+- Market structure classification (HH, HL, LH, LL)
+
+Version: 2.0 (Complete Rewrite)
+Author: Rewritten with comprehensive fixes
+"""
+
+from typing import Dict, List, Optional, Any, Tuple, Union
+import math
+import logging
+import json
+import os
+from datetime import datetime
+
+logger = logging.getLogger(__name__)
+
+# ============================================================================
+# CONSTANTS
+# ============================================================================
+
+TIMEFRAME_TO_MINUTES = {
+    "1m": 1,
+    "5m": 5,
+    "15m": 15,
+    "30m": 30,
+    "1h": 60,
+    "2h": 120,
+    "4h": 240,
+    "6h": 360,
+    "12h": 720,
+    "1d": 1440,
+    "1w": 10080,
+    "1M": 43200
+}
+
+
+# Improved lookback periods (from analysis)
+BASE_LOOKBACK_MAP = {
+    "1m": 5,    # 5 minutes minimum (was 2 - too sensitive)
+    "5m": 6,    # 30 minutes (was 3)
+    "15m": 8,   # 2 hours (was 4)
+    "30m": 9,   # 4.5 hours
+    "1h": 10,   # 10 hours (was 5)
+    "2h": 11,   # 22 hours
+    "4h": 12,   # 2 days (was 7)
+    "6h": 13,   # 3+ days
+    "12h": 14,  # 7 days
+    "1d": 15,   # 2+ weeks (was 10)
+    "1w": 18,   # 4+ months (was 14)
+    "1M": 20    # 20 months (was 20)
+}
+
+
+# ============================================================================
+# CANDLE REDUCTION (performance)
+# ============================================================================
+REDUCE_CANDLES_FACTOR = 0.5
+REDUCE_MIN_KEEP = 50
+
+
+def _maybe_reduce_chart(chart_data: Dict[str, Any], factor: float = REDUCE_CANDLES_FACTOR, min_keep: int = REDUCE_MIN_KEEP) -> Dict[str, Any]:
+    try:
+        n = len(chart_data.get("x", []))
+        if n <= min_keep:
+            return chart_data
+        keep = max(int(n * factor), min_keep)
+        new = {}
+        for k, v in chart_data.items():
+            if isinstance(v, list):
+                new[k] = v[-keep:]
+            else:
+                new[k] = v
+        logger.info(f"⏱️ Reduced chart candles from {n} to {keep} for performance")
+        return new
+    except Exception:
+        return chart_data
+
+# ============================================================================
+# UTILITY FUNCTIONS
+# ============================================================================
+
+def validate_chart_data(chart_data: Dict[str, Any], min_candles: int = 5) -> bool:
+    """
+    Validate chart data has required fields and sufficient data
+    """
+    if not chart_data or not isinstance(chart_data, dict):
+        return False
+    required_fields = ["x", "open", "high", "low", "close"]
+    for field in required_fields:
+        if field not in chart_data:
+            return False
+        if not isinstance(chart_data[field], list):
+            return False
+        if len(chart_data[field]) < min_candles:
+            return False
+    lengths = [len(chart_data[field]) for field in required_fields]
+    if len(set(lengths)) > 1:
+        logger.warning(f"Chart data arrays have mismatched lengths: {lengths}")
+        return False
+    return True
+
+
+def validate_swing(swing: Dict[str, Any]) -> bool:
+    if not swing or not isinstance(swing, dict):
+        return False
+    if "type" not in swing or swing["type"] not in ["high", "low"]:
+        return False
+    if "index" not in swing or swing["index"] is None:
+        return False
+    if not isinstance(swing["index"], int) or swing["index"] < 0:
+        return False
+    if "price" not in swing or swing["price"] is None:
+        return False
+    if not isinstance(swing["price"], (int, float)) or swing["price"] <= 0:
+        return False
+    if "timestamp" in swing and swing["timestamp"] is None:
+        pass
+    return True
+
+
+# ============================================================================
+# LOOKBACK CALCULATION
+# ============================================================================
+
+def get_swing_lookback(timeframe: str) -> int:
+    return BASE_LOOKBACK_MAP.get(timeframe, 10)
+
+
+def get_adjusted_swing_lookback(
+    timeframe: str,
+    sensitivity_factor: float = 1.0,
+    volatility_regime: str = "normal"
+) -> int:
+    base_lookback = get_swing_lookback(timeframe)
+    adjusted = base_lookback / sensitivity_factor
+    volatility_multipliers = {
+        "compression": 0.8,
+        "normal": 1.0,
+        "expansion": 1.2
+    }
+    vol_mult = volatility_multipliers.get(volatility_regime, 1.0)
+    adjusted *= vol_mult
+    return max(2, int(adjusted))
+
+
+# ============================================================================
+# CORE SWING DETECTION
+# ============================================================================
+
+def is_inside_bar(chart_data: Dict[str, Any], index: int) -> bool:
+    if index < 1 or index >= len(chart_data["high"]):
+        return False
+    try:
+        return (chart_data["high"][index] < chart_data["high"][index - 1] and
+                chart_data["low"][index] > chart_data["low"][index - 1])
+    except (IndexError, TypeError):
+        return False
+
+
+def is_swing_high_formed(chart_data: Dict[str, Any], offset0: int, offset1: int, offset2: int) -> bool:
+    try:
+        if offset0 < 0 or offset1 < 0 or offset2 < 0:
+            return False
+        if offset2 >= len(chart_data["high"]):
+            return False
+        return (chart_data["high"][offset0] < chart_data["high"][offset1] and
+                chart_data["high"][offset1] > chart_data["high"][offset2])
+    except (IndexError, TypeError):
+        return False
+
+
+def is_swing_low_formed(chart_data: Dict[str, Any], offset0: int, offset1: int, offset2: int) -> bool:
+    try:
+        if offset0 < 0 or offset1 < 0 or offset2 < 0:
+            return False
+        if offset2 >= len(chart_data["low"]):
+            return False
+        return (chart_data["low"][offset0] > chart_data["low"][offset1] and
+                chart_data["low"][offset1] < chart_data["low"][offset2])
+    except (IndexError, TypeError):
+        return False
+
+
+def find_highest_in_range(chart_data: Dict[str, Any], start: int, end: int) -> Tuple[int, float]:
+    highest_price = float('-inf')
+    highest_index = start
+    for i in range(start, min(end + 1, len(chart_data["high"]))):
+        try:
+            if chart_data["high"][i] > highest_price:
+                highest_price = chart_data["high"][i]
+                highest_index = i
+        except (IndexError, TypeError):
+            continue
+    return highest_index, highest_price
+
+
+def find_lowest_in_range(chart_data: Dict[str, Any], start: int, end: int) -> Tuple[int, float]:
+    lowest_price = float('inf')
+    lowest_index = start
+    for i in range(start, min(end + 1, len(chart_data["low"]))):
+        try:
+            if chart_data["low"][i] < lowest_price:
+                lowest_price = chart_data["low"][i]
+                lowest_index = i
+        except (IndexError, TypeError):
+            continue
+    return lowest_index, lowest_price
+
+
+def detect_swings(
+    chart_data: Dict[str, Any],
+    timeframe: str,
+    sensitivity_factor: float = 1.0,
+    volatility_regime: str = "normal"
+) -> List[Dict[str, Any]]:
+    if not validate_chart_data(chart_data, min_candles=10):
+        logger.warning("Invalid chart data for swing detection")
+        return []
+    chart_data = _maybe_reduce_chart(chart_data)
+    lookback = get_adjusted_swing_lookback(timeframe, sensitivity_factor, volatility_regime)
+    swings = []
+    n = len(chart_data["x"])
+    offset1 = -1
+    offset2 = -1
+    prev_offset1 = -1
+    prev_offset2 = -1
+    for i in range(n):
+        is_inside = is_inside_bar(chart_data, i)
+        if not is_inside:
+            if prev_offset1 >= 0 and prev_offset2 >= 0:
+                if is_swing_high_formed(chart_data, i, prev_offset1, prev_offset2):
+                    range_start = max(0, prev_offset2)
+                    range_end = min(n - 1, i)
+                    highest_idx, highest_price = find_highest_in_range(chart_data, range_start, range_end)
+                    if highest_idx >= 0 and highest_idx < len(chart_data["high"]):
+                        highest_price = chart_data["high"][highest_idx]
+                    else:
+                        highest_idx = prev_offset1
+                        highest_price = chart_data["high"][prev_offset1] if prev_offset1 < len(chart_data["high"]) else 0
+                    swing = {
+                        "type": "high",
+                        "index": highest_idx,
+                        "price": highest_price,
+                        "timestamp": chart_data["x"][highest_idx] if highest_idx < len(chart_data["x"]) else None,
+                        "lookback": lookback,
+                        "pivot_index": prev_offset1
+                    }
+                    swings.append(swing)
+                if is_swing_low_formed(chart_data, i, prev_offset1, prev_offset2):
+                    range_start = max(0, prev_offset2)
+                    range_end = min(n - 1, i)
+                    lowest_idx, lowest_price = find_lowest_in_range(chart_data, range_start, range_end)
+                    if lowest_idx >= 0 and lowest_idx < len(chart_data["low"]):
+                        lowest_price = chart_data["low"][lowest_idx]
+                    else:
+                        lowest_idx = prev_offset1
+                        lowest_price = chart_data["low"][prev_offset1] if prev_offset1 < len(chart_data["low"]) else 0
+                    swing = {
+                        "type": "low",
+                        "index": lowest_idx,
+                        "price": lowest_price,
+                        "timestamp": chart_data["x"][lowest_idx] if lowest_idx < len(chart_data["x"]) else None,
+                        "lookback": lookback,
+                        "pivot_index": prev_offset1
+                    }
+                    swings.append(swing)
+            prev_offset2 = offset2
+            prev_offset1 = offset1
+            offset2 = offset1
+            offset1 = i
+    logger.info(f"Detected {len(swings)} raw swings (lookback={lookback})")
+    return swings
+
+
+# (rest of file continues with same logic: filter_alternating_swings,
+# determine_market_structure, detect_swing_structure, export_swings_as_strings)
+
+"""
+Swing Detection and Market Structure Analysis
+Complete rewrite with robust error handling and fixed logic
+
+Features:
+- Robust None/type checking throughout
 - Adaptive lookback periods by timeframe
 - Multi-timeframe support with candle aggregation
 - Alternating swing validation
@@ -134,46 +417,9 @@ def validate_swing(swing: Dict[str, Any]) -> bool:
     return True
 
 
-def safe_get_atr(chart_data: Dict[str, Any], index: int, window: int = 14) -> float:
-    """
-    Safely calculate ATR with fallback
-    
-    Args:
-        chart_data: Chart data
-        index: Current index
-        window: ATR window
-    
-    Returns:
-        ATR value or fallback based on price
-    """
-    try:
-        from backend.chart.scanners.volatility_scanner import average_true_range
-
-        atr_values = average_true_range(chart_data, window)
-
-        if atr_values and len(atr_values) > 0:
-            if 0 <= index < len(atr_values):
-                atr = atr_values[index]
-                if atr and atr > 0:
-                    return atr
-
-            # Use last valid ATR
-            for i in range(len(atr_values) - 1, -1, -1):
-                if atr_values[i] and atr_values[i] > 0:
-                    return atr_values[i]
-    except Exception as e:
-        logger.warning(f"ATR calculation failed: {e}")
-    
-    # Fallback: 1% of current price
-    if "close" in chart_data and index < len(chart_data["close"]):
-        return chart_data["close"][index] * 0.01
-    
-    return 1.0  # Last resort
-
-
 def get_next_higher_timeframe(current_tf: str) -> Optional[str]:
     """
-    Get the next higher timeframe for macro swing detection
+    Get the next higher timeframe for swing detection
     
     Args:
         current_tf: Current timeframe (e.g., '1h', '4h', '1d')
@@ -333,48 +579,6 @@ def aggregate_candles(
     return aggregated
 
 
-def refine_swing_indices(
-    swings: List[Dict[str, Any]],
-    chart_data: Dict[str, Any],
-    index_map: Dict[int, List[int]]
-) -> List[Dict[str, Any]]:
-    """
-    Refine swing indices by snapping them to the actual high/low within the aggregated range
-    
-    Args:
-        swings: List of swings detected on aggregated data
-        chart_data: Original (lower timeframe) chart data
-        index_map: Mapping from aggregated index to original indices
-        
-    Returns:
-        List of swings with refined indices and prices
-    """
-    for swing in swings:
-        agg_index = swing.get("index")
-        if agg_index is not None and agg_index in index_map:
-            original_indices = index_map[agg_index]
-            if not original_indices:
-                continue
-                
-            swing_type = swing.get("type")
-            start_idx = original_indices[0]
-            end_idx = original_indices[-1]
-            
-            if swing_type == "high":
-                best_idx, max_high = find_highest_in_range(chart_data, start_idx, end_idx)
-                swing["index"] = best_idx
-                swing["price"] = max_high
-                swing["timestamp"] = chart_data["x"][best_idx]
-                
-            elif swing_type == "low":
-                best_idx, min_low = find_lowest_in_range(chart_data, start_idx, end_idx)
-                swing["index"] = best_idx
-                swing["price"] = min_low
-                swing["timestamp"] = chart_data["x"][best_idx]
-                
-    return swings
-
-
 # ============================================================================
 # CORE SWING DETECTION
 # ============================================================================
@@ -506,7 +710,6 @@ def detect_swings(
     chart_data: Dict[str, Any],
     timeframe: str,
     sensitivity_factor: float = 1.0,
-    is_micro: bool = False,
     volatility_regime: str = "normal"
 ) -> List[Dict[str, Any]]:
     """
@@ -519,7 +722,6 @@ def detect_swings(
         chart_data: Chart data with x, open, high, low, close arrays
         timeframe: Current timeframe (1m, 5m, 1h, etc.)
         sensitivity_factor: Sensitivity multiplier (default: 1.0)
-        is_micro: If True, use smaller lookback for micro swings
         volatility_regime: Volatility state for adaptive lookback
 
     Returns:
@@ -530,11 +732,7 @@ def detect_swings(
         return []
 
     # Calculate lookback
-    if is_micro:
-        base_lookback = get_adjusted_swing_lookback(timeframe, sensitivity_factor, volatility_regime)
-        lookback = max(2, int(base_lookback * 0.5))  # Micro uses 50% of base
-    else:
-        lookback = get_adjusted_swing_lookback(timeframe, sensitivity_factor, volatility_regime)
+    lookback = get_adjusted_swing_lookback(timeframe, sensitivity_factor, volatility_regime)
 
     swings = []
     n = len(chart_data["x"])
@@ -583,7 +781,6 @@ def detect_swings(
                         "index": highest_idx,
                         "price": highest_price,
                         "timestamp": chart_data["x"][highest_idx] if highest_idx < len(chart_data["x"]) else None,
-                        "swingType": "micro" if is_micro else "macro",
                         "lookback": lookback,
                         "pivot_index": prev_offset1  # Original pivot point for reference
                     }
@@ -616,7 +813,6 @@ def detect_swings(
                         "index": lowest_idx,
                         "price": lowest_price,
                         "timestamp": chart_data["x"][lowest_idx] if lowest_idx < len(chart_data["x"]) else None,
-                        "swingType": "micro" if is_micro else "macro",
                         "lookback": lookback,
                         "pivot_index": prev_offset1  # Original pivot point for reference
                     }
@@ -631,151 +827,8 @@ def detect_swings(
             offset2 = offset1
             offset1 = i
 
-    logger.info(f"Detected {len(swings)} raw swings (lookback={lookback}, is_micro={is_micro})")
+    logger.info(f"Detected {len(swings)} raw swings (lookback={lookback})")
     return swings
-
-
-# ============================================================================
-# INTERNAL/EXTERNAL SWING FILTERING
-# ============================================================================
-
-def filter_internal_swings(
-    micro_swings: List[Dict[str, Any]],
-    macro_swings: List[Dict[str, Any]],
-    chart_data: Dict[str, Any]
-) -> List[Dict[str, Any]]:
-    """
-    Filter micro swings to only include those that are internal to macro swings.
-    
-    A micro swing is considered "internal" if it occurs between two consecutive
-    macro swings of opposite types (high between two lows, or low between two highs).
-    This ensures micro swings represent internal structure within the macro trend.
-    
-    Args:
-        micro_swings: List of detected micro swings
-        macro_swings: List of detected macro swings (external structure)
-        chart_data: Chart data for price validation
-    
-    Returns:
-        Filtered list of micro swings that are internal to macro structure
-    """
-    if not micro_swings or not macro_swings or len(macro_swings) < 2:
-        return micro_swings
-    
-    # Sort macro swings by index to ensure proper ordering
-    sorted_macro = sorted(macro_swings, key=lambda s: s.get("index", 0))
-    
-    internal_swings = []
-    
-    for micro_swing in micro_swings:
-        micro_idx = micro_swing.get("index", -1)
-        micro_type = micro_swing.get("type", "")
-        
-        if micro_idx < 0:
-            continue
-        
-        # Find the macro swings that bracket this micro swing
-        prev_macro = None
-        next_macro = None
-        
-        for i, macro_swing in enumerate(sorted_macro):
-            macro_idx = macro_swing.get("index", -1)
-            
-            if macro_idx < 0:
-                continue
-            
-            if macro_idx < micro_idx:
-                prev_macro = macro_swing
-            elif macro_idx > micro_idx and next_macro is None:
-                next_macro = macro_swing
-                break
-        
-        # A micro swing is internal if:
-        # 1. It's between two macro swings (has both prev and next)
-        # 2. The micro swing type is opposite to at least one of the macro swings
-        #    (e.g., micro high between two macro lows, or micro low between two macro highs)
-        is_internal = False
-        
-        if prev_macro and next_macro:
-            prev_type = prev_macro.get("type", "")
-            next_type = next_macro.get("type", "")
-            
-            # Micro swing is internal if it's opposite to the surrounding macro swings
-            # This means it's a correction/pullback within the macro trend
-            if micro_type == "high" and (prev_type == "low" or next_type == "low"):
-                is_internal = True
-            elif micro_type == "low" and (prev_type == "high" or next_type == "high"):
-                is_internal = True
-        elif prev_macro:
-            # If only previous macro exists, check if micro is opposite type
-            prev_type = prev_macro.get("type", "")
-            if micro_type != prev_type:
-                is_internal = True
-        elif next_macro:
-            # If only next macro exists, check if micro is opposite type
-            next_type = next_macro.get("type", "")
-            if micro_type != next_type:
-                is_internal = True
-        
-        if is_internal:
-            internal_swings.append(micro_swing)
-    
-    logger.info(f"Filtered {len(micro_swings)} micro swings to {len(internal_swings)} internal swings")
-    return internal_swings
-
-
-# ============================================================================
-# SWING INVALIDATION (FIXED LOGIC)
-# ============================================================================
-
-def should_invalidate_swing(
-    new_swing: Dict[str, Any],
-    old_swing: Dict[str, Any],
-    chart_data: Dict[str, Any],
-    atr_multiplier: float = 1.0
-) -> bool:
-    """
-    Determine if new swing should invalidate old swing
-    
-    FIXED LOGIC:
-    - Only invalidate if swings are VERY close (within ATR threshold)
-    - AND new swing is more extreme
-    - Does NOT invalidate distant swings (they're part of trend)
-    
-    Args:
-        new_swing: New swing that might invalidate old swing
-        old_swing: Existing swing that might be invalidated
-        chart_data: Chart data for ATR calculation
-        atr_multiplier: Multiplier for ATR threshold (default: 1.0)
-    
-    Returns:
-        True if old swing should be invalidated
-    """
-    # Validate both swings
-    if not validate_swing(new_swing) or not validate_swing(old_swing):
-        return False
-    
-    # Must be same type
-    if new_swing["type"] != old_swing["type"]:
-        return False
-    
-    # Calculate ATR at new swing location
-    atr = safe_get_atr(chart_data, new_swing["index"])
-    threshold = atr * atr_multiplier
-    
-    # Calculate price distance
-    price_distance = abs(new_swing["price"] - old_swing["price"])
-    
-    # Only invalidate if very close
-    if price_distance < threshold:
-        # Check if new swing is more extreme
-        if new_swing["type"] == "low":
-            return new_swing["price"] < old_swing["price"]  # New is lower
-        else:  # high
-            return new_swing["price"] > old_swing["price"]  # New is higher
-    
-    # Don't invalidate distant swings
-    return False
 
 
 # ============================================================================
@@ -790,13 +843,12 @@ def filter_alternating_swings(
     Filter swings to ensure alternating highs/lows
     
     FIXED LOGIC:
-    - Uses ATR-based invalidation (not overly aggressive)
     - Preserves trend structure
     - Properly handles consecutive same-type swings
     
     Args:
         swings: List of raw swings
-        chart_data: Chart data for ATR calculation
+        chart_data: Chart data
     
     Returns:
         Filtered list of alternating swings
@@ -822,14 +874,15 @@ def filter_alternating_swings(
             if validated and validated[-1]["type"] == "high":
                 prev_swing = validated[-1]
                 
-                # Use ATR-based invalidation
-                if should_invalidate_swing(swing, prev_swing, chart_data):
-                    # New high invalidates previous high
+                # FIXED: Always keep the HIGHER of the two consecutive highs
+                # to ensure proper alternation (was skipping, leaving duplicates)
+                if swing["price"] > prev_swing["price"]:
+                    # New high is higher - replace previous
                     validated.pop()
                     validated.append(swing)
                     last_high = swing
                 else:
-                    # Swings not close enough - skip this one
+                    # Previous high is higher - keep it, skip new one
                     continue
             else:
                 # No consecutive high issue
@@ -841,14 +894,15 @@ def filter_alternating_swings(
             if validated and validated[-1]["type"] == "low":
                 prev_swing = validated[-1]
                 
-                # Use ATR-based invalidation
-                if should_invalidate_swing(swing, prev_swing, chart_data):
-                    # New low invalidates previous low
+                # FIXED: Always keep the LOWER of the two consecutive lows
+                # to ensure proper alternation (was skipping, leaving duplicates)
+                if swing["price"] < prev_swing["price"]:
+                    # New low is lower - replace previous
                     validated.pop()
                     validated.append(swing)
                     last_low = swing
                 else:
-                    # Swings not close enough - skip this one
+                    # Previous low is lower - keep it, skip new one
                     continue
             else:
                 # No consecutive low issue
@@ -910,166 +964,6 @@ def determine_market_structure(swings: List[Dict[str, Any]]) -> List[Dict[str, A
 
 
 # ============================================================================
-# BOS/CHOCH DETECTION (FIXED ATTRIBUTION)
-# ============================================================================
-
-
-def detect_bos_and_choch(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """
-    CORRECTED BOS/CHOCH Detection with Proper Logic
-    
-    BOS (Break of Structure) = Continuation
-    - HH breaks previous HH in uptrend
-    - LL breaks previous LL in downtrend
-    
-    CHoCH (Change of Character) = Reversal
-    - LL that breaks the HL which PRECEDED and ENABLED a HH (uptrend break)
-    - HH that breaks the LH which PRECEDED and ENABLED a LL (downtrend break)
-    
-    CRITICAL RULE (from user feedback):
-    For CHoCH, the broken swing must have been followed by at least one
-    continuation move (HH after HL, or LL after LH) before the reversal.
-    
-    Example: HH, HL, HH, HL, HH, LL
-    - The LL must break the HL that CREATED one of the HHs
-    - Not just any HL in the sequence
-    
-    Args:
-        swings: List of swings with structure labels
-    
-    Returns:
-        Swings with bos/choch flags and break data
-    """
-    if len(swings) < 4:
-        return swings
-    
-    # Initialize
-    for swing in swings:
-        swing["bos"] = False
-        swing["choch"] = False
-        swing["brokenSwingIndex"] = None
-        swing["breakLevel"] = None
-    
-    # Add index tracking
-    for idx, swing in enumerate(swings):
-        swing["_idx"] = idx
-    
-    highs = [s for s in swings if s["type"] == "high"]
-    lows = [s for s in swings if s["type"] == "low"]
-    
-    # ========================================
-    # STEP 1: DETECT BOS (Continuation)
-    # ========================================
-    
-    # Bullish BOS: HH breaks previous HH
-    for i in range(1, len(highs)):
-        if highs[i].get("structure") == "HH":
-            highs[i]["bos"] = True
-            highs[i]["brokenSwingIndex"] = highs[i-1]["_idx"]
-            highs[i]["breakLevel"] = highs[i-1]["price"]
-    
-    # Bearish BOS: LL breaks previous LL
-    for i in range(1, len(lows)):
-        if lows[i].get("structure") == "LL":
-            lows[i]["bos"] = True
-            lows[i]["brokenSwingIndex"] = lows[i-1]["_idx"]
-            lows[i]["breakLevel"] = lows[i-1]["price"]
-    
-    # ========================================
-    # STEP 2: DETECT CHOCH (Reversal)
-    # CHoCH overrides BOS
-    # ========================================
-    
-    # BEARISH CHoCH: LL that breaks HL which created a HH
-    for i in range(len(lows)):
-        current_low = lows[i]
-        
-        # Only process LL structures
-        if current_low.get("structure") != "LL":
-            continue
-        
-        # Look backwards for HLs that this LL might be breaking
-        for j in range(i-1, -1, -1):
-            prev_low = lows[j]
-            
-            # Skip if not HL
-            if prev_low.get("structure") != "HL":
-                continue
-            
-            # Does this LL break below this HL?
-            if current_low["price"] >= prev_low["price"]:
-                continue  # Doesn't break this HL
-            
-            # KEY CHECK: Was this HL followed by at least one HH?
-            # Find all highs between this HL and current LL
-            highs_between = [
-                h for h in highs
-                if h["_idx"] > prev_low["_idx"] and h["_idx"] < current_low["_idx"]
-            ]
-            
-            # Check if any of these highs were HH
-            has_hh_after = any(h.get("structure") == "HH" for h in highs_between)
-            
-            if has_hh_after:
-                # This HL created at least one HH, and we're breaking it = CHoCH!
-                current_low["choch"] = True
-                current_low["brokenSwingIndex"] = prev_low["_idx"]
-                current_low["breakLevel"] = prev_low["price"]
-                current_low["bos"] = False  # CHoCH takes priority
-                break  # Found the CHoCH, stop looking
-        
-        # If no CHoCH found, the BOS flag (if set) remains
-    
-    # BULLISH CHoCH: HH that breaks LH which created a LL
-    for i in range(len(highs)):
-        current_high = highs[i]
-        
-        # Only process HH structures
-        if current_high.get("structure") != "HH":
-            continue
-        
-        # Look backwards for LHs that this HH might be breaking
-        for j in range(i-1, -1, -1):
-            prev_high = highs[j]
-            
-            # Skip if not LH
-            if prev_high.get("structure") != "LH":
-                continue
-            
-            # Does this HH break above this LH?
-            if current_high["price"] <= prev_high["price"]:
-                continue  # Doesn't break this LH
-            
-            # KEY CHECK: Was this LH followed by at least one LL?
-            # Find all lows between this LH and current HH
-            lows_between = [
-                l for l in lows
-                if l["_idx"] > prev_high["_idx"] and l["_idx"] < current_high["_idx"]
-            ]
-            
-            # Check if any of these lows were LL
-            has_ll_after = any(l.get("structure") == "LL" for l in lows_between)
-            
-            if has_ll_after:
-                # This LH created at least one LL, and we're breaking it = CHoCH!
-                current_high["choch"] = True
-                current_high["brokenSwingIndex"] = prev_high["_idx"]
-                current_high["breakLevel"] = prev_high["price"]
-                current_high["bos"] = False  # CHoCH takes priority
-                break  # Found the CHoCH, stop looking
-        
-        # If no CHoCH found, the BOS flag (if set) remains
-    
-    # Cleanup
-    for swing in swings:
-        if "_idx" in swing:
-            del swing["_idx"]
-    
-    return swings
-
-
-
-# ============================================================================
 # MAIN DETECTION FUNCTION
 # ============================================================================
 
@@ -1077,7 +971,6 @@ def detect_swing_structure(
     chart_data: Dict[str, Any],
     timeframe: str = "1h",
     sensitivity_factor: float = 1.0,
-    detect_micro: bool = True,
     is_higher_tf: bool = False,
     volatility_regime: str = "normal"
 ) -> List[Dict[str, Any]]:
@@ -1088,7 +981,6 @@ def detect_swing_structure(
         chart_data: Chart data with OHLCV arrays
         timeframe: Timeframe string
         sensitivity_factor: Sensitivity multiplier
-        detect_micro: Whether to detect micro swings
         is_higher_tf: Whether this is higher timeframe data
         volatility_regime: Volatility state
     
@@ -1101,75 +993,75 @@ def detect_swing_structure(
     
     all_swings = []
     
-    # Use separate sensitivity settings for macro vs micro swings.
-    # Base sensitivity_factor can still be used as a global multiplier if callers want to tune it.
-    # Defaults (when sensitivity_factor=1.0):
-    # - Macro swings: 0.5  → larger lookback  → fewer, higher‑timeframe swings
-    # - Micro swings: 1.6  → smaller lookback → more frequent, intra‑structure swings
-    macro_sensitivity = sensitivity_factor * 0.5
-    micro_sensitivity = sensitivity_factor * 1.6
-    
-    # Detect macro swings
-    macro_swings = detect_swings(
+    # Detect swings
+    swings = detect_swings(
         chart_data=chart_data,
         timeframe=timeframe,
-        sensitivity_factor=macro_sensitivity,
-        is_micro=False,
+        sensitivity_factor=sensitivity_factor,
         volatility_regime=volatility_regime
     )
     
     # Filter to alternating
-    macro_swings = filter_alternating_swings(macro_swings, chart_data)
+    swings = filter_alternating_swings(swings, chart_data)
     
     # Add market structure
-    macro_swings = determine_market_structure(macro_swings)
-    
-    # Add BOS/CHOCH
-    macro_swings = detect_bos_and_choch(macro_swings)
+    swings = determine_market_structure(swings)
     
     # Mark as higher TF if applicable
-    for swing in macro_swings:
+    for swing in swings:
         swing["isHigherTF"] = is_higher_tf
     
-    all_swings.extend(macro_swings)
-    
-    # Detect micro swings if requested
-    if detect_micro:
-        micro_swings = detect_swings(
-            chart_data=chart_data,
-            timeframe=timeframe,
-            sensitivity_factor=micro_sensitivity,
-            is_micro=True,
-            volatility_regime=volatility_regime
-        )
-        
-        # Filter to alternating
-        micro_swings = filter_alternating_swings(micro_swings, chart_data)
-        
-        # Filter micro swings to be internal to macro swings (external structure)
-        # This ensures micro swings are truly "internal" - occurring between macro swing points
-        if macro_swings and len(macro_swings) >= 2:
-            micro_swings = filter_internal_swings(micro_swings, macro_swings, chart_data)
-        
-        # Add market structure
-        micro_swings = determine_market_structure(micro_swings)
-        
-        # Mark as micro/internal
-        for swing in micro_swings:
-            swing["isHigherTF"] = False
-            swing["isInternal"] = True  # Explicitly mark as internal
-        
-        all_swings.extend(micro_swings)
-    
-    # Mark macro swings as external
-    for swing in macro_swings:
-        swing["isExternal"] = True  # Explicitly mark as external
+    all_swings.extend(swings)
     
     # Sort by index
     all_swings.sort(key=lambda s: s.get("index", 0))
     
-    logger.info(f"Total swings detected: {len(all_swings)}")
-    return all_swings
+    # Ensure every swing has an ID
+    for swing in all_swings:
+        swing_id = swing.get("id")
+        if not swing_id:
+            tf_key = timeframe.upper()
+            type_letter = (swing.get("type", "X")[0].upper() if swing.get("type") else "X")
+
+            ts = swing.get("timestamp")
+            unix_ts = None
+            if ts is not None:
+                try:
+                    if isinstance(ts, datetime):
+                        unix_ts = int(ts.timestamp())
+                    elif isinstance(ts, (int, float)):
+                        unix_ts = int(ts)
+                    else:
+                        unix_ts = int(datetime.fromisoformat(str(ts).replace('Z', '+00:00')).timestamp())
+                except Exception:
+                    unix_ts = swing.get("index", -1)
+            else:
+                unix_ts = swing.get("index", -1)
+
+            swing_id = f"{tf_key}_{type_letter}_{unix_ts}"
+            swing["id"] = swing_id
+
+    filtered_swings = []
+    for swing in all_swings:
+        # Convert timestamp to unix if it's a datetime
+        timestamp_value = swing.get("timestamp")
+        if isinstance(timestamp_value, datetime):
+            timestamp_value = int(timestamp_value.timestamp())
+
+        filtered_swing = {
+            "id": swing.get("id"),
+            "type": swing.get("type"),
+            "price": swing.get("price"),
+            "timestamp": timestamp_value,
+            "structure": swing.get("structure"),
+
+            # Helpful metadata (still strictly swing-related)
+            "lookback": swing.get("lookback"),
+        }
+        filtered_swings.append(filtered_swing)
+    
+    logger.info(f"Total swings detected: {len(filtered_swings)}")
+    return filtered_swings
 
 
 # ============================================================================
@@ -1179,8 +1071,7 @@ def detect_swing_structure(
 def detect_multi_timeframe_swings(
     chart_data: Dict[str, Any],
     current_timeframe: str,
-    sensitivity_factor: float = 1.0,
-    detect_micro: bool = True
+    sensitivity_factor: float = 1.0
 ) -> List[Dict[str, Any]]:
     """
     Detect swings across multiple timeframes
@@ -1189,7 +1080,6 @@ def detect_multi_timeframe_swings(
         chart_data: Chart data for current timeframe
         current_timeframe: Current timeframe
         sensitivity_factor: Sensitivity multiplier
-        detect_micro: Whether to detect micro swings
     
     Returns:
         Combined list of swings from multiple timeframes
@@ -1204,7 +1094,6 @@ def detect_multi_timeframe_swings(
         chart_data=chart_data,
         timeframe=current_timeframe,
         sensitivity_factor=sensitivity_factor,
-        detect_micro=detect_micro,
         is_higher_tf=False
     )
     
@@ -1228,12 +1117,18 @@ def detect_multi_timeframe_swings(
                 chart_data=aggregated_data,
                 timeframe=higher_tf,
                 sensitivity_factor=sensitivity_factor,
-                detect_micro=False,  # Don't detect micro on higher TF
                 is_higher_tf=True
             )
             
-            # Map indices back to original timeframe and refine them
-            higher_swings = refine_swing_indices(higher_swings, chart_data, index_map)
+            # Map indices back to original timeframe
+            for swing in higher_swings:
+                agg_index = swing.get("index")
+                if agg_index is not None and agg_index in index_map:
+                    # Use middle index of mapped range
+                    original_indices = index_map[agg_index]
+                    if original_indices:
+                        swing["index"] = original_indices[len(original_indices) // 2]
+                        swing["timestamp"] = chart_data["x"][swing["index"]]
             
             all_swings.extend(higher_swings)
     
@@ -1254,10 +1149,8 @@ __all__ = [
     'detect_swings',
     'filter_alternating_swings',
     'determine_market_structure',
-    'detect_bos_and_choch',
     'validate_swing',
     'validate_chart_data',
-    'refine_swing_indices',
     'get_swing_lookback',
     'get_adjusted_swing_lookback',
     'aggregate_candles',
@@ -1266,4 +1159,78 @@ __all__ = [
     'is_swing_low_formed',
     'find_highest_in_range',
     'find_lowest_in_range',
+    'export_swings_as_strings',
 ]
+
+
+def export_swings_as_strings(
+    chart_data: Dict[str, Any],
+    timeframe: str = "1H",
+    sensitivity_factor: float = 1.0,
+    volatility_regime: str = "normal"
+) -> List[str]:
+    """
+    Detect swings and return them as a list of JSON strings.
+
+    Each item is a JSON string representing a single swing object
+    with fields: id, type, tf, timestamp, price, kind.
+    
+    Args:
+        chart_data: Chart data with OHLCV arrays
+        timeframe: Timeframe identifier
+        sensitivity_factor: Sensitivity multiplier
+        volatility_regime: Volatility state
+    
+    Returns:
+        List of JSON strings, one per swing
+    """
+    # Detect swings using existing pipeline
+    swings = detect_swing_structure(
+        chart_data=chart_data,
+        timeframe=timeframe,
+        sensitivity_factor=sensitivity_factor,
+        is_higher_tf=False,
+        volatility_regime=volatility_regime,
+    )
+
+    exported: List[Dict[str, Any]] = []
+
+    for s in swings:
+        idx = s.get("index")
+        price = s.get("price")
+        kind = s.get("type") if s.get("type") in ("high", "low") else (s.get("type") or "unknown")
+
+        # timestamp: convert to unix timestamp (seconds)
+        ts = None
+        ts_candidate = s.get("timestamp")
+        if ts_candidate is not None:
+            try:
+                if isinstance(ts_candidate, (int, float)):
+                    ts = int(ts_candidate)
+                elif hasattr(ts_candidate, 'timestamp'):
+                    ts = int(ts_candidate.timestamp())
+                else:
+                    dt = datetime.fromisoformat(str(ts_candidate).replace('Z', '+00:00'))
+                    ts = int(dt.timestamp())
+            except Exception as e:
+                logger.warning(f"Failed to convert timestamp {ts_candidate}: {e}")
+                ts = None
+
+        tf_key = (timeframe or "").upper()
+        type_letter = (kind[0].upper() if isinstance(kind, str) and len(kind) > 0 else 'X')
+        id_ts = ts if ts is not None else (idx if idx is not None else -1)
+        obj_id = f"{tf_key}_{type_letter}_{id_ts}"
+
+        obj = {
+            "id": obj_id,
+            "type": "swing",
+            "tf": tf_key,
+            "timestamp": ts,
+            "price": price,
+            "kind": kind
+        }
+
+        exported.append(obj)
+
+    # Return JSON strings (no file I/O)
+    return [json.dumps(o, ensure_ascii=False) for o in exported]

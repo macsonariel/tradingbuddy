@@ -17,7 +17,7 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 # Import Python scanner modules
-from backend.chart.scanners.swing_scanner import detect_swing_structure
+from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
 from backend.chart.scanners.macro_swing_scanner import detect_swing_structure as detect_macro_swing_structure
 from backend.chart.scanners.micro_swing_scanner import detect_swing_structure as detect_micro_swing_structure
 # from backend.chart.scanners.evaluation.swing_detection_eval import evaluate_swings_with_quality  # Disabled per user request
@@ -53,7 +53,6 @@ class SwingDetectionRequest(BaseModel):
     timeframe: str
     isHigherTF: bool = False  # Deprecated, auto-detected now
     sensitivityFactor: float = 1.0
-    detectMicro: bool = True  # Default to True - always detect micro swings from current TF
 
 
 class PhaseDetectionRequest(BaseModel):
@@ -157,32 +156,50 @@ async def detect_swings(request: SwingDetectionRequest):
         }
         
         # Call Python swing detection
-        # Macro swings = next higher TF, Micro swings = current TF
         swings = detect_swing_structure(
             chart_data=chart_data,
             timeframe=request.timeframe,
-            is_higher_tf=request.isHigherTF,  # Deprecated but kept for compatibility
             sensitivity_factor=request.sensitivityFactor,
-            detect_micro=request.detectMicro
+            is_higher_tf=request.isHigherTF
         )
         
-        # Convert Python datetime objects to ISO strings if needed
+        # Convert Python datetime objects to unix timestamps and add IDs
         # Also ensure all values are JSON serializable
         result = []
         for swing in swings:
             swing_dict = {}
-            for key, value in swing.items():
-                if key == "timestamp":
-                    # Convert datetime to ISO string if it's a datetime object
-                    if isinstance(value, datetime):
-                        swing_dict[key] = value.isoformat()
+            
+            # Process timestamp first to get unix timestamp for ID
+            ts_value = swing.get("timestamp")
+            unix_ts = None
+            
+            if ts_value is not None:
+                try:
+                    if isinstance(ts_value, datetime):
+                        unix_ts = int(ts_value.timestamp())
+                    elif isinstance(ts_value, (int, float)):
+                        unix_ts = int(ts_value)
                     else:
-                        swing_dict[key] = value
-                elif key == "candle":
-                    # Skip candle object (not needed in response)
-                    continue
-                else:
-                    swing_dict[key] = value
+                        unix_ts = int(datetime.fromisoformat(str(ts_value).replace('Z', '+00:00')).timestamp())
+                except Exception:
+                    unix_ts = None
+            
+            # Generate ID: TF_[H|L]_timestamp
+            tf_key = (request.timeframe or "").upper()
+            type_letter = (swing.get("type", "X")[0].upper() if swing.get("type") else "X")
+            id_ts = unix_ts if unix_ts is not None else swing.get("index", -1)
+            swing_id = f"{tf_key}_{type_letter}_{id_ts}"
+            
+            # Build result dict with only requested fields
+            swing_dict["id"] = swing_id
+            swing_dict["type"] = swing.get("type")
+            swing_dict["index"] = swing.get("index")
+            swing_dict["price"] = swing.get("price")
+            swing_dict["timestamp"] = unix_ts
+            swing_dict["lookback"] = swing.get("lookback")
+            swing_dict["pivot_index"] = swing.get("pivot_index")
+            swing_dict["structure"] = swing.get("structure")
+            
             result.append(swing_dict)
         
         return result
@@ -190,6 +207,31 @@ async def detect_swings(request: SwingDetectionRequest):
         import traceback
         error_traceback = traceback.format_exc()
         print(f"Swing detection error traceback:\n{error_traceback}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class BulkSwingExportRequest(BaseModel):
+    """Bulk swing export model: mapping timeframe -> list of swings"""
+    swings: Dict[str, List[Dict[str, Any]]]
+
+
+@router.post("/export-swings")
+async def export_swings(request: BulkSwingExportRequest):
+    """Accepts a mapping of timeframe keys to swing arrays and returns it.
+
+    Previously this endpoint wrote the payload to
+    `backend/chart/json/scanners/swing_data.json`. It now returns the
+    normalized swings mapping in the response and does no file I/O.
+    """
+    try:
+        # Normalize timestamps to integers where possible and keep payload
+        swings_out = {k: v for k, v in request.swings.items()}
+
+        # Return the payload directly (no file write)
+        return {"status": "ok", "count": sum(len(v) for v in swings_out.values()), "swings": swings_out}
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -219,7 +261,6 @@ async def detect_macro_swings(request: SwingDetectionRequest):
         swings = detect_macro_swing_structure(
             chart_data=chart_data,
             timeframe=request.timeframe,
-            is_higher_tf=request.isHigherTF,
             sensitivity_factor=request.sensitivityFactor
         )
         
@@ -276,7 +317,6 @@ async def detect_micro_swings(request: SwingDetectionRequest):
         swings = detect_micro_swing_structure(
             chart_data=chart_data,
             timeframe=request.timeframe,
-            is_higher_tf=request.isHigherTF,
             sensitivity_factor=request.sensitivityFactor
         )
         
@@ -418,7 +458,6 @@ async def evaluate_swings(request: SwingDetectionRequest):
         swings = detect_swing_structure(
             chart_data=chart_data,
             timeframe=request.timeframe,
-            is_higher_tf=request.isHigherTF,
             sensitivity_factor=request.sensitivityFactor,
             detect_micro=request.detectMicro
         )
@@ -1245,8 +1284,177 @@ async def smc_market_analysis(request: UniversalMarketAnalysisRequest):
         )
 
 
-@router.get("/health")
-async def health_check():
-    """Health check for indicators API"""
-    return {"status": "healthy", "service": "indicators-api"}
+@router.post("/universal-structure-pipeline")
+async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysisRequest):
+    """
+    Run the universal structure pipeline: swing_scanner → event_scanner → phase_analyzer
+    
+    This demonstrates the three-stage architecture:
+    1. swing_scanner.py - Detects raw swing points
+    2. event_scanner.py - Detects BOS/CHoCH events from swings  
+    3. phase_analyzer.py - Classifies market phases from events
+    """
+    try:
+        from backend import data_fetcher
+        from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
+        from backend.chart.scanners.universal_structure.event_scanner import EventScanner, EventScannerConfig
+        from backend.chart.scanners.universal_structure.phase_analyzer import PhaseAnalyzer, PhaseAnalyzerConfig
+        
+        print("\n" + "="*80)
+        print("UNIVERSAL STRUCTURE PIPELINE")
+        print("="*80)
+        
+        # Analyze all major timeframes from 1m to 1M
+        # Use different lookback periods for each timeframe to capture sufficient data
+        timeframe_config = {
+            '1m': 5000,   # 5000 minutes = ~3.5 days
+            '5m': 2000,   # 10000 minutes = ~7 days
+            '15m': 1000,  # 15000 minutes = ~10 days
+            '30m': 1000,  # 30000 minutes = ~20 days
+            '1h': 500,    # 500 hours = ~20 days
+            '4h': 500,    # 2000 hours = ~83 days
+            '1d': 500,    # 500 days = ~1.4 years
+            '1w': 200,    # 200 weeks = ~3.8 years
+            '1M': 100     # 100 months = ~8 years
+        }
+        
+        # Stage 1: Fetch data and detect swings
+        print(f"\n[STAGE 1] SWING SCANNER - Detecting raw swings...")
+        swings_by_tf = {}
+        chart_data_by_tf = {}
+        
+        for tf, lookback in timeframe_config.items():
+            ohlcv = await data_fetcher.fetch_ohlcv_data(
+                symbol=request.symbol,
+                timeframe=tf,
+                lookback=lookback,
+                source=request.source,
+            )
+            
+            chart_data = {
+                "x": [candle["timestamp"] for candle in ohlcv],
+                "open": [float(candle["open"]) for candle in ohlcv],
+                "high": [float(candle["high"]) for candle in ohlcv],
+                "low": [float(candle["low"]) for candle in ohlcv],
+                "close": [float(candle["close"]) for candle in ohlcv],
+                "volume": [float(candle.get("volume", 0.0)) for candle in ohlcv],
+            }
+
+            chart_data_by_tf[tf] = chart_data
+            
+            swings = detect_swing_structure(chart_data, tf, sensitivity_factor=1.0)
+            swings_by_tf[tf] = swings
+            print(f"  [{tf}] Fetched {len(ohlcv)} candles, detected {len(swings)} swings")
+        
+        # Stage 2: Event Scanner - Detect BOS/CHoCH
+        print(f"\n[STAGE 2] EVENT SCANNER - Detecting structural events...")
+        event_scanner = EventScanner(EventScannerConfig(
+            detect_bos=True,
+            detect_choch=True,
+            verbose=False
+        ))
+        
+        # Event scanner is stateful - needs multiple scans to detect changes
+        # Process data incrementally to simulate real-time detection
+        all_events = []
+        
+        for tf, swings in swings_by_tf.items():
+            if len(swings) < 10:
+                continue
+                
+            # Scan in chunks: process 10% increments to detect all events
+            chunk_size = max(5, len(swings) // 10)
+            
+            for i in range(chunk_size, len(swings) + 1, chunk_size):
+                chunk = swings[:i]
+                chunk_data = {tf: chunk}
+                events = event_scanner.process_scan(chunk_data, chart_data_by_tf={tf: chart_data_by_tf.get(tf, {})})
+                # Events accumulate in scanner's internal state
+            
+            # Final scan with all data
+            full_data = {tf: swings}
+            tf_events = event_scanner.process_scan(full_data, chart_data_by_tf={tf: chart_data_by_tf.get(tf, {})})
+        
+        # Get all accumulated events from scanner
+        events = event_scanner.all_events
+        print(f"  Total events detected: {len(events)}")
+        
+        # Stage 3: Phase Analyzer - Classify market phases
+        print(f"\n[STAGE 3] PHASE ANALYZER - Classifying market phases...")
+        phase_analyzer = PhaseAnalyzer(PhaseAnalyzerConfig(
+            lookback_window=5,
+            confidence_threshold=0.6
+        ))
+        
+        phases_by_tf = phase_analyzer.analyze(events)
+        
+        print("\n" + "="*80)
+        print("PIPELINE COMPLETE")
+        print("="*80 + "\n")
+        
+        # Format response
+        return {
+            "symbol": request.symbol,
+            "timeframes_analyzed": list(timeframe_config.keys()),
+            "candles_per_timeframe": {
+                tf: len([c for c in swings if c]) for tf, swings in swings_by_tf.items()
+            },
+            "swings_by_timeframe": {
+                tf: len(swings) for tf, swings in swings_by_tf.items()
+            },
+            "swings": {
+                tf: [
+                    {
+                        "type": s.get("type"),
+                        "price": s.get("price"),
+                        "timestamp": s.get("timestamp"),
+                        "index": s.get("index"),
+                        "structure": s.get("structure")
+                    }
+                    for s in swings
+                ]
+                for tf, swings in swings_by_tf.items()
+            },
+            "events": [
+                {
+                    "timeframe": e.tf,
+                    "type": e.type,
+                    "direction": e.direction,
+                    "price": e.new_price,
+                    "timestamp": e.timestamp,
+                    "label": getattr(e, "label", None),
+                    "event_id": getattr(e, "event_id", None),
+                    "broken_swing_id": getattr(e, "broken_swing_id", None),
+                    "broken_price": getattr(e, "broken_price", None),
+                    "trigger_swing_id": getattr(e, "trigger_swing_id", None),
+                    "trigger_price": getattr(e, "trigger_price", None)
+                }
+                for e in events
+            ],
+            "phases_by_timeframe": {
+                tf: [
+                    {
+                        "phase": getattr(p.phase, "value", str(p.phase)),
+                        "label": getattr(getattr(p, "phase", None), "value", str(getattr(p, "phase", ""))),
+                        "confidence": p.confidence,
+                        "start_timestamp": p.start_timestamp,
+                        "end_timestamp": p.end_timestamp,
+                        "bullish_events": p.bullish_events,
+                        "bearish_events": p.bearish_events
+                    }
+                    for p in phases
+                ]
+                for tf, phases in phases_by_tf.items()
+            }
+        }
+        
+    except Exception as e:
+        import traceback
+        error_traceback = traceback.format_exc()
+        print(f"Universal structure pipeline error:\n{error_traceback}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Pipeline error: {str(e)}"
+        )
+
 

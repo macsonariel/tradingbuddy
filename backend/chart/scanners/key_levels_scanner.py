@@ -13,7 +13,7 @@ from typing import List, Dict, Any, Optional, Tuple
 from dataclasses import dataclass
 import logging
 
-from backend.chart.scanners.swing_scanner import detect_swing_structure
+from backend.chart.scanners.swing_scanner_legacy import detect_swing_structure
 from backend.chart.scanners.range_scanner import calculate_consolidation_zones, ConsolidationConfig
 
 logger = logging.getLogger(__name__)

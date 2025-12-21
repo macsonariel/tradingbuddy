@@ -1408,9 +1408,6 @@ class UniversalMarketAnalyzer:
                 consecutive_score += 1
         consecutive_pct = consecutive_score / (lookback_candles - 1) if lookback_candles > 1 else 0.0
 
-        # Determine direction with nuance
-        direction = self._get_nuanced_direction(bullish_candles, bearish_candles, strength / 100.0)
-
         # Calculate momentum strength (0-100)
         # Factors:
         # 1. Price change magnitude (normalized by ATR)
@@ -1427,10 +1424,12 @@ class UniversalMarketAnalyzer:
 
         strength = price_change_factor + body_size_factor + conviction_factor + consistency_factor
         strength = min(strength, 100.0)  # Cap at 100
-
         # Detect if spike is significant
         # Criteria: strength > 60 AND abs(price_change_pct) > 0.5%
         detected = strength > 60 and abs(price_change_pct) > 0.5
+
+        # Determine direction with nuance (use computed strength)
+        direction = self._get_nuanced_direction(bullish_candles, bearish_candles, strength / 100.0)
 
         return {
             'direction': direction,

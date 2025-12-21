@@ -182,18 +182,21 @@
             <!-- Algorithm Toggles (wired to existing market-chart.js IDs) -->
             <div class="algorithm-toggles">
                 <span class="label">Indicators:</span>
-                <button class="toggle-btn" id="toggleEMAs" data-algo="emas">EMAs</button>
-                <button class="toggle-btn" id="toggleSwings" data-algo="swings">Swings</button>
-                <button class="toggle-btn" id="toggleMacroSwings" data-algo="macroSwings">Macro</button>
-                <button class="toggle-btn" id="toggleMicroSwings" data-algo="microSwings">Micro</button>
-                <button class="toggle-btn" id="togglePhases" data-algo="phases">Phases</button>
-                <button class="toggle-btn" id="toggleKeyLevels" data-algo="keyLevels">Key Levels</button>
-                <button class="toggle-btn" id="toggleEvents" data-algo="events">Events</button>
-                <button class="toggle-btn" id="toggleConsolidation" data-algo="consolidation">Consolidation</button>
-                <button class="toggle-btn" id="toggleVolatility" data-algo="volatility">Volatility</button>
-                <button class="toggle-btn" id="toggleMomentum" data-algo="momentum">Momentum</button>
-                <button class="toggle-btn" id="toggleVolume" data-algo="volume">Volume</button>
-                <button class="toggle-btn" id="narratorToggle" title="Toggle Chart Narrator (Visual Assistant)">🎯 Narrator</button>
+                <button type="button" class="toggle-btn" id="toggleEMAs" data-algo="emas">EMAs</button>
+                <button type="button" class="toggle-btn" id="toggleSwings" data-algo="swings">Swings</button>
+                <button type="button" class="toggle-btn" id="toggleMacroSwings" data-algo="macroSwings">Macro</button>
+                <button type="button" class="toggle-btn" id="toggleMicroSwings" data-algo="microSwings">Micro</button>
+                <button type="button" class="toggle-btn" id="togglePhases" data-algo="phases">Phases</button>
+                <button type="button" class="toggle-btn" id="toggleKeyLevels" data-algo="keyLevels">Key Levels</button>
+                <button type="button" class="toggle-btn" id="toggleEvents" data-algo="events">Events</button>
+                <button type="button" class="toggle-btn" id="toggleConsolidation"
+                    data-algo="consolidation">Consolidation</button>
+                <button type="button" class="toggle-btn" id="toggleVolatility"
+                    data-algo="volatility">Volatility</button>
+                <button type="button" class="toggle-btn" id="toggleMomentum" data-algo="momentum">Momentum</button>
+                <button type="button" class="toggle-btn" id="toggleVolume" data-algo="volume">Volume</button>
+                <button type="button" class="toggle-btn" id="narratorToggle"
+                    title="Toggle Chart Narrator (Visual Assistant)">🎯 Narrator</button>
             </div>
 
             <!-- Market Analysis Toggle - Removed (panel loads automatically) -->
@@ -669,24 +672,11 @@
         <div id="toastContainer" class="toast-container"></div>
 
         <!-- Scripts -->
-        <!-- Optimized Canvas-based renders (high performance) -->
-        <script src="../../backend/chart/renders/macro-swing-render-canvas.js"></script>
-        <script src="../../backend/chart/renders/micro-swing-render-canvas.js"></script>
-        <script src="../../backend/chart/renders/canvas-render-integration.js"></script>
-
-        <!-- Legacy renders (for backward compatibility) -->
-        <script src="../../backend/chart/renders/swing-render.js"></script>
-        <script src="../../backend/chart/renders/micro-swing-render.js"></script>
-        <script src="../../backend/chart/renders/macro-swing-render.js"></script>
-        <script src="../../backend/chart/renders/phase-render.js"></script>
-        <script src="../../backend/chart/renders/volatility-render.js"></script>
-        <script src="../../backend/chart/renders/key-levels-render.js"></script>
-        <script src="../../backend/chart/renders/events-render.js"></script>
-        <script src="../../backend/chart/renders/momentum-render.js"></script>
-        <script src="../../backend/chart/renders/volume-render.js"></script>
-        <script src="../../backend/chart/renders/ema-render.js"></script>
-        <script src="../../backend/chart/renders/range-render.js"></script>
+        <!-- Render modules intentionally removed. Renders handled server-side or disabled. -->
         <script src="../../backend/chart/indicators-api.js"></script>
+        
+        <!-- Universal Structure Visualization -->
+        <script src="../../backend/chart/renders/structure-test.js"></script>
 
         <!-- Main chart script with new modular architecture (ES6 module) -->
         <script type="module" src="../../script/fragments/market-chart.js?v=1.0.1"></script>

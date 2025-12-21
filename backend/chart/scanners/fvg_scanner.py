@@ -190,16 +190,28 @@ def detect_fvg_zones(
 
     high = chart_data.get("high") or []
     low = chart_data.get("low") or []
+    timestamps = chart_data.get("x", [])
 
     if not isinstance(high, list) or not isinstance(low, list):
         return []
 
-    return detect_fvg_zones_from_ohlc(
+    zones = detect_fvg_zones_from_ohlc(
         high=high,
         low=low,
         fvg_history_nbr=fvg_history_nbr,
         reduce_mitigated=reduce_mitigated,
     )
+
+    # Add a representative timestamp to each zone (use left_index)
+    for z in zones:
+        left = z.get("left_index") or z.get("leftIndex") or z.get("left_index")
+        try:
+            li = int(left) if left is not None else None
+        except Exception:
+            li = None
+        z["timestamp"] = timestamps[li] if (li is not None and li < len(timestamps)) else None
+
+    return zones
 
 
 __all__ = ["FVGZone", "detect_fvg_zones", "detect_fvg_zones_from_ohlc"]

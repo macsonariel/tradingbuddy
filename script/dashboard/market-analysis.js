@@ -552,8 +552,8 @@ class MarketAnalysisManager {
         const regimeEl = document.getElementById('volRegime');
         const rangeEl = document.getElementById('volRange');
 
-        // Get last 15 ATR/volatility values from backend (all available)
-        const atrValues = currentTf.volatility_values.slice(-15);
+        // Get last 20 ATR/volatility values from backend (match volume bars)
+        const atrValues = currentTf.volatility_values.slice(-20);
         const maxATR = Math.max(...atrValues);
         const latestATR = atrValues[atrValues.length - 1];
         const avgATR = atrValues.reduce((a, b) => a + b, 0) / atrValues.length;

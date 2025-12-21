@@ -472,6 +472,55 @@ async function calculateConsolidationZones(chartData, options = {}) {
 }
 
 /**
+ * Run the Universal Structure Pipeline (swing_scanner → event_scanner → phase_analyzer)
+ * @param {Object} options
+ * @param {string} options.symbol - Trading symbol (e.g. BTCUSDT)
+ * @param {string} options.current_timeframe - Current trading timeframe (e.g. '1h')
+ * @param {number} options.periods - Number of candles per timeframe (default: 500)
+ * @param {string|null} options.source - Optional data source override (binance, yahoo, dummy)
+ * @returns {Promise<Object>} Pipeline results with swings, events, and phases
+ */
+async function runUniversalStructurePipeline(options = {}) {
+    const payload = {
+        symbol: options.symbol || 'BTCUSDT',
+        current_timeframe: options.current_timeframe || '1h',
+        periods: options.periods || 500,
+        source: options.source || null,
+    };
+
+    try {
+        const response = await fetch(`${INDICATORS_API_BASE}/universal-structure-pipeline`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+            if (response.status === 404) {
+                throw new Error(
+                    'Universal structure pipeline endpoint not found. Please restart the backend server.'
+                );
+            }
+            const error = await response.json();
+            throw new Error(`Pipeline failed: ${error.detail || response.statusText}`);
+        }
+
+        const result = await response.json();
+        return result;
+    } catch (error) {
+        console.error('❌ Error running universal structure pipeline:', error);
+        if (error.message && error.message.includes('Failed to fetch')) {
+            throw new Error(
+                'Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1'
+            );
+        }
+        throw error;
+    }
+}
+
+/**
  * Run Universal Market Analyzer (multi-timeframe) via backend.
  * The backend will fetch all relevant timeframes itself based on current timeframe.
  * @param {Object} options

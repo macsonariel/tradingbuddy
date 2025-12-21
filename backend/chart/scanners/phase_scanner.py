@@ -105,6 +105,7 @@ def detect_market_phases(
     close_prices = chart_data.get("close", [])
     high_prices = chart_data.get("high", [])
     low_prices = chart_data.get("low", [])
+    timestamps = chart_data.get("x", [])
     n_candles = len(close_prices)
     
     if n_candles < config.smoothing_period:
@@ -384,7 +385,7 @@ def detect_market_phases(
                                 phase_low = min(phase_lows) if phase_lows else (phase_start_price if phase_start_price else 0.0)
                                 
                                 # Use stored confidences for the phase (before stabilization period)
-                                phases.append({
+                                phase_obj = {
                                     "type": current_phase,
                                     "startIndex": current_phase_start,
                                     "endIndex": phase_end_idx,
@@ -399,7 +400,14 @@ def detect_market_phases(
                                     "endPrice": phase_end_price if phase_end_price else 0.0,
                                     "high": phase_high,
                                     "low": phase_low
-                                })
+                                }
+
+                                # Attach timestamp using chart_data x at start index if available
+                                timestamps = chart_data.get("x", [])
+                                si = current_phase_start
+                                phase_obj["timestamp"] = timestamps[si] if si is not None and si < len(timestamps) else None
+
+                                phases.append(phase_obj)
                             elif config.verbose:
                                 logger.debug(f"Skipping {current_phase} phase (candles {current_phase_start}-{i - config.confidence_stabilization_bars - 1}) - failed RSI validation (RSI={phase_rsi:.2f if phase_rsi else None})")
                     
@@ -455,6 +463,7 @@ def detect_market_phases(
                     "endPrice": phase_end_price if phase_end_price else 0.0,
                     "high": phase_high,
                     "low": phase_low
+                    ,"timestamp": timestamps[current_phase_start] if current_phase_start is not None and current_phase_start < len(timestamps) else None
                 })
             elif config.verbose:
                 logger.debug(f"Skipping final {current_phase} phase (candles {current_phase_start}-{n_candles - 1}) - failed RSI validation (RSI={phase_rsi:.2f if phase_rsi else None})")
@@ -512,6 +521,7 @@ def detect_market_phases(
                 "endPrice": zone_end_price,
                 "high": zone_high,
                 "low": zone_low
+                ,"timestamp": timestamps[zone_start] if zone_start is not None and zone_start < len(timestamps) else None
             })
     
     # Add Range phases to the phases list
@@ -563,6 +573,7 @@ def detect_market_phases(
                         "endPrice": indecision_end_price if indecision_end_price else 0.0,
                         "high": indecision_high,
                         "low": indecision_low
+                        ,"timestamp": timestamps[current_gap_start] if current_gap_start is not None and current_gap_start < len(timestamps) else None
                     })
                 current_gap_start = None
     
@@ -592,6 +603,7 @@ def detect_market_phases(
                 "endPrice": indecision_end_price if indecision_end_price else 0.0,
                 "high": indecision_high,
                 "low": indecision_low
+                ,"timestamp": timestamps[current_gap_start] if current_gap_start is not None and current_gap_start < len(timestamps) else None
             })
     
     # Add Indecision phases

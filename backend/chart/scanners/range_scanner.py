@@ -252,6 +252,8 @@ def calculate_consolidation_zones(
         condhigh[i] = condhigh_val
         condlow[i] = condlow_val
     
+    timestamps = chart_data.get("x", [])
+
     # Collect consolidation zones
     zones = []
     current_zone = None
@@ -267,7 +269,8 @@ def calculate_consolidation_zones(
                     "low": condlow[i],
                     "direction": dir_,
                     "breakoutUp": breakout_up[i],
-                    "breakoutDown": breakout_down[i]
+                    "breakoutDown": breakout_down[i],
+                    "timestamp": timestamps[i] if i < len(timestamps) else None
                 }
             else:
                 # Extend current zone
@@ -281,11 +284,19 @@ def calculate_consolidation_zones(
         else:
             # End current zone
             if current_zone is not None:
+                # Ensure zone has a timestamp (use startIndex if available)
+                if "timestamp" not in current_zone or current_zone["timestamp"] is None:
+                    si = current_zone.get("startIndex", 0)
+                    current_zone["timestamp"] = timestamps[si] if si < len(timestamps) else None
+
                 zones.append(current_zone)
                 current_zone = None
     
     # Add final zone if exists
     if current_zone is not None:
+        if "timestamp" not in current_zone or current_zone["timestamp"] is None:
+            si = current_zone.get("startIndex", 0)
+            current_zone["timestamp"] = timestamps[si] if si < len(timestamps) else None
         zones.append(current_zone)
     
     return {

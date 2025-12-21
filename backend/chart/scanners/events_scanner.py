@@ -29,11 +29,11 @@ logger = logging.getLogger(__name__)
 def _import_swing_scanner():
     """Flexibly import swing scanner module"""
     try:
-        from .swing_scanner import detect_swing_structure
+        from .swing_scanner_legacy import detect_swing_structure
         return detect_swing_structure
     except ImportError:
         try:
-            from swing_scanner import detect_swing_structure
+            from backend.chart.scanners.swing_scanner_legacy import detect_swing_structure
             return detect_swing_structure
         except ImportError:
             logger.warning("Could not import swing_scanner module")

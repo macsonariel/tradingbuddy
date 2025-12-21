@@ -22,7 +22,7 @@ from backend.chart.scanners.events_scanner import detect_events, EventsConfig
 from backend.chart.scanners.key_levels_scanner import detect_key_levels, KeyLevelsConfig
 from backend.chart.scanners.momentum_scanner import calculate_momentum
 from backend.chart.scanners.phase_scanner import detect_market_phases
-from backend.chart.scanners.swing_scanner import detect_swing_structure
+from backend.chart.scanners.swing_scanner_legacy import detect_swing_structure
 from backend.chart.scanners.volatility_scanner import calculate_volatility_analysis, VolatilityConfig
 from backend.chart.scanners.volume_scanner import calculate_volume_analysis, VolumeConfig
 

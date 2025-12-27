@@ -18,13 +18,10 @@ import json
 import logging
 from datetime import datetime
 
-from backend.chart.scanners.events_scanner import detect_events, EventsConfig
-from backend.chart.scanners.key_levels_scanner import detect_key_levels, KeyLevelsConfig
-from backend.chart.scanners.momentum_scanner import calculate_momentum
-from backend.chart.scanners.phase_scanner import detect_market_phases
-from backend.chart.scanners.swing_scanner_legacy import detect_swing_structure
-from backend.chart.scanners.volatility_scanner import calculate_volatility_analysis, VolatilityConfig
-from backend.chart.scanners.volume_scanner import calculate_volume_analysis, VolumeConfig
+from backend.chart.scanners.indicators.momentum_indicator import calculate_momentum
+from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
+from backend.chart.scanners.indicators.volatility_indicator import calculate_volatility_analysis, VolatilityConfig
+from backend.chart.scanners.indicators.volume_indicator import calculate_volume_analysis, VolumeConfig
 
 logger = logging.getLogger(__name__)
 
@@ -33,18 +30,6 @@ logger = logging.getLogger(__name__)
 class MarketAnalysisConfig:
     """Configuration for Market Analysis Aggregator"""
     timeframe: str = "1h"
-    # Events detection config
-    events_recent_threshold: int = 3
-    events_use_volume_for_range_confidence: bool = False
-    # Key levels config
-    key_levels_consolidation_distance_pct: float = 0.005
-    key_levels_invalidate_broken_levels: bool = True
-    key_levels_respect_bounce_bars: int = 3
-    key_levels_respect_min_bounce_pct: float = 0.001
-    key_levels_strength_decay_enabled: bool = True
-    key_levels_strength_decay_period: int = 20
-    key_levels_strength_decay_rate: float = 0.05
-    key_levels_min_strength_threshold: float = 0.2
     # Momentum config
     momentum_lookback: int = 5
     # Volatility config
@@ -105,17 +90,18 @@ def aggregate_market_analysis(
         swings = detect_swing_structure(
             chart_data,
             timeframe=config.timeframe,
-            sensitivity_factor=1.0,
-            detect_micro=True
+            sensitivity_factor=1.0
         )
         analysis["analysis"]["swings"] = {
             "total": len(swings),
             "recent": [s for s in swings if s.get("index", -1) >= current_index - 10],
             "summary": {
-                "macro_highs": len([s for s in swings if s.get("type") == "high" and s.get("swingType") == "macro"]),
-                "macro_lows": len([s for s in swings if s.get("type") == "low" and s.get("swingType") == "macro"]),
-                "micro_highs": len([s for s in swings if s.get("type") == "high" and s.get("swingType") == "micro"]),
-                "micro_lows": len([s for s in swings if s.get("type") == "low" and s.get("swingType") == "micro"]),
+                "highs": len([s for s in swings if s.get("type") == "high"]),
+                "lows": len([s for s in swings if s.get("type") == "low"]),
+                "external_highs": len([s for s in swings if s.get("type") == "high" and s.get("swing_class") == "external"]),
+                "external_lows": len([s for s in swings if s.get("type") == "low" and s.get("swing_class") == "external"]),
+                "internal_highs": len([s for s in swings if s.get("type") == "high" and s.get("swing_class") == "internal"]),
+                "internal_lows": len([s for s in swings if s.get("type") == "low" and s.get("swing_class") == "internal"]),
                 "recent_bos": len([s for s in swings if s.get("bos", False) and s.get("index", -1) >= current_index - 10]),
                 "recent_choch": len([s for s in swings if s.get("choch", False) and s.get("index", -1) >= current_index - 10])
             }
@@ -124,191 +110,7 @@ def aggregate_market_analysis(
         logger.error(f"Error detecting swings: {e}")
         analysis["analysis"]["swings"] = {"error": str(e)}
     
-    # 2. Detect Market Phases
-    logger.info("Detecting market phases...")
-    try:
-        phases = detect_market_phases(chart_data, None, None, None)
-        if isinstance(phases, list):
-            current_phase = None
-            for phase in phases:
-                start_idx = phase.get("startIndex", -1)
-                end_idx = phase.get("endIndex", -1)
-                if start_idx <= current_index <= end_idx:
-                    current_phase = phase
-                    break
-            
-            analysis["analysis"]["phases"] = {
-                "current": current_phase,
-                "total": len(phases),
-                "recent": [p for p in phases if p.get("endIndex", -1) >= current_index - 20],
-                "summary": {
-                    "uptrend": len([p for p in phases if p.get("type", "").lower() == "uptrend"]),
-                    "downtrend": len([p for p in phases if p.get("type", "").lower() == "downtrend"]),
-                    "pre_uptrend": len([p for p in phases if p.get("type", "").lower() == "pre-uptrend"]),
-                    "pre_downtrend": len([p for p in phases if p.get("type", "").lower() == "pre-downtrend"]),
-                    "range": len([p for p in phases if p.get("type", "").lower() == "range"]),
-                    "indecision": len([p for p in phases if p.get("type", "").lower() == "indecision"])
-                }
-            }
-    except Exception as e:
-        logger.error(f"Error detecting phases: {e}")
-        analysis["analysis"]["phases"] = {"error": str(e)}
-    
-    # 3. Detect Events
-    logger.info("Detecting trading events...")
-    try:
-        events_config = EventsConfig(
-            timeframe=config.timeframe,
-            recent_threshold=config.events_recent_threshold,
-            use_volume_for_range_confidence=config.events_use_volume_for_range_confidence
-        )
-        events_result = detect_events(chart_data, events_config)
-        
-        analysis["analysis"]["events"] = {
-            "has_structure_break": events_result.get("events", {}).get("structureBreak", False),
-            "has_range_break_attempt": events_result.get("events", {}).get("rangeBreakAttempt", False),
-            "has_momentum_shift": events_result.get("events", {}).get("momentumShift", False),
-            "has_range_state": events_result.get("events", {}).get("rangeState", False),
-            "recent_events": {
-                "structure_breaks": [
-                    {
-                        "subtype": e.get("subtype"),
-                        "bars_ago": e.get("barsAgo"),
-                        "confidence": e.get("confidence"),
-                        "strength": e.get("eventStrength"),
-                        "price": e.get("price"),  # Price at which event occurred
-                        "index": e.get("index"),  # Index where event occurred
-                        "direction": e.get("metadata", {}).get("direction"),
-                        "summary": e.get("metadata", {}).get("event_summary"),
-                        "intent": e.get("metadata", {}).get("event_intent")
-                    }
-                    for e in events_result.get("eventDetails", {}).get("structureBreaks", [])
-                    if e.get("isRecent", False)
-                ],
-                "range_break_attempts": [
-                    {
-                        "subtype": e.get("subtype"),
-                        "bars_ago": e.get("barsAgo"),
-                        "confidence": e.get("confidence"),
-                        "strength": e.get("eventStrength"),
-                        "price": e.get("price"),  # Price at which break occurred
-                        "index": e.get("index"),  # Index where break occurred
-                        "break_type": e.get("metadata", {}).get("break_type"),
-                        "zone_high": e.get("metadata", {}).get("zone_high"),
-                        "zone_low": e.get("metadata", {}).get("zone_low"),
-                        "summary": e.get("metadata", {}).get("event_summary"),
-                        "intent": e.get("metadata", {}).get("event_intent")
-                    }
-                    for e in events_result.get("eventDetails", {}).get("rangeBreakAttempts", [])
-                    if e.get("isRecent", False)
-                ],
-                "momentum_shifts": [
-                    {
-                        "subtype": e.get("subtype"),
-                        "bars_ago": e.get("barsAgo"),
-                        "confidence": e.get("confidence"),
-                        "strength": e.get("eventStrength"),
-                        "price": e.get("price"),  # Price at which momentum shifted
-                        "index": e.get("index"),  # Index where shift occurred
-                        "from_direction": e.get("metadata", {}).get("from_direction"),
-                        "to_direction": e.get("metadata", {}).get("to_direction"),
-                        "summary": e.get("metadata", {}).get("event_summary"),
-                        "intent": e.get("metadata", {}).get("event_intent")
-                    }
-                    for e in events_result.get("eventDetails", {}).get("momentumShifts", [])
-                    if e.get("isRecent", False)
-                ],
-                "range_states": [
-                    {
-                        "subtype": e.get("subtype"),
-                        "bars_ago": e.get("barsAgo"),
-                        "confidence": e.get("confidence"),
-                        "strength": e.get("eventStrength"),
-                        "price": e.get("price"),  # Current price in range
-                        "index": e.get("index"),  # Current index
-                        "range_duration": e.get("metadata", {}).get("range_duration"),
-                        "range_high": e.get("metadata", {}).get("range_high"),
-                        "range_low": e.get("metadata", {}).get("range_low"),
-                        "compression_strength": e.get("metadata", {}).get("compression_strength"),
-                        "summary": e.get("metadata", {}).get("event_summary"),
-                        "intent": e.get("metadata", {}).get("event_intent")
-                    }
-                    for e in events_result.get("eventDetails", {}).get("rangeStates", [])
-                    if e.get("isRecent", False)
-                ]
-            },
-            "all_events_count": {
-                "structure_breaks": len(events_result.get("eventDetails", {}).get("structureBreaks", [])),
-                "range_break_attempts": len(events_result.get("eventDetails", {}).get("rangeBreakAttempts", [])),
-                "momentum_shifts": len(events_result.get("eventDetails", {}).get("momentumShifts", [])),
-                "range_states": len(events_result.get("eventDetails", {}).get("rangeStates", []))
-            }
-        }
-    except Exception as e:
-        logger.error(f"Error detecting events: {e}")
-        analysis["analysis"]["events"] = {"error": str(e)}
-    
-    # 4. Detect Key Levels
-    logger.info("Detecting key levels...")
-    try:
-        key_levels_config = KeyLevelsConfig(
-            timeframe=config.timeframe,
-            consolidation_distance_pct=config.key_levels_consolidation_distance_pct,
-            invalidate_broken_levels=config.key_levels_invalidate_broken_levels,
-            respect_bounce_bars=config.key_levels_respect_bounce_bars,
-            respect_min_bounce_pct=config.key_levels_respect_min_bounce_pct,
-            strength_decay_enabled=config.key_levels_strength_decay_enabled,
-            strength_decay_period=config.key_levels_strength_decay_period,
-            strength_decay_rate=config.key_levels_strength_decay_rate,
-            min_strength_threshold=config.key_levels_min_strength_threshold
-        )
-        key_levels_result = detect_key_levels(chart_data, key_levels_config)
-        
-        key_levels = key_levels_result.get("keyLevels", {})
-        
-        # Find nearest levels to current price
-        immediate_resistance = key_levels.get("immediateResistance", [])
-        immediate_support = key_levels.get("immediateSupport", [])
-        structural_highs = key_levels.get("structuralHigh", [])
-        structural_lows = key_levels.get("structuralLow", [])
-        
-        # Find closest levels
-        closest_resistance = min(immediate_resistance, key=lambda x: abs(x.get("price", float('inf')) - current_price), default=None) if immediate_resistance else None
-        closest_support = min(immediate_support, key=lambda x: abs(x.get("price", float('inf')) - current_price), default=None) if immediate_support else None
-        
-        analysis["analysis"]["key_levels"] = {
-            "current_price": current_price,
-            "nearest_resistance": {
-                "price": closest_resistance.get("price") if closest_resistance else None,
-                "distance_pct": ((closest_resistance.get("price") - current_price) / current_price * 100) if closest_resistance and current_price else None,
-                "strength": closest_resistance.get("strength") if closest_resistance else None,
-                "touches": closest_resistance.get("touches") if closest_resistance else None
-            },
-            "nearest_support": {
-                "price": closest_support.get("price") if closest_support else None,
-                "distance_pct": ((current_price - closest_support.get("price")) / current_price * 100) if closest_support and current_price else None,
-                "strength": closest_support.get("strength") if closest_support else None,
-                "touches": closest_support.get("touches") if closest_support else None
-            },
-            "summary": {
-                "immediate_resistance_count": len(immediate_resistance),
-                "immediate_support_count": len(immediate_support),
-                "structural_highs_count": len(structural_highs),
-                "structural_lows_count": len(structural_lows)
-            },
-            "all_levels": {
-                "immediate_resistance": immediate_resistance[:5],  # Top 5
-                "immediate_support": immediate_support[:5],  # Top 5
-                "structural_highs": structural_highs[:3],  # Top 3
-                "structural_lows": structural_lows[:3]  # Top 3
-            }
-        }
-    except Exception as e:
-        logger.error(f"Error detecting key levels: {e}")
-        analysis["analysis"]["key_levels"] = {"error": str(e)}
-    
-    # 5. Calculate Momentum
-    logger.info("Calculating momentum...")
+    # 2. Calculate Momentum
     try:
         momentum_results = calculate_momentum(
             chart_data,
@@ -338,7 +140,7 @@ def aggregate_market_analysis(
         logger.error(f"Error calculating momentum: {e}")
         analysis["analysis"]["momentum"] = {"error": str(e)}
     
-    # 6. Detect Volatility
+    # 3. Detect Volatility
     logger.info("Detecting volatility...")
     try:
         volatility_config = VolatilityConfig(
@@ -373,7 +175,7 @@ def aggregate_market_analysis(
         logger.error(f"Error detecting volatility: {e}")
         analysis["analysis"]["volatility"] = {"error": str(e)}
     
-    # 7. Calculate Volume Analysis
+    # 4. Calculate Volume Analysis
     logger.info("Calculating volume analysis...")
     try:
         volume_config = VolumeConfig(
@@ -405,7 +207,7 @@ def aggregate_market_analysis(
         logger.error(f"Error calculating volume: {e}")
         analysis["analysis"]["volume"] = {"error": str(e)}
     
-    # 8. Generate AI-Ready Summary with detailed market insights
+    # 5. Generate AI-Ready Summary with detailed market insights
     analysis["ai_summary"] = generate_ai_summary(analysis["analysis"])
     analysis["detailed_insights"] = generate_detailed_market_insights(analysis["analysis"], chart_data, current_index, current_price)
     

@@ -916,51 +916,7 @@ def filter_alternating_swings(
 # ============================================================================
 # MARKET STRUCTURE ANALYSIS
 # ============================================================================
-
-def determine_market_structure(swings: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """
-    Determine market structure patterns (HH, HL, LH, LL)
-    
-    Args:
-        swings: List of validated swings
-    
-    Returns:
-        Swings with structure labels added
-    """
-    if len(swings) < 2:
-        return swings
-    
-    # Separate highs and lows
-    highs = [s for s in swings if s["type"] == "high"]
-    lows = [s for s in swings if s["type"] == "low"]
-    
-    # Label highs
-    for i, high in enumerate(highs):
-        if i == 0:
-            high["structure"] = "H"  # First high
-        else:
-            prev_high = highs[i - 1]
-            if high["price"] > prev_high["price"]:
-                high["structure"] = "HH"  # Higher High
-            elif high["price"] < prev_high["price"]:
-                high["structure"] = "LH"  # Lower High
-            else:
-                high["structure"] = "EH"  # Equal High
-    
-    # Label lows
-    for i, low in enumerate(lows):
-        if i == 0:
-            low["structure"] = "L"  # First low
-        else:
-            prev_low = lows[i - 1]
-            if low["price"] < prev_low["price"]:
-                low["structure"] = "LL"  # Lower Low
-            elif low["price"] > prev_low["price"]:
-                low["structure"] = "HL"  # Higher Low
-            else:
-                low["structure"] = "EL"  # Equal Low
-    
-    return swings
+# Structure labeling (HH, HL, LH, LL) has been moved to swing_resolver.py
 
 
 # ============================================================================
@@ -1004,10 +960,7 @@ def detect_swing_structure(
     # Filter to alternating
     swings = filter_alternating_swings(swings, chart_data)
     
-    # Add market structure
-    swings = determine_market_structure(swings)
-    
-    # Mark as higher TF if applicable
+    # Mark as higher TF if applicable (structure labeling moved to swing_resolver)
     for swing in swings:
         swing["isHigherTF"] = is_higher_tf
     
@@ -1053,10 +1006,6 @@ def detect_swing_structure(
             "type": swing.get("type"),
             "price": swing.get("price"),
             "timestamp": timestamp_value,
-            "structure": swing.get("structure"),
-
-            # Helpful metadata (still strictly swing-related)
-            "lookback": swing.get("lookback"),
         }
         filtered_swings.append(filtered_swing)
     
@@ -1148,7 +1097,6 @@ __all__ = [
     'detect_multi_timeframe_swings',
     'detect_swings',
     'filter_alternating_swings',
-    'determine_market_structure',
     'validate_swing',
     'validate_chart_data',
     'get_swing_lookback',

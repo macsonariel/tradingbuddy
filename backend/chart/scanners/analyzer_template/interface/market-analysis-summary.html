@@ -1,0 +1,289 @@
+<!-- Market Analysis Summary - Vibrant Interactive Theme -->
+<div id="marketAnalysisSummary" class="market-analysis-summary-vibrant">
+    <div class="summary-header-vibrant">
+        <span class="summary-title-vibrant">Market Structure</span>
+        <div class="summary-controls-vibrant">
+            <button class="btn-icon-vibrant" id="toggleViewBtn" title="Toggle Detailed View">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="3" width="7" height="7"></rect>
+                    <rect x="3" y="14" width="18" height="7"></rect>
+                </svg>
+            </button>
+            <button class="btn-icon-vibrant" id="refreshAnalysis" title="Refresh">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21.5 2v6h-6M2.5 22v-6h6M2 11.5a10 10 0 0 1 18.8-4.3M22 12.5a10 10 0 0 1-18.8 4.2"/>
+                </svg>
+            </button>
+            <button class="btn-icon-vibrant" id="minimizeSummary" title="Minimize">−</button>
+        </div>
+    </div>
+
+    <div class="summary-body-vibrant">
+        <!-- Compact Summary Text -->
+        <div class="summary-text-vibrant" id="summaryText">Loading market data...</div>
+
+        <!-- Key Metrics Bar -->
+        <div class="metrics-bar-vibrant">
+            <!-- Phase with Confidence Graph -->
+            <div class="metric-item-vibrant phase-metric">
+                <span class="metric-label-vibrant">Phase</span>
+                <div class="phase-display">
+                    <span class="metric-value-vibrant phase-value" id="metricPhase">--</span>
+                    <div class="confidence-graph">
+                        <div class="confidence-bar" id="confidenceBar">
+                            <span class="confidence-text" id="metricConfidence">--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="metric-divider-vibrant"></div>
+
+            <!-- Direction -->
+            <div class="metric-item-vibrant direction-metric">
+                <span class="metric-label-vibrant">Direction</span>
+                <span class="metric-value-vibrant direction-value" id="metricDirection">--</span>
+            </div>
+
+            <div class="metric-divider-vibrant"></div>
+
+            <!-- Last Event -->
+            <div class="metric-item-vibrant event-metric">
+                <span class="metric-label-vibrant">Last Event</span>
+                <span class="metric-value-vibrant event-value" id="metricEvent">--</span>
+            </div>
+        </div>
+
+        <!-- Details Grid -->
+        <div class="details-grid-vibrant">
+            <!-- Structure Pattern with Animated Graph -->
+            <div class="detail-box-vibrant pattern-box">
+                <div class="detail-label-vibrant">Structure Pattern</div>
+                <div class="pattern-text-vibrant" id="patternText">--</div>
+                <canvas id="patternGraph" class="pattern-canvas" width="300" height="80"></canvas>
+            </div>
+
+            <!-- Levels -->
+            <div class="detail-box-vibrant levels-box">
+                <div class="detail-label-vibrant">Key Levels</div>
+                <div class="levels-vibrant">
+                    <div class="level-row-vibrant resistance major">
+                        <span class="level-type-vibrant">Major Resistance</span>
+                        <span class="level-price-vibrant" id="levelMajorResistance">--</span>
+                    </div>
+                    <div class="level-row-vibrant resistance minor">
+                        <span class="level-type-vibrant">Minor Resistance</span>
+                        <span class="level-price-vibrant" id="levelMinorResistance">--</span>
+                    </div>
+                    <div class="level-row-vibrant support minor">
+                        <span class="level-type-vibrant">Minor Support</span>
+                        <span class="level-price-vibrant" id="levelMinorSupport">--</span>
+                    </div>
+                    <div class="level-row-vibrant support major">
+                        <span class="level-type-vibrant">Major Support</span>
+                        <span class="level-price-vibrant" id="levelMajorSupport">--</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Last Swing -->
+            <div class="detail-box-vibrant swing-box">
+                <div class="detail-label-vibrant">Last Swing</div>
+                <div class="detail-value-vibrant" id="detailLastSwing">--</div>
+            </div>
+        </div>
+
+        <!-- HTF Summary Section -->
+        <div class="htf-summary-vibrant">
+            <div class="htf-header-vibrant">
+                <span class="htf-title-vibrant">Higher Timeframe Context</span>
+                <span class="htf-timeframe-badge" id="htfTimeframeBadge">--</span>
+            </div>
+            <div class="htf-content-vibrant">
+                <div class="htf-metric-vibrant">
+                    <span class="htf-metric-label">Phase</span>
+                    <span class="htf-metric-value" id="htfPhaseValue">--</span>
+                </div>
+                <div class="htf-metric-vibrant">
+                    <span class="htf-metric-label">Direction</span>
+                    <span class="htf-metric-value" id="htfDirectionValue">--</span>
+                </div>
+                <div class="htf-metric-vibrant">
+                    <span class="htf-metric-label">Alignment</span>
+                    <span class="htf-metric-value alignment-badge" id="htfAlignment">--</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detailed Comparison View (initially hidden) -->
+    <div class="comparison-view-vibrant" id="comparisonView" style="display: none;">
+        <div class="comparison-columns">
+            <!-- HTF Column (Left) -->
+            <div class="tf-column htf-column">
+                <div class="tf-column-header">
+                    <span class="tf-column-title">Higher Timeframe</span>
+                    <span class="tf-badge" id="htfBadgeDetailed">--</span>
+                </div>
+                <div class="tf-column-body">
+                    <!-- HTF Summary Text -->
+                    <div class="tf-summary-text" id="htfSummaryText">Loading HTF data...</div>
+
+                    <!-- HTF Metrics -->
+                    <div class="tf-metric-row">
+                        <span class="tf-metric-label">Phase</span>
+                        <span class="tf-metric-value" id="htfPhaseDetailed">--</span>
+                    </div>
+                    <div class="tf-metric-row">
+                        <span class="tf-metric-label">Direction</span>
+                        <span class="tf-metric-value" id="htfDirectionDetailed">--</span>
+                    </div>
+
+                    <!-- HTF Pattern -->
+                    <div class="tf-pattern-section">
+                        <div class="tf-section-label">Structure Pattern</div>
+                        <div class="tf-pattern-text" id="htfPatternDetailed">--</div>
+                    </div>
+
+                    <!-- HTF Levels -->
+                    <div class="tf-levels-section">
+                        <div class="tf-section-label">Key Levels</div>
+                        <div class="tf-level-row resistance major">
+                            <span class="level-type">Major Resistance</span>
+                            <span class="level-price" id="htfMajorResDetailed">--</span>
+                        </div>
+                        <div class="tf-level-row resistance minor">
+                            <span class="level-type">Minor Resistance</span>
+                            <span class="level-price" id="htfMinorResDetailed">--</span>
+                        </div>
+                        <div class="tf-level-row support minor">
+                            <span class="level-type">Minor Support</span>
+                            <span class="level-price" id="htfMinorSupDetailed">--</span>
+                        </div>
+                        <div class="tf-level-row support major">
+                            <span class="level-type">Major Support</span>
+                            <span class="level-price" id="htfMajorSupDetailed">--</span>
+                        </div>
+                    </div>
+
+                    <!-- HTF Last Event -->
+                    <div class="tf-event-section">
+                        <div class="tf-section-label">Last Event</div>
+                        <div class="tf-event-content">
+                            <div class="event-type" id="htfEventTypeDetailed">--</div>
+                            <div class="event-details" id="htfEventDetailsDetailed">--</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- LTF Column (Right) -->
+            <div class="tf-column ltf-column">
+                <div class="tf-column-header">
+                    <span class="tf-column-title">Current Timeframe</span>
+                    <span class="tf-badge" id="ltfBadgeDetailed">--</span>
+                </div>
+                <div class="tf-column-body">
+                    <!-- LTF Summary Text -->
+                    <div class="tf-summary-text" id="ltfSummaryText">Loading LTF data...</div>
+
+                    <!-- LTF Metrics -->
+                    <div class="tf-metric-row">
+                        <span class="tf-metric-label">Phase</span>
+                        <span class="tf-metric-value" id="ltfPhaseDetailed">--</span>
+                    </div>
+                    <div class="tf-metric-row">
+                        <span class="tf-metric-label">Direction</span>
+                        <span class="tf-metric-value" id="ltfDirectionDetailed">--</span>
+                    </div>
+
+                    <!-- LTF Pattern -->
+                    <div class="tf-pattern-section">
+                        <div class="tf-section-label">Structure Pattern</div>
+                        <div class="tf-pattern-text" id="ltfPatternDetailed">--</div>
+                    </div>
+
+                    <!-- LTF Levels -->
+                    <div class="tf-levels-section">
+                        <div class="tf-section-label">Key Levels</div>
+                        <div class="tf-level-row resistance major">
+                            <span class="level-type">Major Resistance</span>
+                            <span class="level-price" id="ltfMajorResDetailed">--</span>
+                        </div>
+                        <div class="tf-level-row resistance minor">
+                            <span class="level-type">Minor Resistance</span>
+                            <span class="level-price" id="ltfMinorResDetailed">--</span>
+                        </div>
+                        <div class="tf-level-row support minor">
+                            <span class="level-type">Minor Support</span>
+                            <span class="level-price" id="ltfMinorSupDetailed">--</span>
+                        </div>
+                        <div class="tf-level-row support major">
+                            <span class="level-type">Major Support</span>
+                            <span class="level-price" id="ltfMajorSupDetailed">--</span>
+                        </div>
+                    </div>
+
+                    <!-- LTF Last Event -->
+                    <div class="tf-event-section">
+                        <div class="tf-section-label">Last Event</div>
+                        <div class="tf-event-content">
+                            <div class="event-type" id="ltfEventTypeDetailed">--</div>
+                            <div class="event-details" id="ltfEventDetailsDetailed">--</div>
+                        </div>
+                    </div>
+
+                    <!-- LTF Additional: Volatility & Volume -->
+                    <div class="tf-additional-section">
+                        <div class="tf-section-label">Market Conditions</div>
+                        <div class="tf-metric-row">
+                            <span class="tf-metric-label">Volatility</span>
+                            <span class="tf-metric-value" id="ltfVolatilityDetailed">--</span>
+                        </div>
+                        <div class="tf-metric-row">
+                            <span class="tf-metric-label">Volume</span>
+                            <span class="tf-metric-value" id="ltfVolumeDetailed">--</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Alignment Section -->
+        <div class="alignment-section">
+            <div class="alignment-header">
+                <span class="alignment-title">Timeframe Alignment Analysis</span>
+                <span class="alignment-score-badge" id="alignmentScoreBadge">--</span>
+            </div>
+            <div class="alignment-body">
+                <div class="alignment-metrics">
+                    <div class="alignment-metric">
+                        <span class="alignment-metric-label">Phase Match</span>
+                        <div class="alignment-bar-container">
+                            <div class="alignment-bar" id="phaseAlignmentBar"></div>
+                        </div>
+                        <span class="alignment-metric-value" id="phaseAlignmentValue">--</span>
+                    </div>
+                    <div class="alignment-metric">
+                        <span class="alignment-metric-label">Direction Match</span>
+                        <div class="alignment-bar-container">
+                            <div class="alignment-bar" id="directionAlignmentBar"></div>
+                        </div>
+                        <span class="alignment-metric-value" id="directionAlignmentValue">--</span>
+                    </div>
+                    <div class="alignment-metric">
+                        <span class="alignment-metric-label">Overall Alignment</span>
+                        <div class="alignment-bar-container">
+                            <div class="alignment-bar" id="overallAlignmentBar"></div>
+                        </div>
+                        <span class="alignment-metric-value" id="overallAlignmentValue">--</span>
+                    </div>
+                </div>
+                <div class="alignment-conclusion" id="alignmentConclusion">
+                    Analyzing timeframe alignment...
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

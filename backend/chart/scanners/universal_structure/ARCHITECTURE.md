@@ -5,9 +5,9 @@
 This package implements a three-stage pipeline for market structure analysis:
 
 ```
-Raw Candles → swing_scanner.py → Raw Swings
+Raw Candles → swing_scanner.py → Raw Swings (id, type, price, timestamp)
                       ↓
-              event_scanner.py → Structural Events (BOS/CHoCH)
+              swing_resolver.py → Labeled Swings + Structural Events (BOS/CHoCH)
                       ↓
              phase_analyzer.py → Market Phases
 ```
@@ -23,15 +23,14 @@ Raw Candles → swing_scanner.py → Raw Swings
 - Timeframe
 - Sensitivity settings
 
-**Output**: List of raw swing points
+**Output**: List of raw swing points (minimal data)
 ```python
 [
     {
         "id": "1H_H_1703174400",
         "type": "high",  # or "low"
         "price": 42150.50,
-        "timestamp": 1703174400,
-        "structure": "HH"  # or "HL", "LH", "LL"
+        "timestamp": 1703174400
     },
     ...
 ]
@@ -41,55 +40,116 @@ Raw Candles → swing_scanner.py → Raw Swings
 - `detect_swing_structure()` - Main detection function
 - `detect_swings()` - Raw swing detection logic
 - `filter_alternating_swings()` - Ensure highs/lows alternate
-- `determine_market_structure()` - Classify swing structure (HH, HL, LH, LL)
 
 **Does NOT**:
+- Label swing structures (moved to swing_resolver)
 - Detect BOS/CHoCH
 - Determine phases
 - Maintain state between scans
 
 ---
 
-### 2. event_scanner.py - Structural Event Detection
+### 2. swing_resolver.py - Structure Labeling & Event Detection
 
-**Purpose**: Analyze swing sequences and detect structural breakouts (BOS) and changes (CHoCH)
+**Purpose**: 
+1. Label swing points with market structure (HH, HL, LH, LL)
+2. Detect structural breakouts (BOS) and changes (CHoCH)
 
 **Input**: 
-- Raw swings from swing_scanner.py (current and historical)
+- Raw swings from swing_scanner.py (id, type, price, timestamp)
 - Timeframe
+- Chart data (for close confirmation)
 
-**Output**: List of structural events
+**Output**: 
+1. Swings with structure labels and protection status:
 ```python
 [
     {
-        "event_id": "1H_BOS_1703174400_1H_H_1703174400",
+        "id": "1H_H_1703174400",
+        "type": "high",
+        "price": 42150.50,
+        "timestamp": 1703174400,
+        "structure": "HH",       # Added by swing_resolver
+        "is_protected": False    # True if this is a protected swing
+    },
+    ...
+]
+```
+
+**Protected Swing Rules**:
+- A LOW becomes protected when a subsequent HH breaks the previous high
+- A HIGH becomes protected when a subsequent LL breaks the previous low
+- Only one low and one high can be protected at a time (most recent)
+- Breaking a protected level triggers CHoCH instead of BOS
+
+2. Structural events (rich objects):
+```python
+[
+    {
+        "id": "1H_BOS_bull_1703174400_1H_H_1703174400",
         "type": "BOS",  # or "CHoCH"
+        "direction": "bullish",  # or "bearish"
         "tf": "1H",
         "timestamp": 1703174400,
-        "direction": "bullish",  # or "bearish"
+        
+        # Swing references (by ID, not index)
+        "trigger_swing_id": "1H_H_1703174400",
         "broken_swing_id": "1H_H_1703170800",
-        "new_swing_id": "1H_H_1703174400",
+        "level": 42100.00,  # Price level that was broken
+        
+        # Structure context
+        "structure_context": {
+            "from": "bullish",  # or "bearish", "range"
+            "to": "bullish"     # or "bearish"
+        },
+        
+        # Importance and confidence
+        "importance": "major",  # or "minor"
+        "confidence": 0.85,     # 0.0 to 1.0
+        
+        # Additional metadata
+        "trigger_price": 42150.50,
         "broken_price": 42100.00,
-        "new_price": 42150.50
+        "label": "BOS↑"
     },
     ...
 ]
 ```
 
 **Key Logic**:
-- **BOS (Break of Structure)**:
-  - Bullish BOS: New high > Previous high (continuation upward)
-  - Bearish BOS: New low < Previous low (continuation downward)
+- **Structure Labeling**:
+  - Compare each high with previous high (HH/LH/EH)
+  - Compare each low with previous low (HL/LL/EL)
+
+- **BOS (Break of Structure)** - Continuation break:
+  - Bullish BOS: New high > Previous high with structure HH (continuation in uptrend)
+  - Bearish BOS: New low < Previous low with structure LL (continuation in downtrend)
+  - BOS confirms trend continuation
   
-- **CHoCH (Change of Character)**:
-  - Bullish CHoCH: New low > Previous high (reversal from down to up)
-  - Bearish CHoCH: New high < Previous low (reversal from up to down)
+- **CHoCH (Change of Character)** - Structure reversal:
+  - Protected swing concept:
+    - In bullish structure, the swing LOW becomes "protected" when HH forms
+    - In bearish structure, the swing HIGH becomes "protected" when LL forms
+  - Bullish CHoCH: Break of protected high after bearish structure (reversal to bullish)
+  - Bearish CHoCH: Break of protected low after bullish structure (reversal to bearish)
+  - Early reversal detection: HL + break of LH = bullish CHoCH
+
+- **Confidence Scoring**:
+  - Base confidence: 0.70
+  - Close confirmation bonus: +0.15 (candle closes beyond level)
+  - Strong structure bonus: +0.10 (2+ consecutive structure confirms)
+
+- **Importance Classification**:
+  - CHoCH events are always "major" (structure reversal)
+  - BOS events are "major" if continuing strong structure (2+ consecutive)
+  - Other BOS events are "minor"
 
 **Key Functions**:
-- `process_scan()` - Main processing function
-- `_detect_structure_changes()` - Compare current vs previous swings
-- `_check_bos()` - Detect break of structure
-- `_check_choch()` - Detect change of character
+- `label_swing_structures()` - Label HH, HL, LH, LL
+- `detect_structure_events()` - Detect BOS/CHoCH from labeled swings
+- `classify_swings_internal_external()` - Classify based on HTF swing levels
+- `get_htf_for_timeframe()` - Get the reference HTF for a timeframe
+- `process_scan()` - Main processing function (labels + detects)
 
 **Maintains**:
 - Historical swing state per timeframe
@@ -103,12 +163,73 @@ Raw Candles → swing_scanner.py → Raw Swings
 
 ---
 
+### 2a. Internal/External Swing Classification
+
+**Purpose**: Classify swing points as internal or external based on higher timeframe structure.
+
+**Concept**:
+- **External swings**: Align with HTF swing prices, define range boundaries
+- **Internal swings**: Between HTF levels, inside the trading range
+
+**HTF Reference Map**:
+| LTF | HTF Reference |
+|-----|---------------|
+| 1m  | 30m           |
+| 5m  | 1h            |
+| 15m | 4h            |
+| 30m | 4h            |
+| 1h  | Daily         |
+| 4h  | Weekly        |
+| Daily | Monthly     |
+| Weekly | 3-Month    |
+
+**Matching Logic**:
+Since HTF and LTF swing timestamps rarely align exactly, matching is done by **price proximity**:
+1. Compare LTF swing price with HTF swing prices of the same type (high↔high, low↔low)
+2. If within tolerance (default 0.5% or 1 ATR), classify as external
+3. Otherwise classify as internal
+
+**Output** (added to swing objects):
+```python
+{
+    "id": "1H_L_1703174400",
+    "type": "low",
+    "price": 42000.00,
+    "structure": "HL",
+    "is_protected": False,
+    "swing_class": "external",  # or "internal"
+    "htf_level": 41995.50       # The matched HTF price (null for internal)
+}
+```
+
+**Usage Example**:
+```python
+from backend.chart.scanners.universal_structure import (
+    classify_swings_internal_external,
+    get_htf_for_timeframe
+)
+
+# Get the HTF reference
+htf = get_htf_for_timeframe("1h")  # Returns "1d"
+
+# Classify swings (requires HTF swings to be provided)
+swings = classify_swings_internal_external(
+    swings=ltf_swings,
+    htf_swings=daily_swings,
+    timeframe="1h",
+    price_tolerance_pct=0.5,  # 0.5% tolerance
+    chart_data=chart_data     # Optional: for ATR-based tolerance
+)
+```
+
+---
+
 ### 3. phase_analyzer.py - Market Phase Classification
 
 **Purpose**: Aggregate structural events and classify market phases over time
 
 **Input**: 
-- Structural events from event_scanner.py
+- Structural events from swing_resolver.py
 - Analysis time window
 
 **Output**: List of phase segments

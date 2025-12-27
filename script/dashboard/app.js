@@ -224,11 +224,7 @@ async function loadView(viewName) {
         document.title = `${route.title} - Trading Buddy`;
 
         // Initialize dashboard for home view (legacy support)
-        if (viewName === 'home' && !route.fragment) {
-            setTimeout(() => {
-                loadDashboardScripts();
-            }, 100);
-        }
+        // Dashboard scripts removed - using market-chart.js fragment instead
 
         // Update active menu items
         updateActiveMenu(viewName);
@@ -531,61 +527,6 @@ function stopPriceCardUpdates() {
     if (priceCardInterval) {
         clearInterval(priceCardInterval);
         priceCardInterval = null;
-    }
-}
-
-/**
- * Load all dashboard scripts and initialize
- */
-function loadDashboardScripts() {
-    // Load TradingView chart script
-    if (!document.querySelector('script[src*="tradingview-chart.js"]')) {
-        const tradingViewScript = document.createElement('script');
-        tradingViewScript.src = '../../script/dashboard/tradingview-chart.js';
-        tradingViewScript.onload = () => {
-            loadChartOverlayScript();
-        };
-        document.head.appendChild(tradingViewScript);
-    } else {
-        loadChartOverlayScript();
-                    }
-                }
-
-/**
- * Load chart overlay script
- */
-function loadChartOverlayScript() {
-    if (!document.querySelector('script[src*="chart-overlay.js"]')) {
-        const overlayScript = document.createElement('script');
-        overlayScript.src = '../../script/dashboard/chart-overlay.js';
-        overlayScript.onload = () => {
-            loadDashboardInitScript();
-        };
-        document.head.appendChild(overlayScript);
-    } else {
-        loadDashboardInitScript();
-        }
-    }
-    
-/**
- * Load dashboard initialization script
- */
-function loadDashboardInitScript() {
-    if (!document.querySelector('script[src*="dashboard-init.js"]')) {
-        const initScript = document.createElement('script');
-        initScript.src = '../../script/dashboard/dashboard-init.js';
-        initScript.onload = () => {
-            // Initialize dashboard
-            if (typeof initDashboard === 'function') {
-                initDashboard();
-            }
-        };
-        document.head.appendChild(initScript);
-    } else {
-        // Script already loaded, just initialize
-        if (typeof initDashboard === 'function') {
-            initDashboard();
-                }
     }
 }
 

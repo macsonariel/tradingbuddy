@@ -33,7 +33,7 @@ async function evaluateSwingsWithQuality(chartData, timeframe, isHigherTF = fals
                 timeframe: timeframe,
                 isHigherTF: isHigherTF,
                 sensitivityFactor: sensitivityFactor,
-                detectMicro: true
+                detectMicro: false
             })
         });
 
@@ -106,12 +106,17 @@ async function detectSwingStructure(chartData, timeframe, isHigherTF = false, se
 }
 
 /**
- * Detect macro swing structure from chart data using Python backend
+ * LEGACY: Detect macro swing structure from chart data using Python backend
+ * 
+ * ⚠️ DEPRECATED: Use detectSwingStructure() with universal structure pipeline instead.
+ * This function uses the old macro_swing_scanner which is being phased out.
+ * 
  * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
  * @param {string} timeframe - Current timeframe (1m, 5m, 1h, etc.)
  * @param {boolean} isHigherTF - Whether this is a higher timeframe (for uppercase labels)
  * @param {number} sensitivityFactor - Optional sensitivity multiplier (default: 1.0)
  * @returns {Promise<Array>} Array of macro swing objects with structure, BOS, CHOCH markers
+ * @deprecated Use detectSwingStructure() instead
  */
 async function detectMacroSwingStructure(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
     try {
@@ -875,12 +880,17 @@ async function detectSupplyDemandConcept(chartData, options = {}) {
 }
 
 /**
- * Detect micro swing structure from chart data using Python backend
+ * LEGACY: Detect micro swing structure from chart data using Python backend
+ * 
+ * ⚠️ DEPRECATED: Use detectSwingStructure() with universal structure pipeline instead.
+ * This function uses the old micro_swing_scanner which is being phased out.
+ * 
  * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
  * @param {string} timeframe - Current timeframe (1m, 5m, 1h, etc.)
  * @param {boolean} isHigherTF - Whether this is a higher timeframe (for uppercase labels)
  * @param {number} sensitivityFactor - Optional sensitivity multiplier (default: 1.0)
  * @returns {Promise<Array>} Array of micro swing objects with structure, BOS, CHOCH markers
+ * @deprecated Use detectSwingStructure() instead
  */
 async function detectMicroSwingStructure(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
     try {

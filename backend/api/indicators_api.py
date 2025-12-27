@@ -18,18 +18,13 @@ if project_root not in sys.path:
 
 # Import Python scanner modules
 from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
-from backend.chart.scanners.macro_swing_scanner import detect_swing_structure as detect_macro_swing_structure
-from backend.chart.scanners.micro_swing_scanner import detect_swing_structure as detect_micro_swing_structure
 # from backend.chart.scanners.evaluation.swing_detection_eval import evaluate_swings_with_quality  # Disabled per user request
-from backend.chart.scanners.phase_scanner import detect_market_phases
-from backend.chart.scanners.momentum_scanner import calculate_momentum
-from backend.chart.scanners.volume_scanner import calculate_volume_analysis, VolumeConfig
-from backend.chart.scanners.volatility_scanner import calculate_volatility_analysis, VolatilityConfig
-from backend.chart.scanners.key_levels_scanner import detect_key_levels, KeyLevelsConfig
-from backend.chart.scanners.events_scanner import detect_events, EventsConfig
+from backend.chart.scanners.indicators.momentum_indicator import calculate_momentum
+from backend.chart.scanners.indicators.volume_indicator import calculate_volume_analysis, VolumeConfig
+from backend.chart.scanners.indicators.volatility_indicator import calculate_volatility_analysis, VolatilityConfig
 from backend.chart.scanners.market_analysis import aggregate_market_analysis, MarketAnalysisConfig, print_market_analysis
 from backend.chart.indicators.ema_indicator import calculate_double_ema, EMAConfig
-from backend.chart.scanners.range_scanner import calculate_consolidation_zones, ConsolidationConfig
+from backend.chart.scanners.range_structure.range_scanner import calculate_consolidation_zones, ConsolidationConfig
 from backend.chart.concepts.concept_algos.smc_concept import detect_smc_structures
 from backend.chart.concepts.concept_algos.supply_demand_concept import detect_supply_demand_zones
 from backend.chart.analyzer.universal_market_analyzer import UniversalMarketAnalyzer, AdaptiveTimeframeSelector
@@ -53,14 +48,7 @@ class SwingDetectionRequest(BaseModel):
     timeframe: str
     isHigherTF: bool = False  # Deprecated, auto-detected now
     sensitivityFactor: float = 1.0
-
-
-class PhaseDetectionRequest(BaseModel):
-    """Phase detection request model"""
-    chartData: ChartDataRequest  # Required - chart data with OHLCV
-    emaData: Optional[Dict[str, Any]] = None  # Optional - EMA data with ema1 and ema2 arrays
-    consolidationZones: Optional[Dict[str, Any]] = None  # Optional - consolidation zones with zones array
-    options: Optional[Dict[str, Any]] = None
+    detectMicro: bool = False
 
 
 class MomentumDetectionRequest(BaseModel):
@@ -235,114 +223,10 @@ async def export_swings(request: BulkSwingExportRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/macro-swing-detection")
-async def detect_macro_swings(request: SwingDetectionRequest):
-    """
-    Detect macro swing structure from chart data using macro_swing_scanner
-    
-    Args:
-        request: SwingDetectionRequest with chartData, timeframe, isHigherTF, sensitivityFactor
-    
-    Returns:
-        Array of macro swing objects with type, index, price, timestamp, structure, bos, choch, etc.
-    """
-    try:
-        # Convert request to dictionary format expected by Python module
-        chart_data = {
-            "x": request.chartData.x,
-            "open": request.chartData.open,
-            "high": request.chartData.high,
-            "low": request.chartData.low,
-            "close": request.chartData.close,
-            "volume": request.chartData.volume or []
-        }
-        
-        # Call Python macro swing detection
-        swings = detect_macro_swing_structure(
-            chart_data=chart_data,
-            timeframe=request.timeframe,
-            sensitivity_factor=request.sensitivityFactor
-        )
-        
-        # Convert Python datetime objects to ISO strings if needed
-        # Also ensure all values are JSON serializable
-        result = []
-        for swing in swings:
-            swing_dict = {}
-            for key, value in swing.items():
-                if key == "timestamp":
-                    # Convert datetime to ISO string if it's a datetime object
-                    if isinstance(value, datetime):
-                        swing_dict[key] = value.isoformat()
-                    else:
-                        swing_dict[key] = value
-                elif key == "candle":
-                    # Skip candle object (not needed in response)
-                    continue
-                else:
-                    swing_dict[key] = value
-            result.append(swing_dict)
-        
-        return result
-    except Exception as e:
-        import traceback
-        error_traceback = traceback.format_exc()
-        print(f"Macro swing detection error traceback:\n{error_traceback}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 
-@router.post("/micro-swing-detection")
-async def detect_micro_swings(request: SwingDetectionRequest):
-    """
-    Detect micro swing structure from chart data using micro_swing_scanner
-    
-    Args:
-        request: SwingDetectionRequest with chartData, timeframe, isHigherTF, sensitivityFactor
-    
-    Returns:
-        Array of micro swing objects with type, index, price, timestamp, structure, bos, choch, etc.
-    """
-    try:
-        # Convert request to dictionary format expected by Python module
-        chart_data = {
-            "x": request.chartData.x,
-            "open": request.chartData.open,
-            "high": request.chartData.high,
-            "low": request.chartData.low,
-            "close": request.chartData.close,
-            "volume": request.chartData.volume or []
-        }
-        
-        # Call Python micro swing detection
-        swings = detect_micro_swing_structure(
-            chart_data=chart_data,
-            timeframe=request.timeframe,
-            sensitivity_factor=request.sensitivityFactor
-        )
-        
-        # Convert Python datetime objects to ISO strings if needed
-        result = []
-        for swing in swings:
-            swing_dict = {}
-            for key, value in swing.items():
-                if key == "timestamp":
-                    if isinstance(value, datetime):
-                        swing_dict[key] = value.isoformat()
-                    else:
-                        swing_dict[key] = value
-                elif key == "candle":
-                    continue
-                else:
-                    swing_dict[key] = value
-            result.append(swing_dict)
-        
-        return result
-        
-    except Exception as e:
-        import traceback
-        error_traceback = traceback.format_exc()
-        print(f"Micro swing detection error traceback:\n{error_traceback}")
-        raise HTTPException(status_code=500, detail=str(e))
+
+
 
 
 @router.post("/smc-structures")
@@ -458,8 +342,7 @@ async def evaluate_swings(request: SwingDetectionRequest):
         swings = detect_swing_structure(
             chart_data=chart_data,
             timeframe=request.timeframe,
-            sensitivity_factor=request.sensitivityFactor,
-            detect_micro=request.detectMicro
+            sensitivity_factor=request.sensitivityFactor
         )
         
         # Convert Python datetime objects to ISO strings if needed
@@ -487,120 +370,7 @@ async def evaluate_swings(request: SwingDetectionRequest):
         raise HTTPException(status_code=500, detail=f"Swing evaluation error: {str(e)}")
 
 
-@router.post("/phase-detection")
-async def detect_phases(request: PhaseDetectionRequest):
-    """
-    Detect market phases from chart data using consolidation zones and EMAs
-    
-    Args:
-        request: PhaseDetectionRequest with chartData, optional emaData, optional consolidationZones, and optional options
-    
-    Returns:
-        Array of phase objects with type, startIndex, endIndex, confidence
-    """
-    try:
-        from backend.chart.scanners.phase_scanner import PhaseConfig, detect_market_phases
-        
-        # Prepare chart data (required)
-        chart_data = {
-            "x": request.chartData.x,
-            "open": request.chartData.open,
-            "high": request.chartData.high,
-            "low": request.chartData.low,
-            "close": request.chartData.close,
-            "volume": request.chartData.volume or []
-        }
-        
-        # Prepare EMA data (optional)
-        ema_data = request.emaData or {}
-        
-        # Prepare consolidation zones (optional)
-        consolidation_zones = request.consolidationZones or {}
-        
-        # Create config from options
-        options = request.options or {}
-        config = PhaseConfig(
-            verbose=options.get("verbose", False),
-            smoothing_period=options.get("smoothing_period", 5),
-            min_phase_length=options.get("min_phase_length", 3)
-        )
-        
-        # Call Python phase detection
-        try:
-            if config.verbose:
-                print(f"Phase detection - Chart data: {len(chart_data['close'])} candles")
-                print(f"  EMA data: {'present' if ema_data else 'missing'}")
-                print(f"  Consolidation zones: {len(consolidation_zones.get('zones', []))} zones")
-            
-            phase_results = detect_market_phases(
-                chart_data=chart_data,
-                ema_data=ema_data,
-                consolidation_zones=consolidation_zones,
-                config=config
-            )
-        except KeyError as ke:
-            # Handle KeyError specifically
-            error_msg = f"Missing key in phase detection: {ke}"
-            print(f"Phase detection KeyError: {error_msg}")
-            raise HTTPException(status_code=500, detail=f"Phase detection error: {error_msg}")
-        except Exception as e:
-            import traceback
-            error_traceback = traceback.format_exc()
-            print(f"Phase detection error traceback:\n{error_traceback}")
-            raise HTTPException(status_code=500, detail=f"Phase detection error: {str(e)}")
-        
-        # The new Python module returns phases in the correct format already
-        # Format: [{"type": "Accumulation", "startIndex": 10, "endIndex": 25, "confidence": 0.7, ...}]
-        # We just need to map candle indices to swing indices for the frontend
-        
-        if not phase_results:
-            return []
-        
-        # Validate phase results structure
-        for i, phase_result in enumerate(phase_results):
-            if not isinstance(phase_result, dict):
-                raise HTTPException(status_code=500, detail=f"Phase result at index {i} is not a dictionary")
-            if "type" not in phase_result:
-                raise HTTPException(status_code=500, detail=f"Phase result at index {i} missing 'type' key. Keys: {list(phase_result.keys())}")
-        
-        # Phase results have startIndex and endIndex as candle indices
-        # Just ensure they're valid and return the results
-        converted_phases = []
-        n_candles = len(chart_data["close"])
-        
-        for phase_result in phase_results:
-            phase_type = phase_result.get("type", "Uptrend")
-            start_candle_idx = phase_result.get("startIndex", 0)
-            end_candle_idx = phase_result.get("endIndex", 0)
-            confidence = phase_result.get("confidence", 0.7)
-            
-            # Ensure valid candle indices
-            if (start_candle_idx >= 0 and end_candle_idx >= 0 and 
-                start_candle_idx < n_candles and end_candle_idx < n_candles and 
-                end_candle_idx >= start_candle_idx):
-                phase_dict = {
-                    "type": phase_type,
-                    "startIndex": start_candle_idx,
-                    "endIndex": end_candle_idx,
-                    "confidence": float(confidence),
-                    "layer": phase_result.get("layer", "candle")  # Candle-based detection
-                }
-                # Include strength and supportingSignals if available
-                if "strength" in phase_result:
-                    phase_dict["strength"] = float(phase_result["strength"])
-                if "supportingSignals" in phase_result:
-                    phase_dict["supportingSignals"] = phase_result["supportingSignals"]
-                converted_phases.append(phase_dict)
-        
-        return converted_phases
-        
-    except Exception as e:
-        import traceback
-        error_traceback = traceback.format_exc()
-        error_detail = f"Phase detection error: {str(e)}"
-        # Log full traceback for debugging
-        print(f"Phase detection error traceback:\n{error_traceback}")
-        raise HTTPException(status_code=500, detail=error_detail)
+
 
 
 @router.post("/momentum-detection")
@@ -891,153 +661,10 @@ async def detect_volatility(request: VolatilityDetectionRequest):
         raise HTTPException(status_code=500, detail=f"Volatility detection error: {str(e)}")
 
 
-class KeyLevelsDetectionRequest(BaseModel):
-    """Key levels detection request model"""
-    chartData: ChartDataRequest
-    timeframe: str = "1h"
-    lookback_period: int = 50
-    consolidation_lookback: int = 20
-    min_touches: int = 2
-    price_tolerance: float = 0.002
-    structural_swing_sensitivity: float = 1.0
-    consolidation_distance_pct: float = 0.005  # 0.5% - distance threshold for consolidating nearby levels
-    invalidate_broken_levels: bool = True  # Remove levels that are broken by price action
-    respect_bounce_bars: int = 3  # Bars to look ahead for bounce after touch
-    respect_min_bounce_pct: float = 0.001  # 0.1% minimum bounce to count as respect
-    strength_decay_enabled: bool = True  # Enable strength decay for old levels
-    strength_decay_period: int = 20  # Bars after which decay starts
-    strength_decay_rate: float = 0.05  # Strength reduction per decay period
-    min_strength_threshold: float = 0.2  # Minimum strength to keep a level
-
-
-@router.post("/key-levels-detection")
-async def detect_key_levels_endpoint(request: KeyLevelsDetectionRequest):
-    """
-    Detect key price levels (immediate support/resistance and structural highs/lows)
-    
-    Args:
-        request: KeyLevelsDetectionRequest with chartData and configuration
-    
-    Returns:
-        Dictionary with keyLevels containing immediateResistance, immediateSupport,
-        structuralHigh, and structuralLow arrays
-    """
-    try:
-        # Convert request to dictionary format expected by Python module
-        chart_data = {
-            "x": request.chartData.x,
-            "open": request.chartData.open,
-            "high": request.chartData.high,
-            "low": request.chartData.low,
-            "close": request.chartData.close,
-            "volume": request.chartData.volume if request.chartData.volume else []
-        }
-        
-        # Create config from request
-        config = KeyLevelsConfig(
-            timeframe=request.timeframe,
-            lookback_period=request.lookback_period,
-            consolidation_lookback=request.consolidation_lookback,
-            min_touches=request.min_touches,
-            price_tolerance=request.price_tolerance,
-            structural_swing_sensitivity=request.structural_swing_sensitivity,
-            consolidation_distance_pct=request.consolidation_distance_pct,
-            invalidate_broken_levels=request.invalidate_broken_levels,
-            respect_bounce_bars=request.respect_bounce_bars,
-            respect_min_bounce_pct=request.respect_min_bounce_pct,
-            strength_decay_enabled=request.strength_decay_enabled,
-            strength_decay_period=request.strength_decay_period,
-            strength_decay_rate=request.strength_decay_rate,
-            min_strength_threshold=request.min_strength_threshold
-        )
-        
-        # Call Python key levels detection
-        result = detect_key_levels(chart_data, config)
-        
-        return result
-        
-    except Exception as e:
-        import traceback
-        error_traceback = traceback.format_exc()
-        print(f"Key levels detection error traceback:\n{error_traceback}")
-        raise HTTPException(status_code=500, detail=f"Key levels detection error: {str(e)}")
-
-
-class EventsDetectionRequest(BaseModel):
-    """Events detection request model"""
-    chartData: ChartDataRequest
-    timeframe: str = "1h"
-    swing_sensitivity: float = 1.0
-    structure_break_lookback: int = 10
-    range_break_attempt_lookback: int = 5
-    momentum_shift_lookback: int = 5
-    momentum_threshold: float = 0.02
-    consolidation_lookback: int = 20
-    min_consolidation_length: int = 5
-    price_tolerance: float = 0.002
-
-
-@router.post("/events-detection")
-async def detect_events_endpoint(request: EventsDetectionRequest):
-    """
-    Detect trading events (structure breaks, range break attempts, momentum shifts)
-    
-    Args:
-        request: EventsDetectionRequest with chartData and configuration
-    
-    Returns:
-        Dictionary with events containing structureBreak, rangeBreakAttempt, momentumShift
-    """
-    try:
-        # Convert request to dictionary format expected by Python module
-        chart_data = {
-            "x": request.chartData.x,
-            "open": request.chartData.open,
-            "high": request.chartData.high,
-            "low": request.chartData.low,
-            "close": request.chartData.close,
-            "volume": request.chartData.volume if request.chartData.volume else []
-        }
-        
-        # Create config from request
-        config = EventsConfig(
-            timeframe=request.timeframe,
-            swing_sensitivity=request.swing_sensitivity,
-            structure_break_lookback=request.structure_break_lookback,
-            range_break_attempt_lookback=request.range_break_attempt_lookback,
-            momentum_shift_lookback=request.momentum_shift_lookback,
-            momentum_threshold=request.momentum_threshold,
-            consolidation_lookback=request.consolidation_lookback,
-            min_consolidation_length=request.min_consolidation_length,
-            price_tolerance=request.price_tolerance
-        )
-        
-        # Call Python events detection
-        result = detect_events(chart_data, config)
-        
-        return result
-        
-    except Exception as e:
-        import traceback
-        error_traceback = traceback.format_exc()
-        print(f"Events detection error traceback:\n{error_traceback}")
-        raise HTTPException(status_code=500, detail=f"Events detection error: {str(e)}")
-
-
 class MarketAnalysisRequest(BaseModel):
     """Market analysis request model"""
     chartData: ChartDataRequest
     timeframe: str = "1h"
-    events_recent_threshold: int = 3
-    events_use_volume_for_range_confidence: bool = False
-    key_levels_consolidation_distance_pct: float = 0.005
-    key_levels_invalidate_broken_levels: bool = True
-    key_levels_respect_bounce_bars: int = 3
-    key_levels_respect_min_bounce_pct: float = 0.001
-    key_levels_strength_decay_enabled: bool = True
-    key_levels_strength_decay_period: int = 20
-    key_levels_strength_decay_rate: float = 0.05
-    key_levels_min_strength_threshold: float = 0.2
     momentum_lookback: int = 5
     volatility_vol_window: int = 20
     volatility_atr_window: int = 14
@@ -1072,10 +699,7 @@ async def market_analysis_endpoint(request: MarketAnalysisRequest):
     Aggregate market analysis from all detection algorithms
     
     Combines:
-    - Events Detection (structure breaks, range breaks, momentum shifts, range states)
-    - Key Levels Detection (support/resistance, structural highs/lows)
     - Momentum Detection
-    - Phase Detection
     - Swing Detection
     - Volatility Detection
     - Volume Detection
@@ -1140,7 +764,7 @@ async def market_analysis_endpoint(request: MarketAnalysisRequest):
 async def universal_market_analysis_endpoint(request: UniversalMarketAnalysisRequest):
     """
     Run the Universal Market Analyzer (multi-timeframe market analysis).
-    
+
     This endpoint:
     - Selects relevant higher/lower timeframes based on the current timeframe
     - Fetches OHLCV data for each relevant timeframe
@@ -1153,14 +777,14 @@ async def universal_market_analysis_endpoint(request: UniversalMarketAnalysisReq
         # Always analyze all timeframes for consistent display in the timeframes table
         # User wants to see: 1W, 1D, 4h, 1h, 30m, 15m, 5m
         all_timeframes = ['1w', '1d', '4h', '1h', '30m', '15m', '5m']
-        
+
         # Also get relevant timeframes for HTF bias and LTF confirmation calculations
         selector = AdaptiveTimeframeSelector()
         selection = selector.select_relevant_timeframes(
             request.current_timeframe,
             include_reasoning=True,
         )
-        
+
         # Combine: use all_timeframes for analysis, but keep selection for HTF/LTF logic
         timeframes = all_timeframes
         chart_data_by_timeframe: Dict[str, Dict[str, Any]] = {}
@@ -1287,18 +911,20 @@ async def smc_market_analysis(request: UniversalMarketAnalysisRequest):
 @router.post("/universal-structure-pipeline")
 async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysisRequest):
     """
-    Run the universal structure pipeline: swing_scanner → event_scanner → phase_analyzer
+    Run the universal structure pipeline: swing_scanner → swing_resolver → phase_analyzer
     
     This demonstrates the three-stage architecture:
     1. swing_scanner.py - Detects raw swing points
-    2. event_scanner.py - Detects BOS/CHoCH events from swings  
+    2. swing_resolver.py - Detects BOS/CHoCH events from swings  
     3. phase_analyzer.py - Classifies market phases from events
     """
     try:
         from backend import data_fetcher
         from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
-        from backend.chart.scanners.universal_structure.event_scanner import EventScanner, EventScannerConfig
+        from backend.chart.scanners.universal_structure.swing_resolver import SwingResolver, SwingResolverConfig, classify_swings_internal_external
         from backend.chart.scanners.universal_structure.phase_analyzer import PhaseAnalyzer, PhaseAnalyzerConfig
+        from backend.chart.scanners.key_levels_structure.key_levels_resolver import get_key_levels_as_dict
+        from backend.chart.scanners.analyzer_template import UniversalMarketStructure
         
         print("\n" + "="*80)
         print("UNIVERSAL STRUCTURE PIPELINE")
@@ -1346,9 +972,33 @@ async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysis
             swings_by_tf[tf] = swings
             print(f"  [{tf}] Fetched {len(ohlcv)} candles, detected {len(swings)} swings")
         
+        # Stage 1b: Classify swings as internal/external based on HTF
+        print(f"\n[STAGE 1b] INTERNAL/EXTERNAL CLASSIFICATION - Classifying swings...")
+        from backend.chart.scanners.universal_structure import get_htf_for_timeframe
+        
+        for tf, swings in swings_by_tf.items():
+            htf = get_htf_for_timeframe(tf)
+            htf_swings = swings_by_tf.get(htf, []) if htf else []
+            
+            # Classify swings using horizontal scan
+            classified_swings = classify_swings_internal_external(
+                swings=swings,
+                htf_swings=htf_swings,
+                timeframe=tf,
+                price_tolerance_pct=0.5,
+                chart_data=chart_data_by_tf.get(tf),
+                use_horizontal_scan=True
+            )
+            swings_by_tf[tf] = classified_swings
+            
+            # Count external/internal
+            external_count = sum(1 for s in classified_swings if s.get("swing_class") == "external")
+            internal_count = len(classified_swings) - external_count
+            print(f"  [{tf}] {external_count} external, {internal_count} internal (HTF: {htf or 'N/A'})")
+        
         # Stage 2: Event Scanner - Detect BOS/CHoCH
         print(f"\n[STAGE 2] EVENT SCANNER - Detecting structural events...")
-        event_scanner = EventScanner(EventScannerConfig(
+        swing_resolver = SwingResolver(SwingResolverConfig(
             detect_bos=True,
             detect_choch=True,
             verbose=False
@@ -1368,15 +1018,15 @@ async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysis
             for i in range(chunk_size, len(swings) + 1, chunk_size):
                 chunk = swings[:i]
                 chunk_data = {tf: chunk}
-                events = event_scanner.process_scan(chunk_data, chart_data_by_tf={tf: chart_data_by_tf.get(tf, {})})
+                events = swing_resolver.process_scan(chunk_data, chart_data_by_tf={tf: chart_data_by_tf.get(tf, {})})
                 # Events accumulate in scanner's internal state
             
             # Final scan with all data
             full_data = {tf: swings}
-            tf_events = event_scanner.process_scan(full_data, chart_data_by_tf={tf: chart_data_by_tf.get(tf, {})})
+            tf_events = swing_resolver.process_scan(full_data, chart_data_by_tf={tf: chart_data_by_tf.get(tf, {})})
         
         # Get all accumulated events from scanner
-        events = event_scanner.all_events
+        events = swing_resolver.all_events
         print(f"  Total events detected: {len(events)}")
         
         # Stage 3: Phase Analyzer - Classify market phases
@@ -1388,9 +1038,158 @@ async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysis
         
         phases_by_tf = phase_analyzer.analyze(events)
         
+        # Stage 4: Key Levels Resolver - Extract all swing price points as key levels
+        print(f"\n[STAGE 4] KEY LEVELS RESOLVER - Extracting key levels from swings...")
+        
+        # HTF reference map for including higher timeframe key levels
+        htf_reference_map = {
+            "1m": "30m",      # 1 min looks to 30 min
+            "5m": "1h",       # 5 min looks to 1 hour
+            "15m": "4h",      # 15 min looks to 4 hour
+            "30m": "4h",      # 30 min looks to 4 hour
+            "1h": "1d",       # 1 hour looks to daily
+            "4h": "1w",       # 4 hour looks to weekly
+            "1d": "1M",       # Daily looks to monthly
+            "1w": "3M",       # Weekly looks to quarterly (3 months)
+        }
+        
+        key_levels_by_tf = {}
+        
+        for tf, swings in swings_by_tf.items():
+            print(f"  [{tf}] Processing {len(swings)} swings...")
+            try:
+                if swings:
+                    print(f"       First swing sample: {swings[0]}")
+                # Pass chart_data for full analysis (consolidation zones, validation, etc.)
+                chart_data = chart_data_by_tf.get(tf)
+                print(f"       Chart data available: {chart_data is not None}")
+                if chart_data:
+                    print(f"       Chart data length: {len(chart_data.get('close', []))}")
+                
+                # Get LTF key levels (current timeframe)
+                ltf_key_levels = get_key_levels_as_dict(swings, chart_data=chart_data)
+                
+                # Mark LTF levels with source indicator
+                for level in ltf_key_levels:
+                    if isinstance(level, dict):
+                        level['source'] = f"ltf_{tf}"
+                        level['is_ltf'] = True
+                        level['is_htf'] = False
+                
+                # Get HTF key levels (higher timeframe) if available
+                htf_key_levels = []
+                htf_tf = htf_reference_map.get(tf)
+                if htf_tf and htf_tf in swings_by_tf:
+                    print(f"       Including HTF key levels from {htf_tf}")
+                    htf_swings = swings_by_tf[htf_tf]
+                    htf_chart_data = chart_data_by_tf.get(htf_tf)
+                    if htf_swings:
+                        htf_key_levels = get_key_levels_as_dict(htf_swings, chart_data=htf_chart_data)
+                        # Mark HTF levels with source indicator
+                        for level in htf_key_levels:
+                            if isinstance(level, dict):
+                                level['source'] = f"htf_{htf_tf}"
+                                level['is_htf'] = True
+                                level['is_ltf'] = False
+                        print(f"       HTF {htf_tf}: {len(htf_key_levels)} key levels")
+                
+                # Combine LTF and HTF key levels
+                combined_key_levels = ltf_key_levels + htf_key_levels
+                
+                key_levels_by_tf[tf] = combined_key_levels
+                print(f"  [{tf}] SUCCESS: {len(combined_key_levels)} total key levels ({len(ltf_key_levels)} LTF + {len(htf_key_levels)} HTF)")
+                
+                # Log sample of key levels
+                if combined_key_levels and len(combined_key_levels) > 0:
+                    print(f"       Sample level: {combined_key_levels[0]}")
+                    
+            except Exception as e:
+                import traceback
+                error_traceback = traceback.format_exc()
+                print(f"  [{tf}] ERROR in key levels detection: {str(e)}")
+                print(f"       Traceback: {error_traceback}")
+                # Set empty list on error
+                key_levels_by_tf[tf] = []
+        
         print("\n" + "="*80)
         print("PIPELINE COMPLETE")
         print("="*80 + "\n")
+        
+        # Stage 5: Market Structure Analysis - Generate unified analysis
+        print(f"\n[STAGE 5] MARKET STRUCTURE ANALYSIS - Generating unified analysis...")
+        
+        # Get current price from most recent candle of request timeframe
+        current_tf = request.current_timeframe or "1h"
+        current_price = 0.0
+        if current_tf in chart_data_by_tf and chart_data_by_tf[current_tf].get("close"):
+            current_price = chart_data_by_tf[current_tf]["close"][-1]
+        
+        # Create unified market structure model
+        market_model = UniversalMarketStructure(timeframe=current_tf, symbol=request.symbol)
+        
+        # Load all data into the model
+        market_model.load_swings(swings_by_tf)
+        
+        # Load events - convert event objects to dicts
+        events_dicts = [
+            {
+                "id": getattr(e, "event_id", f"event_{e.timestamp}"),
+                "type": e.type,
+                "direction": e.direction,
+                "timestamp": e.timestamp,
+                "timeframe": e.tf,
+                "trigger_price": getattr(e, "trigger_price", None),
+                "broken_level": getattr(e, "broken_price", None),
+                "trigger_swing_id": getattr(e, "trigger_swing_id", None),
+                "broken_swing_id": getattr(e, "broken_swing_id", None),
+                "label": getattr(e, "label", None)
+            }
+            for e in events
+        ]
+        market_model.load_events(events_dicts)
+        
+        # Load phases - convert phase objects to dicts
+        phases_dicts = {}
+        for tf, phase_list in phases_by_tf.items():
+            # Get last candle timestamp for this timeframe
+            last_candle_timestamp = None
+            if tf in chart_data_by_tf and chart_data_by_tf[tf].get("x"):
+                last_candle_timestamp = chart_data_by_tf[tf]["x"][-1]
+            
+            phases_dicts[tf] = [
+                {
+                    "id": f"phase_{tf}_{i}",
+                    "phase": getattr(p.phase, "value", str(p.phase)),
+                    "label": getattr(getattr(p, "phase", None), "value", str(getattr(p, "phase", ""))),
+                    "confidence": p.confidence,
+                    "start_timestamp": p.start_timestamp,
+                    # If end_timestamp is None (active phase), set it to last candle timestamp
+                    "end_timestamp": p.end_timestamp if p.end_timestamp is not None else last_candle_timestamp,
+                    "bos_count": getattr(p, "bos_count", 0),
+                    "choch_count": getattr(p, "choch_count", 0),
+                    "bullish_events": p.bullish_events,
+                    "bearish_events": p.bearish_events,
+                    "is_active": getattr(p, "is_active", False)
+                }
+                for i, p in enumerate(phase_list)
+            ]
+        market_model.load_phases(phases_dicts)
+        
+        # Load key levels
+        market_model.load_key_levels(key_levels_by_tf)
+        
+        # Build context and generate analysis
+        market_model.build_context(current_price)
+        
+        # Generate human-readable summary
+        market_summary = market_model.generate_summary()
+        detailed_analysis = market_model.generate_detailed_analysis()
+        
+        print(f"\n{'='*80}")
+        print("MARKET STRUCTURE ANALYSIS")
+        print(f"{'='*80}")
+        print(f"\n{market_summary}\n")
+        print(f"{'='*80}\n")
         
         # Format response
         return {
@@ -1409,7 +1208,10 @@ async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysis
                         "price": s.get("price"),
                         "timestamp": s.get("timestamp"),
                         "index": s.get("index"),
-                        "structure": s.get("structure")
+                        "structure": s.get("structure"),
+                        "swing_class": s.get("swing_class"),
+                        "htf_level": s.get("htf_level"),
+                        "htf_swing_id": s.get("htf_swing_id")
                     }
                     for s in swings
                 ]
@@ -1438,14 +1240,32 @@ async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysis
                         "label": getattr(getattr(p, "phase", None), "value", str(getattr(p, "phase", ""))),
                         "confidence": p.confidence,
                         "start_timestamp": p.start_timestamp,
-                        "end_timestamp": p.end_timestamp,
+                        # If end_timestamp is None (active phase), extend to last candle timestamp
+                        "end_timestamp": p.end_timestamp if p.end_timestamp is not None else (
+                            chart_data_by_tf.get(tf, {}).get("x", [None])[-1] if chart_data_by_tf.get(tf, {}).get("x") else None
+                        ),
                         "bullish_events": p.bullish_events,
-                        "bearish_events": p.bearish_events
+                        "bearish_events": p.bearish_events,
+                        "is_active": p.end_timestamp is None  # Mark if this is the currently active phase
                     }
                     for p in phases
                 ]
                 for tf, phases in phases_by_tf.items()
-            }
+            },
+            "swing_classification": {
+                tf: {
+                    "external": sum(1 for s in swings if s.get("swing_class") == "external"),
+                    "internal": sum(1 for s in swings if s.get("swing_class") == "internal"),
+                    "total": len(swings)
+                }
+                for tf, swings in swings_by_tf.items()
+            },
+            "key_levels_by_timeframe": key_levels_by_tf,
+            "market_analysis": {
+                "summary": market_summary,
+                "detailed": detailed_analysis
+            },
+            "market_structure": detailed_analysis  # Return the formatted analysis
         }
         
     except Exception as e:

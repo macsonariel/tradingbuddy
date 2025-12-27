@@ -3,7 +3,7 @@ Swing Resolver Package
 Provides event scanning utilities (structure event detection)
 """
 
-from ..scanners.universal_structure.event_scanner import (
+from ..scanners.universal_structure.swing_resolver import (
     SwingResolver,
     SwingResolverConfig,
     StructureEvent,

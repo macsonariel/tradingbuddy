@@ -17,7 +17,7 @@ project_root = os.path.dirname(backend_dir)
 sys.path.insert(0, project_root)
 
 from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
-from backend.chart.scanners.universal_structure.event_scanner import EventScanner, EventScannerConfig
+from backend.chart.scanners.universal_structure.swing_resolver import SwingResolver, SwingResolverConfig
 from backend.chart.scanners.universal_structure.phase_analyzer import PhaseAnalyzer, PhaseAnalyzerConfig
 import random
 import time
@@ -89,10 +89,11 @@ def test_swing_scanner():
     
     print(f"✓ Detected {len(raw_swings)} raw swings")
     
-    # Verify output format
+    # Verify output format - swing_scanner now outputs only id, type, price, timestamp
+    # Structure labeling is done by swing_resolver
     if raw_swings:
         sample = raw_swings[0]
-        required_fields = ["id", "type", "price", "timestamp", "structure"]
+        required_fields = ["id", "type", "price", "timestamp"]
         missing = [f for f in required_fields if f not in sample]
         
         if missing:
@@ -116,15 +117,15 @@ def test_event_scanner(swings_by_tf, chart_data_by_tf=None):
     print("STAGE 2: EVENT SCANNER TEST")
     print("=" * 80)
     
-    config = EventScannerConfig(
+    config = SwingResolverConfig(
         detect_bos=True,
         detect_choch=True,
         verbose=True
     )
     
-    scanner = EventScanner(config)
-    
-    print("\n✓ Created EventScanner")
+    scanner = SwingResolver(config)
+
+    print("\n✓ Created SwingResolver")
     
     # First scan - initialize state
     print("\nScan 1: Initializing state...")
@@ -144,12 +145,12 @@ def test_event_scanner(swings_by_tf, chart_data_by_tf=None):
         last_swing = extended_swings[-1]
         
         # Create a new higher high (should trigger bullish BOS)
+        # Note: structure label is added by swing_resolver, not scanner
         new_swing = {
             "id": f"1H_H_{int(time.time())}",
             "type": "high",
             "price": last_swing["price"] + 200,  # Higher high
             "timestamp": int(time.time()),
-            "structure": "HH"
         }
         extended_swings.append(new_swing)
         
@@ -230,7 +231,7 @@ def test_full_pipeline():
     swings_by_tf = stage1.get("swings_by_tf")
     chart_data_by_tf = stage1.get("chart_data_by_tf")
     
-    # Stage 2: Event Scanner
+    # Stage 2: Swing Resolver (structure labeling + event detection)
     events = test_event_scanner(swings_by_tf, chart_data_by_tf=chart_data_by_tf)
     
     # Stage 3: Phase Analyzer
@@ -242,8 +243,8 @@ def test_full_pipeline():
     
     print("\n✓ All stages executed successfully!")
     print("\nArchitecture Summary:")
-    print("  1. swing_scanner.py  → Raw swing points")
-    print("  2. event_scanner.py  → Structural events (BOS/CHoCH)")
+    print("  1. swing_scanner.py  → Raw swing points (id, type, price, timestamp)")
+    print("  2. swing_resolver.py → Structure labels (HH/HL/LH/LL) + Events (BOS/CHoCH)")
     print("  3. phase_analyzer.py → Market phases")
     
     return True

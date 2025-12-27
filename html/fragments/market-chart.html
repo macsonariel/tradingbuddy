@@ -177,62 +177,6 @@
             </div>
         </header>
 
-        <!-- Secondary Toolbar -->
-        <div class="secondary-toolbar">
-            <!-- Algorithm Toggles (wired to existing market-chart.js IDs) -->
-            <div class="algorithm-toggles">
-                <span class="label">Indicators:</span>
-                <button type="button" class="toggle-btn" id="toggleEMAs" data-algo="emas">EMAs</button>
-                <button type="button" class="toggle-btn" id="toggleSwings" data-algo="swings">Swings</button>
-                <button type="button" class="toggle-btn" id="toggleMacroSwings" data-algo="macroSwings">Macro</button>
-                <button type="button" class="toggle-btn" id="toggleMicroSwings" data-algo="microSwings">Micro</button>
-                <button type="button" class="toggle-btn" id="togglePhases" data-algo="phases">Phases</button>
-                <button type="button" class="toggle-btn" id="toggleKeyLevels" data-algo="keyLevels">Key Levels</button>
-                <button type="button" class="toggle-btn" id="toggleEvents" data-algo="events">Events</button>
-                <button type="button" class="toggle-btn" id="toggleConsolidation"
-                    data-algo="consolidation">Consolidation</button>
-                <button type="button" class="toggle-btn" id="toggleVolatility"
-                    data-algo="volatility">Volatility</button>
-                <button type="button" class="toggle-btn" id="toggleMomentum" data-algo="momentum">Momentum</button>
-                <button type="button" class="toggle-btn" id="toggleVolume" data-algo="volume">Volume</button>
-                <button type="button" class="toggle-btn" id="narratorToggle"
-                    title="Toggle Chart Narrator (Visual Assistant)">🎯 Narrator</button>
-            </div>
-
-            <!-- Market Analysis Toggle - Removed (panel loads automatically) -->
-
-            <!-- Swing Sensitivity Slider -->
-            <div class="swing-sensitivity-control">
-                <label for="swingSensitivitySlider" class="slider-label">
-                    <span>Swing Sensitivity:</span>
-                    <span id="swingSensitivityValue">0.5</span>
-                </label>
-                <input type="range" id="swingSensitivitySlider" class="sensitivity-slider" min="0.1" max="2.0"
-                    step="0.1" value="0.5" title="Lower = more frequent swings, Higher = less frequent swings">
-            </div>
-
-            <!-- Render Mode Toggle -->
-            <div class="render-mode-control">
-                <label class="checkbox-label">
-                    <input type="checkbox" id="userRenderMode" checked>
-                    <span title="Toggle between User (animated) and Admin (instant) render modes">User Render</span>
-                </label>
-            </div>
-
-            <!-- Crosshair & Grid Toggles (visual only for now) -->
-            <div class="crosshair-toggle">
-                <label class="checkbox-label">
-                    <input type="checkbox" id="crosshairEnabled" checked>
-                    <span>Crosshair</span>
-                </label>
-                <label class="checkbox-label">
-                    <input type="checkbox" id="gridEnabled" checked>
-                    <span>Grid</span>
-                </label>
-            </div>
-
-        </div>
-
         <!-- Main Chart Area -->
         <div class="chart-wrapper">
             <!-- Left Panel (optional - for watchlist) -->
@@ -337,120 +281,201 @@
                         <p>Analyzing market conditions...</p>
                     </div>
                     <div class="analysis-results" style="display: none;">
-                        <!-- Bento grid: Analysis cards including Volume & Volatility -->
-                        <div class="bento-grid">
-                            <!-- HTF Bias Card (Top Row) -->
-                            <div class="bento-card htf-bias-card">
-                                <div class="card-header">
-                                    <div class="card-label">Higher Timeframe Bias</div>
-                                    <div class="card-tf">Overall</div>
+                        <!-- Dual Panel Layout: HTF (Left) | Current TF (Right) -->
+                        <div class="dual-timeframe-container">
+                            <!-- HTF Panel (Left) -->
+                            <div class="timeframe-panel htf-panel">
+                                <div class="panel-header">
+                                    <h3>Higher Timeframe</h3>
+                                    <span class="panel-tf-badge" id="htfBadge">4h</span>
                                 </div>
-                                <div class="card-main">
-                                    <div class="direction-badge" id="htfDirection">--</div>
-                                    <div class="confidence-bar">
-                                        <div class="bar-fill" id="htfBar" style="width: 0%"></div>
-                                        <div class="bar-value" id="htfConfidence">0%</div>
+                                <div class="bento-grid">
+                                    <!-- HTF Phase Card -->
+                                    <div class="bento-card phase-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Phase</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="card-direction" id="htfPhaseValue">--</div>
+                                            <div class="confidence-bar">
+                                                <div class="bar-fill" id="htfPhaseBar" style="width: 0%"></div>
+                                                <div class="bar-value" id="htfPhaseConf">0%</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- HTF Direction Card -->
+                                    <div class="bento-card direction-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Direction</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="direction-badge" id="htfDirectionValue">--</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- HTF Structure Pattern Card -->
+                                    <div class="bento-card pattern-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Structure Pattern</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <svg class="structure-line-chart" id="htfPatternChart" viewBox="0 0 200 60" preserveAspectRatio="xMidYMid meet">
+                                                <defs>
+                                                    <linearGradient id="htfLineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                                        <stop offset="0%" stop-color="#22c55e" />
+                                                        <stop offset="50%" stop-color="#eab308" />
+                                                        <stop offset="100%" stop-color="#22c55e" />
+                                                    </linearGradient>
+                                                    <linearGradient id="htfAreaGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                        <stop offset="0%" stop-color="rgba(34, 197, 94, 0.3)" />
+                                                        <stop offset="100%" stop-color="rgba(34, 197, 94, 0)" />
+                                                    </linearGradient>
+                                                </defs>
+                                                <path class="area-fill" id="htfAreaPath" d="" fill="url(#htfAreaGradient)" />
+                                                <path class="line-path" id="htfLinePath" d="" fill="none" stroke="url(#htfLineGradient)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                                                <g class="swing-points" id="htfSwingPoints"></g>
+                                            </svg>
+                                            <div class="pattern-labels" id="htfPatternLabels">
+                                                <div class="pattern-text" id="htfPattern">--</div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- HTF Last Swing Card -->
+                                    <div class="bento-card swing-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Last Swing</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="swing-info" id="htfLastSwing">--</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- HTF Last Event Card -->
+                                    <div class="bento-card event-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Last Event</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="event-info" id="htfLastEvent">--</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- HTF Support/Resistance Card -->
+                                    <div class="bento-card levels-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Key Levels</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="level-item">
+                                                <span class="level-label">Support:</span>
+                                                <span class="level-value" id="htfSupport">--</span>
+                                            </div>
+                                            <div class="level-item">
+                                                <span class="level-label">Resistance:</span>
+                                                <span class="level-value" id="htfResistance">--</span>
+                                            </div>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <!-- Alignment Card (Top Row) -->
-                            <div class="bento-card alignment-card">
-                                <div class="card-header">
-                                    <div class="card-label">Timeframe Alignment</div>
-                                    <div class="card-tf">Multi</div>
+                            <!-- Current TF Panel (Right) -->
+                            <div class="timeframe-panel current-tf-panel">
+                                <div class="panel-header">
+                                    <h3>Current Timeframe</h3>
+                                    <span class="panel-tf-badge" id="currentTfBadge">1h</span>
                                 </div>
-                                <div class="card-main">
-                                    <div class="alignment-badge" id="alignmentStatus">--</div>
-                                    <div class="confidence-bar">
-                                        <div class="bar-fill" id="alignmentBar" style="width: 0%"></div>
-                                        <div class="bar-value" id="alignmentScore">0%</div>
+                                <div class="bento-grid">
+                                    <!-- Current TF Phase Card -->
+                                    <div class="bento-card phase-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Phase</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="card-direction" id="currentPhaseValue">--</div>
+                                            <div class="confidence-bar">
+                                                <div class="bar-fill" id="currentPhaseBar" style="width: 0%"></div>
+                                                <div class="bar-value" id="currentPhaseConf">0%</div>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
 
-                            <!-- Macro Trend Card -->
-                            <div class="bento-card overall-card">
-                                <div class="card-header">
-                                    <div class="card-label">Higher Timeframe Trend</div>
-                                    <div class="card-tf">Overall</div>
-                                </div>
-                                <div class="card-main">
-                                    <div class="card-direction" id="macroTrend">--</div>
-                                    <div class="card-confidence-big">
-                                        <svg class="confidence-circle" viewBox="0 0 36 36">
-                                            <path class="circle-bg" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" />
-                                            <path class="circle-progress" id="macroProgress"
-                                                d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" stroke-dasharray="0,100" />
-                                            <text class="circle-text" x="18" y="22" id="macroConfText">0</text>
-                                        </svg>
-                                        <div class="confidence-label">Quality -/100</div>
+                                    <!-- Current TF Direction Card -->
+                                    <div class="bento-card direction-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Direction</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="direction-badge" id="currentDirectionValue">--</div>
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
 
-                            <!-- Micro Trend Card -->
-                            <div class="bento-card current-card">
-                                <div class="card-header">
-                                    <div class="card-label">Lower Timeframe Trend</div>
-                                    <div class="card-tf">Overall</div>
-                                </div>
-                                <div class="card-main">
-                                    <div class="card-direction" id="microTrend">--</div>
-                                    <div class="card-confidence-big">
-                                        <svg class="confidence-circle" viewBox="0 0 36 36">
-                                            <path class="circle-bg" d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" />
-                                            <path class="circle-progress" id="microProgress"
-                                                d="M18 2a16 16 0 1 0 0 32 16 16 0 0 0 0-32" stroke-dasharray="0,100" />
-                                            <text class="circle-text" x="18" y="22" id="microConfText">0</text>
-                                        </svg>
-                                        <div class="confidence-label">Quality -/100</div>
+                                    <!-- Current TF Structure Pattern Card -->
+                                    <div class="bento-card pattern-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Structure Pattern</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <svg class="structure-line-chart" id="currentPatternChart" viewBox="0 0 200 60" preserveAspectRatio="xMidYMid meet">
+                                                <defs>
+                                                    <linearGradient id="currentLineGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                                        <stop offset="0%" stop-color="#22c55e" />
+                                                        <stop offset="50%" stop-color="#eab308" />
+                                                        <stop offset="100%" stop-color="#22c55e" />
+                                                    </linearGradient>
+                                                    <linearGradient id="currentAreaGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                        <stop offset="0%" stop-color="rgba(34, 197, 94, 0.3)" />
+                                                        <stop offset="100%" stop-color="rgba(34, 197, 94, 0)" />
+                                                    </linearGradient>
+                                                </defs>
+                                                <path class="area-fill" id="currentAreaPath" d="" fill="url(#currentAreaGradient)" />
+                                                <path class="line-path" id="currentLinePath" d="" fill="none" stroke="url(#currentLineGradient)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+                                                <g class="swing-points" id="currentSwingPoints"></g>
+                                            </svg>
+                                            <div class="pattern-labels" id="currentPatternLabels">
+                                                <div class="pattern-text" id="currentPattern">--</div>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                            </div>
 
-                            <div class="bento-card volume-card">
-                                <div class="card-header">
-                                    <div class="card-label">Volume</div>
-                                    <div class="card-tf">Current</div>
-                                </div>
-                                <div class="mini-bars" id="volumeMiniBars" aria-hidden="true">
-                                    <!-- Dynamically populated with 10 bars -->
-                                </div>
-                                <div class="indicator-stats">
-                                    <div class="stat-item">Avg: <strong id="volAvg">--</strong></div>
-                                    <div class="stat-item">Spike: <strong id="volSpike">--</strong></div>
-                                    <div class="stat-item">Reaction: <strong id="volReaction">--</strong></div>
-                                </div>
-                            </div>
+                                    <!-- Current TF Last Swing Card -->
+                                    <div class="bento-card swing-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Last Swing</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="swing-info" id="currentLastSwing">--</div>
+                                        </div>
+                                    </div>
 
-                            <div class="bento-card volatility-card">
-                                <div class="card-header">
-                                    <div class="card-label">Volatility</div>
-                                    <div class="card-tf">Current</div>
-                                </div>
-                                <div class="mini-bars volatility-bars" id="volatilityMiniBars" aria-hidden="true">
-                                    <!-- Dynamically populated with 10 bars -->
-                                </div>
-                                <div class="indicator-stats">
-                                    <div class="stat-item">ATR: <strong id="volAtr">--</strong></div>
-                                    <div class="stat-item">Regime: <strong id="volRegime">--</strong></div>
-                                    <div class="stat-item">Range: <strong id="volRange">--</strong></div>
-                                </div>
-                            </div>
+                                    <!-- Current TF Last Event Card -->
+                                    <div class="bento-card event-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Last Event</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="event-info" id="currentLastEvent">--</div>
+                                        </div>
+                                    </div>
 
-                            <!-- Momentum Spike Card (conditionally shown) -->
-                            <div class="bento-card momentum-card" id="momentumSpike" style="display: none;">
-                                <!-- Populated dynamically by JS -->
-                            </div>
-
-                            <!-- All Timeframes Card (Enhanced with circular confidence indicators) -->
-                            <div class="bento-card timeframes-card">
-                                <div class="card-header">
-                                    <div class="card-label-emphasized">📈 All Timeframes</div>
-                                </div>
-                                <div class="timeframes-table-enhanced" id="timeframesTable">
-                                    <!-- Populated dynamically by JS with circular confidence indicators -->
+                                    <!-- Current TF Support/Resistance Card -->
+                                    <div class="bento-card levels-card">
+                                        <div class="card-header">
+                                            <div class="card-label">Key Levels</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="level-item">
+                                                <span class="level-label">Support:</span>
+                                                <span class="level-value" id="currentSupport">--</span>
+                                            </div>
+                                            <div class="level-item">
+                                                <span class="level-label">Resistance:</span>
+                                                <span class="level-value" id="currentResistance">--</span>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -675,8 +700,9 @@
         <!-- Render modules intentionally removed. Renders handled server-side or disabled. -->
         <script src="../../backend/chart/indicators-api.js"></script>
         
-        <!-- Universal Structure Visualization -->
-        <script src="../../backend/chart/renders/structure-test.js"></script>
+        <!-- Universal Structure Visualization (Client-side with animation control) -->
+        <script src="../../backend/chart/renders/structure-client.js"></script>
+        <!-- <script src="../../backend/chart/renders/structure-test.js"></script> -->
 
         <!-- Main chart script with new modular architecture (ES6 module) -->
         <script type="module" src="../../script/fragments/market-chart.js?v=1.0.1"></script>

@@ -11,16 +11,14 @@ Features:
 - Performance optimized (44-67% faster than analyzing all TFs)
 
 Compatible with:
-- macro_swing_scanner.py (external structure)
-- micro_swing_scanner.py (internal structure)
-- phase_scanner.py
-- key_levels_scanner.py
-- momentum_scanner.py
-- volume_scanner.py
-- volatility_scanner.py
-- events_scanner.py
+- universal_structure/swing_scanner.py (swing detection)
+- universal_structure/swing_resolver.py (structure labeling + events)
+- universal_structure/phase_analyzer.py (market phases)
+- indicators/momentum_indicator.py
+- indicators/volume_indicator.py
+- indicators/volatility_indicator.py
 - ema_indicator.py
-- range_scanner.py
+- range_structure/range_scanner.py
 
 Author: Trading Co-Pilot System
 Version: 1.0
@@ -468,70 +466,38 @@ class UniversalMarketAnalyzer:
     
     def _import_scanners(self):
         """Import all scanner modules"""
-        # Import both macro and micro swing scanners
+        # Import universal structure swing scanner (replaces old macro/micro scanners)
         try:
-            from backend.chart.scanners.macro_swing_scanner import detect_swing_structure as detect_macro_swings
-            self.detect_macro_swings = detect_macro_swings
-            logger.info("✅ Loaded macro_swing_scanner")
+            from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
+            self.detect_swing_structure = detect_swing_structure
+            logger.info("✅ Loaded universal structure swing_scanner")
         except ImportError as e:
-            logger.warning(f"⚠️ Could not import macro_swing_scanner from backend.chart.scanners: {e}")
-            self.detect_macro_swings = None
-
-        try:
-            from backend.chart.scanners.micro_swing_scanner import detect_swing_structure as detect_micro_swings
-            self.detect_micro_swings = detect_micro_swings
-            logger.info("✅ Loaded micro_swing_scanner")
-        except ImportError as e:
-            logger.warning(f"⚠️ Could not import micro_swing_scanner from backend.chart.scanners: {e}")
-            self.detect_micro_swings = None
+            logger.warning(f"⚠️ Could not import swing_scanner from backend.chart.scanners.universal_structure: {e}")
+            self.detect_swing_structure = None
         
         try:
-            from backend.chart.scanners.phase_scanner import detect_market_phases
-            self.detect_market_phases = detect_market_phases
-            logger.info("✅ Loaded phase_scanner")
-        except ImportError as e:
-            logger.warning(f"⚠️ Could not import phase_scanner from backend.chart.scanners: {e}")
-            self.detect_market_phases = None
-        
-        try:
-            from backend.chart.scanners.key_levels_scanner import detect_key_levels
-            self.detect_key_levels = detect_key_levels
-            logger.info("✅ Loaded key_levels_scanner")
-        except ImportError as e:
-            logger.warning(f"⚠️ Could not import key_levels_scanner from backend.chart.scanners: {e}")
-            self.detect_key_levels = None
-        
-        try:
-            from backend.chart.scanners.momentum_scanner import calculate_momentum
+            from backend.chart.scanners.indicators.momentum_indicator import calculate_momentum
             self.calculate_momentum = calculate_momentum
-            logger.info("✅ Loaded momentum_scanner")
+            logger.info("✅ Loaded momentum_indicator")
         except ImportError as e:
-            logger.warning(f"⚠️ Could not import momentum_scanner from backend.chart.scanners: {e}")
+            logger.warning(f"⚠️ Could not import momentum_indicator from backend.chart.scanners.indicators: {e}")
             self.calculate_momentum = None
         
         try:
-            from backend.chart.scanners.volume_scanner import calculate_volume_analysis
+            from backend.chart.scanners.indicators.volume_indicator import calculate_volume_analysis
             self.calculate_volume_analysis = calculate_volume_analysis
-            logger.info("✅ Loaded volume_scanner")
+            logger.info("✅ Loaded volume_indicator")
         except ImportError as e:
-            logger.warning(f"⚠️ Could not import volume_scanner from backend.chart.scanners: {e}")
+            logger.warning(f"⚠️ Could not import volume_indicator from backend.chart.scanners.indicators: {e}")
             self.calculate_volume_analysis = None
         
         try:
-            from backend.chart.scanners.volatility_scanner import calculate_volatility_analysis
+            from backend.chart.scanners.indicators.volatility_indicator import calculate_volatility_analysis
             self.calculate_volatility_analysis = calculate_volatility_analysis
-            logger.info("✅ Loaded volatility_scanner")
+            logger.info("✅ Loaded volatility_indicator")
         except ImportError as e:
-            logger.warning(f"⚠️ Could not import volatility_scanner from backend.chart.scanners: {e}")
+            logger.warning(f"⚠️ Could not import volatility_indicator from backend.chart.scanners.indicators: {e}")
             self.calculate_volatility_analysis = None
-        
-        try:
-            from backend.chart.scanners.events_scanner import detect_events
-            self.detect_events = detect_events
-            logger.info("✅ Loaded events_scanner")
-        except ImportError as e:
-            logger.warning(f"⚠️ Could not import events_scanner from backend.chart.scanners: {e}")
-            self.detect_events = None
         
         try:
             from backend.chart.indicators.ema_indicator import calculate_double_ema
@@ -542,11 +508,11 @@ class UniversalMarketAnalyzer:
             self.calculate_double_ema = None
         
         try:
-            from backend.chart.scanners.range_scanner import calculate_consolidation_zones
+            from backend.chart.scanners.range_structure.range_scanner import calculate_consolidation_zones
             self.calculate_consolidation_zones = calculate_consolidation_zones
-            logger.info("✅ Loaded range_scanner")
+            logger.info("✅ Loaded range_structure.range_scanner")
         except ImportError as e:
-            logger.warning(f"⚠️ Could not import range_scanner from backend.chart.scanners: {e}")
+            logger.warning(f"⚠️ Could not import range_structure.range_scanner from backend.chart.scanners.range_structure: {e}")
             self.calculate_consolidation_zones = None
     
     def analyze(
@@ -708,57 +674,29 @@ class UniversalMarketAnalyzer:
             # 3. Swings (both macro and micro)
             all_swings = []
 
-            # 3a. Macro swings (external structure)
-            if self.detect_macro_swings:
+            # 3. Detect swings using universal structure scanner
+            if self.detect_swing_structure:
                 if verbose:
-                    logger.debug(f"     → Detecting macro swings...")
-                macro_swings = self.detect_macro_swings(
+                    logger.debug(f"     → Detecting swings...")
+                swings = self.detect_swing_structure(
                     chart_data,
                     timeframe=timeframe,
                     sensitivity_factor=1.0
                 )
-                all_swings.extend(macro_swings)
-
-            # 3b. Micro swings (internal structure)
-            if self.detect_micro_swings:
-                if verbose:
-                    logger.debug(f"     → Detecting micro swings...")
-                micro_swings = self.detect_micro_swings(
-                    chart_data,
-                    timeframe=timeframe,
-                    sensitivity_factor=1.0
-                )
-                all_swings.extend(micro_swings)
+                all_swings.extend(swings)
 
             # Sort combined swings by index
             all_swings.sort(key=lambda s: s.get("index", 0))
             tf_analysis.swings = all_swings
             tf_analysis.swings_count = len(tf_analysis.swings)
             
-            # 4. Phases
-            if self.detect_market_phases:
-                if verbose:
-                    logger.debug(f"     → Detecting market phases...")
-                tf_analysis.phases = self.detect_market_phases(
-                    chart_data,
-                    ema_data=tf_analysis.emas,
-                    consolidation_zones=tf_analysis.consolidation_zones
-                )
-            
-            # 5. Key levels
-            if self.detect_key_levels:
-                if verbose:
-                    logger.debug(f"     → Detecting key levels...")
-                tf_analysis.levels = self.detect_key_levels(chart_data)
-                tf_analysis.levels_count = len(tf_analysis.levels)
-            
-            # 6. Momentum
+            # 4. Momentum
             if self.calculate_momentum:
                 if verbose:
                     logger.debug(f"     → Calculating momentum...")
                 tf_analysis.momentum = self.calculate_momentum(chart_data, timeframe)
             
-            # 7. Volume
+            # 5. Volume
             if self.calculate_volume_analysis:
                 if verbose:
                     logger.debug(f"     → Analyzing volume...")
@@ -787,7 +725,7 @@ class UniversalMarketAnalyzer:
                     if volume_scores:
                         tf_analysis.volume_strength = sum(volume_scores) / len(volume_scores)
 
-            # 8. Volatility
+            # 6. Volatility
             if self.calculate_volatility_analysis:
                 if verbose:
                     logger.debug(f"     → Calculating volatility...")
@@ -795,7 +733,7 @@ class UniversalMarketAnalyzer:
                 tf_analysis.volatility = volatility_results
 
                 # Extract recent volatility data for compact display (last 15 values)
-                # volatility_scanner returns List[VolatilityResult] directly, not a dict
+                # volatility_indicator returns List[VolatilityResult] directly, not a dict
                 if volatility_results and isinstance(volatility_results, list):
                     recent_volatility = volatility_results[-15:]  # Last 15 volatility results
                     tf_analysis.volatility_values = [v.get('atr', 0) if isinstance(v, dict) else 0 for v in recent_volatility]
@@ -807,36 +745,9 @@ class UniversalMarketAnalyzer:
                             tf_analysis.volatility_regime = latest.get('volRegime', 'NORMAL_VOL')
                             tf_analysis.atr_current = latest.get('atr', 0.0)
             
-            # 9. Events
-            if self.detect_events:
-                if verbose:
-                    logger.debug(f"     → Detecting events...")
-
-                # Extract zones array from consolidation_zones dict
-                consolidation_zones_array = []
-                if tf_analysis.consolidation_zones:
-                    if isinstance(tf_analysis.consolidation_zones, dict):
-                        consolidation_zones_array = tf_analysis.consolidation_zones.get('zones', [])
-                    elif isinstance(tf_analysis.consolidation_zones, list):
-                        consolidation_zones_array = tf_analysis.consolidation_zones
-
-                events_result = self.detect_events(
-                    chart_data,
-                    precomputed_swings=tf_analysis.swings,
-                    precomputed_phases=tf_analysis.phases,
-                    precomputed_consolidation=consolidation_zones_array
-                )
-                # detect_events returns a dict with 'eventDetails' key
-                if isinstance(events_result, dict):
-                    # Try both 'eventDetails' (new format) and 'events' (legacy)
-                    tf_analysis.events = events_result.get('eventDetails', events_result.get('events', []))
-                else:
-                    tf_analysis.events = events_result if isinstance(events_result, list) else []
-                tf_analysis.events_count = len(tf_analysis.events)
-            
-            # Calculate derived metrics
+            # 7. Calculate derived metrics
             # Calculate strength first, then use it to determine direction label for consistency
-            tf_analysis.trend_strength = self._calculate_trend_strength(tf_analysis.phases)
+            tf_analysis.trend_strength = 0.0  # Phases removed, using default
             tf_analysis.trend_direction = self._calculate_trend_direction(tf_analysis.swings, strength_score=tf_analysis.trend_strength)
             tf_analysis.structure_quality = self._calculate_structure_quality(tf_analysis.swings)
             

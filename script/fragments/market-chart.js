@@ -62,18 +62,16 @@ let universalStructureData = null;
 // Algorithm render toggles - track which renders are enabled
 const renderStates = {
     narrator: false,  // Narrator toggle
-    swings: false,
-    macroSwings: false,
-    microSwings: false,
-    phases: false,
-    keyLevels: false,  // Disabled by default
-    events: false,
+    swings: true,
+    macroSwings: true,
+    microSwings: true,
     volatility: false,
     momentum: false,
     volume: false,
-    universalStructure: true,  // Enable universal structure by default
+    universalStructure: false,  // Disabled by default - enable via structure-client.js
     emas: false,
-    consolidation: false
+    consolidation: false,
+    events: true  // Enable to show BOS/CHoCH labels
 };
 
 // Render mode: true = User (animated), false = Admin (instant)
@@ -370,7 +368,6 @@ async function initMarketChart() {
         await initializeChart();
         await waitForIndicatorsAPI();
         setupEventListeners();
-        initializeRenderToggles();
             // Collect and export swings for multiple timeframes when chart loads
             try {
                 collectAndExportSwings();
@@ -660,6 +657,11 @@ async function initializeChart() {
                 
                 // Update chart if either axis changed
                 if (xUpdated || yUpdated) {
+                    // Cancel any ongoing structure animations before updating
+                    if (typeof window.cancelStructureAnimations === 'function') {
+                        window.cancelStructureAnimations();
+                    }
+                    
                     // Update chart
                     if (renderAnimationFrame) {
                         cancelAnimationFrame(renderAnimationFrame);
@@ -746,6 +748,11 @@ async function initializeChart() {
                 xScale = baseXScale;
                 
                 // Don't update Y-axis during horizontal zoom - keep current y-axis domain
+                
+                // Cancel any ongoing structure animations before updating
+                if (typeof window.cancelStructureAnimations === 'function') {
+                    window.cancelStructureAnimations();
+                }
                 
                 // Update chart
                 if (renderAnimationFrame) {
@@ -1170,7 +1177,7 @@ async function loadHistoricalData() {
         // Run Universal Structure Pipeline automatically
         try {
             if (typeof runUniversalStructurePipeline === 'function') {
-                console.log(`\n🔧 Auto-running Universal Structure Pipeline for ${currentSymbol} @ ${currentTimeframe}...`);
+                //console.log(`\n🔧 Auto-running Universal Structure Pipeline for ${currentSymbol} @ ${currentTimeframe}...`);
                 const result = await runUniversalStructurePipeline({
                     symbol: currentSymbol,
                     current_timeframe: currentTimeframe,
@@ -1179,40 +1186,250 @@ async function loadHistoricalData() {
                 
                 // Store pipeline data globally
                 universalStructureData = result;
+
+                // Update market analysis summary with real data
+                if (window.marketAnalysisSummary && typeof updateMarketAnalysisSummaryWithRealData === 'function') {
+                    updateMarketAnalysisSummaryWithRealData(result);
+                }
+
+                // Clear existing persistent structure layer so it gets re-rendered with new data
+                g.selectAll('.persistent-structure-layer').remove();
                 
-                console.log('\n' + '='.repeat(80));
-                console.log('🎯 UNIVERSAL STRUCTURE PIPELINE RESULTS');
-                console.log('='.repeat(80));
-                console.log(`📊 Symbol: ${currentSymbol}`);
-                console.log(`⏱️  Timeframes: ${result.timeframes_analyzed.join(', ')}`);
+                //console.log('\n' + '='.repeat(80));
+                //console.log('🎯 UNIVERSAL STRUCTURE PIPELINE RESULTS');
+                //console.log('='.repeat(80));
+                //console.log(`📊 Symbol: ${currentSymbol}`);
+                //console.log(`⏱️  Timeframes: ${result.timeframes_analyzed.join(', ')}`);
                 
                 // Stage 1: Swings
-                console.log('\n[STAGE 1] SWING SCANNER');
+                //console.log('\n[STAGE 1] SWING SCANNER');
                 Object.entries(result.swings_by_timeframe).forEach(([tf, count]) => {
-                    console.log(`  ${tf}: ${count} swings detected`);
+                    //console.log(`  ${tf}: ${count} swings detected`);
                 });
                 
+                // Stage 1b: Internal/External Classification
+                if (result.swing_classification) {
+                    //console.log('\n[STAGE 1b] INTERNAL/EXTERNAL CLASSIFICATION');
+                    Object.entries(result.swing_classification).forEach(([tf, counts]) => {
+                        //console.log(`  ${tf}: ${counts.external} external, ${counts.internal} internal`);
+                    });
+                }
+                
                 // Stage 2: Events  
-                console.log('\n[STAGE 2] EVENT SCANNER');
-                console.log(`  Total events: ${result.events.length}`);
+                //console.log('\n[STAGE 2] EVENT SCANNER');
+                //console.log(`  Total events: ${result.events.length}`);
                 result.events.forEach((event, i) => {
-                    console.log(`  ${i + 1}. [${event.timeframe}] ${event.type} ${event.direction} @ ${event.price.toFixed(2)}`);
+                    //console.log(`  ${i + 1}. [${event.timeframe}] ${event.type} ${event.direction} @ ${event.price.toFixed(2)}`);
                 });
                 
                 // Stage 3: Phases
-                console.log('\n[STAGE 3] PHASE ANALYZER');
+                //console.log('\n[STAGE 3] PHASE ANALYZER');
                 Object.entries(result.phases_by_timeframe).forEach(([tf, phases]) => {
-                    console.log(`  [${tf}] ${phases.length} phase(s)`);
+                    //console.log(`  [${tf}] ${phases.length} phase(s)`);
                     phases.forEach((phase, i) => {
-                        console.log(`    ${i + 1}. ${phase.phase} (conf: ${phase.confidence.toFixed(2)}) - Bull: ${phase.bullish_events} | Bear: ${phase.bearish_events}`);
+                        //console.log(`    ${i + 1}. ${phase.phase} (conf: ${phase.confidence.toFixed(2)}) - Bull: ${phase.bullish_events} | Bear: ${phase.bearish_events}`);
                     });
                 });
                 
-                console.log('\n📦 Full pipeline result:', result);
-                console.log('='.repeat(80) + '\n');
+                // Stage 4: Key Levels
+                if (result.key_levels_by_timeframe) {
+                    //console.log('\n[STAGE 4] KEY LEVELS RESOLVER');
+                    Object.entries(result.key_levels_by_timeframe).forEach(([tf, levels]) => {
+                        //console.log(`  [${tf}] Processing levels...`);
+                        //console.log(`    Raw levels type: ${typeof levels}, isArray: ${Array.isArray(levels)}`);
+                        
+                        if (!Array.isArray(levels)) {
+                            //console.log(`    ERROR: levels is not an array for ${tf}, got:`, levels);
+                            return;
+                        }
+                        
+                        //console.log(`  [${tf}] ${levels.length} key levels`);
+                        
+                        // Group by type for summary
+                        const highs = levels.filter(l => l && (l.levelType === 'high' || l.levelType === 'structural_high'));
+                        const lows = levels.filter(l => l && (l.levelType === 'low' || l.levelType === 'structural_low'));
+                        const resistance = levels.filter(l => l && l.levelType === 'resistance');
+                        const support = levels.filter(l => l && l.levelType === 'support');
+                        /*
+                        console.log(`    ├─ ${highs.length} swing highs`);
+                        console.log(`    ├─ ${lows.length} swing lows`);
+                        console.log(`    ├─ ${resistance.length} resistance levels`);
+                        console.log(`    └─ ${support.length} support levels`);
+                        */
+                        // Log first few levels as samples
+                        if (levels.length > 0) {
+                            //console.log('    Sample levels:');
+                            levels.slice(0, 5).forEach((level, i) => {
+                                if (!level) {
+                                    //console.log(`      ${i + 1}. NULL/UNDEFINED level`);
+                                    return;
+                                }
+                                const levelType = level.levelType || 'unknown';
+                                const price = level.price || 0;
+                                const index = level.index || 0;
+                                //console.log(`      ${i + 1}. ${levelType.toUpperCase()} @ $${price.toFixed(2)} (index: ${index})`);
+                            });
+                            if (levels.length > 5) {
+                                //console.log(`      ... and ${levels.length - 5} more`);
+                            }
+                        }
+                    });
+                }
                 
-                // Render visualization if enabled
-                if (renderStates.universalStructure && typeof renderUniversalStructure === 'function') {
+                // Log Market Analysis if available
+                if (result.market_structure) {
+                    console.log('\n' + '🎯'.repeat(40));
+                    console.log('📊 MARKET STRUCTURE ANALYSIS');
+                    console.log('🎯'.repeat(40));
+                    
+                    const analysis = result.market_structure;
+                    
+                    // Update dual-panel UI cards with the data
+                    updateDualPanelCards(analysis);
+                    
+                    // Log Current TF Analysis
+                    if (analysis.current_tf) {
+                        console.log('\n📈 CURRENT TIMEFRAME ANALYSIS');
+                        console.log('━'.repeat(60));
+                        const ctf = analysis.current_tf;
+                        
+                        if (ctf.summary) {
+                            console.log('%c' + ctf.summary, 'color: #22c55e; font-size: 13px; font-weight: bold;');
+                        }
+                        
+                        console.log(`\n⏱️  Timeframe: ${ctf.timeframe?.current || 'N/A'}`);
+                        console.log(`💰 Current Price: $${ctf.price?.current?.toFixed(2) || 'N/A'}`);
+                        
+                        console.log(`\n📊 Phase: ${ctf.phase?.current || 'unknown'} (${((ctf.phase?.confidence || 0) * 100).toFixed(0)}% confidence)`);
+                        console.log(`🧭 Direction: ${ctf.direction?.current || 'neutral'}`);
+                        
+                        console.log(`\n🔄 Structure:`);
+                        console.log(`   Pattern: ${ctf.structure?.recent_pattern || 'N/A'}`);
+                        if (ctf.structure?.last_swing) {
+                            console.log(`   Last Swing: ${ctf.structure.last_swing.structure} @ $${ctf.structure.last_swing.price?.toFixed(2)}`);
+                        }
+                        if (ctf.structure?.last_event) {
+                            console.log(`   Last Event: ${ctf.structure.last_event.type} (${ctf.structure.last_event.direction})`);
+                        }
+                        
+                        console.log(`\n📍 Key Levels:`);
+                        if (ctf.levels?.nearest_support) {
+                            console.log(`   Support: $${ctf.levels.nearest_support.price?.toFixed(2)}`);
+                        }
+                        if (ctf.levels?.nearest_resistance) {
+                            console.log(`   Resistance: $${ctf.levels.nearest_resistance.price?.toFixed(2)}`);
+                        }
+                        console.log(`   Total Levels: ${ctf.levels?.all_levels?.length || 0}`);
+                    }
+                    
+                    // Log HTF Analysis
+                    if (analysis.htf) {
+                        console.log('\n\n📈 HIGHER TIMEFRAME ANALYSIS');
+                        console.log('━'.repeat(60));
+                        const htf = analysis.htf;
+                        
+                        if (htf.summary) {
+                            console.log('%c' + htf.summary, 'color: #3b82f6; font-size: 13px; font-weight: bold;');
+                        }
+                        
+                        console.log(`\n⏱️  Timeframe: ${htf.timeframe?.current || 'N/A'}`);
+                        console.log(`💰 Current Price: $${htf.price?.current?.toFixed(2) || 'N/A'}`);
+                        
+                        console.log(`\n📊 Phase: ${htf.phase?.current || 'unknown'} (${((htf.phase?.confidence || 0) * 100).toFixed(0)}% confidence)`);
+                        console.log(`🧭 Direction: ${htf.direction?.current || 'neutral'}`);
+                        
+                        console.log(`\n🔄 Structure:`);
+                        console.log(`   Pattern: ${htf.structure?.recent_pattern || 'N/A'}`);
+                        if (htf.structure?.last_swing) {
+                            console.log(`   Last Swing: ${htf.structure.last_swing.structure} @ $${htf.structure.last_swing.price?.toFixed(2)}`);
+                        }
+                        if (htf.structure?.last_event) {
+                            console.log(`   Last Event: ${htf.structure.last_event.type} (${htf.structure.last_event.direction})`);
+                        }
+                        
+                        console.log(`\n📍 Key Levels:`);
+                        if (htf.levels?.nearest_support) {
+                            console.log(`   Support: $${htf.levels.nearest_support.price?.toFixed(2)}`);
+                        }
+                        if (htf.levels?.nearest_resistance) {
+                            console.log(`   Resistance: $${htf.levels.nearest_resistance.price?.toFixed(2)}`);
+                        }
+                        console.log(`   Total Levels: ${htf.levels?.all_levels?.length || 0}`);
+                    } else {
+                        console.log('\n\n📈 HIGHER TIMEFRAME: Not Available');
+                    }
+                    
+                    console.log('\n' + '🎯'.repeat(40) + '\n');
+                    console.log('📦 Full Market Structure Object:', analysis);
+                }
+                /*
+                if (result.market_analysis) {
+                    console.log('\n' + '🎯'.repeat(40));
+                    console.log('📊 MARKET STRUCTURE ANALYSIS');
+                    console.log('🎯'.repeat(40));
+                    
+                    // Log the human-readable summary
+                    if (result.market_analysis.summary) {
+                        console.log('\n📝 Summary:');
+                        console.log('%c' + result.market_analysis.summary, 'color: #22c55e; font-size: 14px; font-weight: bold;');
+                    }
+                    
+                    // Log detailed analysis
+                    if (result.market_analysis.detailed) {
+                        const detailed = result.market_analysis.detailed;
+                        
+                        console.log('\n📈 Phase Analysis:');
+                        console.log(`   Current Phase: ${detailed.phase?.current || 'unknown'}`);
+                        console.log(`   Confidence: ${((detailed.phase?.confidence || 0) * 100).toFixed(0)}%`);
+                        console.log(`   HTF Phase: ${detailed.phase?.htf || 'N/A'}`);
+                        
+                        console.log('\n🧭 Direction:');
+                        console.log(`   Current: ${detailed.direction?.current || 'neutral'}`);
+                        console.log(`   HTF: ${detailed.direction?.htf || 'N/A'}`);
+                        
+                        console.log('\n🔄 Structure:');
+                        console.log(`   Recent Pattern: ${detailed.structure?.recent_pattern || 'N/A'}`);
+                        if (detailed.structure?.last_swing) {
+                            console.log(`   Last Swing: ${detailed.structure.last_swing.structure} @ $${detailed.structure.last_swing.price?.toFixed(2)}`);
+                        }
+                        if (detailed.structure?.last_event) {
+                            console.log(`   Last Event: ${detailed.structure.last_event.type} (${detailed.structure.last_event.direction})`);
+                        }
+                        
+                        console.log('\n📍 Key Levels:');
+                        if (detailed.levels?.nearest_support) {
+                            console.log(`   Nearest Support: $${detailed.levels.nearest_support.price?.toFixed(2)}`);
+                        }
+                        if (detailed.levels?.nearest_resistance) {
+                            console.log(`   Nearest Resistance: $${detailed.levels.nearest_resistance.price?.toFixed(2)}`);
+                        }
+                        
+                        console.log('\n💰 Price:');
+                        console.log(`   Current: $${detailed.price?.current?.toFixed(2) || 'N/A'}`);
+                        console.log(`   Timeframe: ${detailed.timeframe?.current || 'N/A'} (HTF: ${detailed.timeframe?.htf || 'N/A'})`);
+                    }
+                    
+                    console.log('\n' + '🎯'.repeat(40) + '\n');
+                }
+                    */
+                
+                //console.log('\n📦 Full pipeline result:', result);
+                //console.log('='.repeat(80) + '\n');
+                
+                // Store universal structure data globally for rendering
+                universalStructureData = result;
+
+                // Update market analysis summary with real data
+                if (window.marketAnalysisSummary && typeof updateMarketAnalysisSummaryWithRealData === 'function') {
+                    updateMarketAnalysisSummaryWithRealData(result);
+                }
+
+                // Clear existing persistent structure layer so it gets re-rendered with new data
+                g.selectAll('.persistent-structure-layer').remove();
+                
+                // Render visualization if enabled via structure-client.js STRUCTURE_DRAW_CONFIG
+                const structureConfigEnabled = typeof window.STRUCTURE_DRAW_CONFIG !== 'undefined' && window.STRUCTURE_DRAW_CONFIG.enabled;
+                if (structureConfigEnabled && typeof renderUniversalStructureClient === 'function') {
                     console.log('🎨 Universal Structure data stored; scheduling redraw for visualization...');
                     // Trigger a chart redraw so the universal structure renderer runs inside the overlay group
                     try {
@@ -1746,72 +1963,6 @@ function handleYAxisZoom(event) {
 
 // Main chart zoom functions removed - zoom functionality disabled for main chart panel
 
-/**
- * Initialize render toggle buttons
- */
-function initializeRenderToggles() {
-    updateToggleButtonStates();
-    
-    document.getElementById('toggleSwings').addEventListener('click', (e) => { e.preventDefault(); toggleRender('swings'); });
-    document.getElementById('toggleMacroSwings').addEventListener('click', async (e) => { e.preventDefault(); await toggleRender('macroSwings'); });
-    document.getElementById('toggleMicroSwings').addEventListener('click', (e) => { e.preventDefault(); toggleRender('microSwings'); });
-    document.getElementById('togglePhases').addEventListener('click', (e) => { e.preventDefault(); toggleRender('phases'); });
-    document.getElementById('toggleKeyLevels').addEventListener('click', (e) => { e.preventDefault(); toggleRender('keyLevels'); });
-    document.getElementById('toggleEvents').addEventListener('click', (e) => { e.preventDefault(); toggleRender('events'); });
-    document.getElementById('toggleVolatility').addEventListener('click', (e) => { e.preventDefault(); toggleRender('volatility'); });
-    document.getElementById('toggleMomentum').addEventListener('click', (e) => { e.preventDefault(); toggleRender('momentum'); });
-    document.getElementById('toggleVolume').addEventListener('click', (e) => { e.preventDefault(); toggleRender('volume'); });
-    document.getElementById('toggleEMAs').addEventListener('click', (e) => { e.preventDefault(); toggleRender('emas'); });
-    document.getElementById('toggleConsolidation').addEventListener('click', (e) => { e.preventDefault(); toggleRender('consolidation'); });
-    
-    // Reset chart button
-    document.getElementById('resetChartBtn').addEventListener('click', resetChartToDefault);
-    
-    // Swing sensitivity slider
-    const sensitivitySlider = document.getElementById('swingSensitivitySlider');
-    const sensitivityValue = document.getElementById('swingSensitivityValue');
-    
-    if (sensitivitySlider && sensitivityValue) {
-        // Set initial slider value to match the variable
-        sensitivitySlider.value = swingSensitivity.toString();
-        // Update display value
-        sensitivityValue.textContent = swingSensitivity.toFixed(1);
-        
-        // Handle slider change
-        sensitivitySlider.addEventListener('input', (e) => {
-            const newValue = parseFloat(e.target.value);
-            if (!isNaN(newValue) && newValue !== swingSensitivity) {
-                swingSensitivity = newValue;
-                sensitivityValue.textContent = swingSensitivity.toFixed(1);
-                
-                // Always refresh swing detection when slider changes
-                // This ensures the chart updates even if swings aren't currently visible
-                // The detectAndDrawSwings function will check render states internally
-                if (chartData && chartData.x.length > 0) {
-                    updateChartDisplay();
-                }
-            }
-        });
-        
-        // Also handle on change event as backup
-        sensitivitySlider.addEventListener('change', (e) => {
-            const newValue = parseFloat(e.target.value);
-            if (!isNaN(newValue)) {
-                swingSensitivity = newValue;
-                sensitivityValue.textContent = swingSensitivity.toFixed(1);
-                if (chartData && chartData.x.length > 0) {
-                    updateChartDisplay();
-                }
-            }
-        });
-    } else {
-        console.warn('Swing sensitivity slider elements not found:', {
-            slider: !!sensitivitySlider,
-            value: !!sensitivityValue
-        });
-    }
-}
-
 function formatTFKey(tf) {
     // Keep minute 'm' lowercase to avoid confusion with monthly 'M'
     if (tf.endsWith('m') && tf !== '1M') return tf;
@@ -1875,7 +2026,6 @@ async function collectAndExportSwings() {
  */
 async function toggleRender(algoName) {
     renderStates[algoName] = !renderStates[algoName];
-    updateToggleButtonStates();
     
     if (!renderStates[algoName]) {
         clearRender(algoName);
@@ -1885,35 +2035,7 @@ async function toggleRender(algoName) {
 }
 
 
-/**
- * Update toggle button visual states
- */
-function updateToggleButtonStates() {
-    const buttonMap = {
-        'swings': 'toggleSwings',
-        'macroSwings': 'toggleMacroSwings',
-        'microSwings': 'toggleMicroSwings',
-        'phases': 'togglePhases',
-        'keyLevels': 'toggleKeyLevels',
-        'events': 'toggleEvents',
-        'volatility': 'toggleVolatility',
-        'momentum': 'toggleMomentum',
-        'volume': 'toggleVolume',
-        'emas': 'toggleEMAs',
-        'consolidation': 'toggleConsolidation'
-    };
-    
-    for (const [algo, buttonId] of Object.entries(buttonMap)) {
-        const button = document.getElementById(buttonId);
-        if (button) {
-            if (renderStates[algo]) {
-                button.classList.add('active');
-            } else {
-                button.classList.remove('active');
-            }
-        }
-    }
-}
+
 
 /**
  * Clear render from chart
@@ -1956,6 +2078,11 @@ function clearRender(algoName) {
     } else if (algoName === 'consolidation') {
         g.selectAll('.consolidation-group').remove();
         g.selectAll('.consolidation-rect').remove();
+    } else if (algoName === 'universalStructure') {
+        // Clear persistent structure layer for phases/swings/events
+        g.selectAll('.persistent-structure-layer').remove();
+        g.selectAll('.client-structure-group').remove();
+        g.selectAll('.client-phases-layer').remove();
     } else {
         g.selectAll(`.${algoName}`).remove();
     }
@@ -1974,8 +2101,33 @@ async function updateChartDisplayImmediate() {
     // UMA lookback highlight removed per user request
     // drawUmaLookbackHighlight();
 
-    // Clear all algorithm overlays first
+    // Clear all algorithm overlays first (except persistent structure layer)
     g.selectAll('.algorithm-overlay').remove();
+    g.selectAll('.key-level-line').remove();
+    g.selectAll('.key-level-label').remove();
+    g.selectAll('.key-level-label-bg').remove();
+    g.selectAll('.key-level-type').remove();
+    g.selectAll('.key-level-type-bg').remove();
+
+    // Update persistent structure layer if it exists (don't recreate, just update positions)
+    const persistentStructure = g.select('.persistent-structure-layer');
+    
+    // Check if structure-client.js config is enabled
+    const structureEnabled = typeof window.STRUCTURE_DRAW_CONFIG !== 'undefined' && window.STRUCTURE_DRAW_CONFIG.enabled;
+    
+    if (!persistentStructure.empty() && structureEnabled && universalStructureData && typeof updateUniversalStructureClient === 'function') {
+        // Use update function to reposition existing elements without recreating
+        const drawConfig = typeof window.getStructureDrawConfig === 'function' ? window.getStructureDrawConfig() : {};
+        
+        updateUniversalStructureClient(universalStructureData, chartData, persistentStructure, xScale, yScale, {
+            showSwings: drawConfig.swings || false,
+            showEvents: drawConfig.events || false,
+            showPhases: drawConfig.phases || false,
+            showHTFSwings: drawConfig.htfSwings || false,
+            showKeyLevels: drawConfig.keyLevels || false,
+            selectedTimeframe: currentTimeframe
+        });
+    }
 
     // Create overlay group for algorithm renders
     const overlay = g.append('g').attr('class', 'algorithm-overlay');
@@ -1987,21 +2139,34 @@ async function updateChartDisplayImmediate() {
         promises.push(detectAndDrawSwings(overlay));
     }
     
-    if (renderStates.phases) {
-        promises.push(detectAndDrawPhases(overlay));
-    }
-
-    if (renderStates.universalStructure) {
-        promises.push(detectAndDrawUniversalStructure(overlay));
+    // Universal structure rendering - controlled by structure-client.js STRUCTURE_DRAW_CONFIG
+    // Only render if persistent layer doesn't exist (first render) and config is enabled
+    if (structureEnabled && universalStructureData && typeof renderUniversalStructureClient === 'function') {
+        if (persistentStructure.empty()) {
+            // Get drawing config from structure-client.js
+            const drawConfig = typeof window.getStructureDrawConfig === 'function' ? window.getStructureDrawConfig() : {};
+            
+            // Create persistent structure layer behind candlesticks
+            const structureLayer = g.insert('g', ':first-child').attr('class', 'persistent-structure-layer');
+            renderUniversalStructureClient(universalStructureData, chartData, structureLayer, xScale, yScale, {
+                showSwings: drawConfig.swings || false,
+                showEvents: drawConfig.events || false,
+                showPhases: drawConfig.phases || false,
+                showHTFSwings: drawConfig.htfSwings || false,
+                showKeyLevels: drawConfig.keyLevels || false,
+                selectedTimeframe: currentTimeframe,
+                clearExisting: false
+            });
+        }
     }
     
-    if (renderStates.keyLevels) {
-        promises.push(detectAndDrawKeyLevels(overlay));
-    }
-    
-    if (renderStates.events) {
-        promises.push(detectAndDrawEvents(overlay));
-    }
+    // Key levels rendering disabled - now handled by universal structure above
+    // if (universalStructureData && universalStructureData.key_levels_by_timeframe) {
+    //     const currentTfKeyLevels = universalStructureData.key_levels_by_timeframe[currentTimeframe];
+    //     if (currentTfKeyLevels && currentTfKeyLevels.length > 0) {
+    //         renderKeyLevels(overlay, currentTfKeyLevels, xScale, yScale);
+    //     }
+    // }
     
     if (renderStates.volatility) {
         promises.push(detectAndDrawVolatility(overlay));
@@ -2073,6 +2238,144 @@ function drawUmaLookbackHighlight() {
 }
 
 /**
+ * Render key levels as horizontal lines across the chart
+ */
+function renderKeyLevels(overlay, keyLevels, xScale, yScale) {
+    if (!keyLevels || !Array.isArray(keyLevels) || keyLevels.length === 0) {
+        console.log('  No key levels to render');
+        return;
+    }
+
+    console.log(`  Rendering ${keyLevels.length} key levels from universal structure`);
+
+    // Remove existing key levels
+    overlay.selectAll('.key-level-line').remove();
+    overlay.selectAll('.key-level-label').remove();
+
+    // Define colors for different level types
+    const LEVEL_COLORS = {
+        'resistance': '#ef4444',        // Red
+        'support': '#22c55e',          // Green
+        'structural_high': '#f59e0b',  // Orange
+        'structural_low': '#3b82f6',   // Blue
+        'high': '#f59e0b',             // Orange (fallback)
+        'low': '#3b82f6',              // Blue (fallback)
+        'unknown': '#6b7280'           // Gray
+    };
+
+    // Get chart dimensions
+    const xRange = xScale.range();
+    const xStart = Math.min(xRange[0], xRange[1]);
+    const xEnd = Math.max(xRange[0], xRange[1]);
+
+    keyLevels.forEach((level, index) => {
+        if (!level || typeof level.price !== 'number') {
+            console.log(`    Skipping invalid level at index ${index}:`, level);
+            return;
+        }
+
+        const price = level.price;
+        const levelType = level.levelType || 'unknown';
+        const strength = level.strength || 1.0;
+        const touches = level.touches || 1;
+        const source = level.source || 'unknown';
+        const label = level.label || levelType;
+
+        // Calculate y position
+        const y = yScale(price);
+        if (isNaN(y)) {
+            console.log(`    Skipping level with invalid y position: price=${price}, y=${y}`);
+            return;
+        }
+
+        // Determine line color and style based on level type
+        const baseColor = LEVEL_COLORS[levelType] || LEVEL_COLORS.unknown;
+        
+        // Adjust opacity based on strength (0.3 to 0.8)
+        const opacity = Math.max(0.3, Math.min(0.8, 0.3 + strength * 0.5));
+        
+        // Adjust line width based on touches (1 to 3 pixels)
+        const lineWidth = Math.max(1, Math.min(3, 1 + touches * 0.5));
+
+        // Draw the horizontal line across the full chart width
+        overlay.append('line')
+            .attr('class', 'key-level-line')
+            .attr('x1', xStart)
+            .attr('y1', y)
+            .attr('x2', xEnd)
+            .attr('y2', y)
+            .attr('stroke', baseColor)
+            .attr('stroke-width', lineWidth)
+            .attr('stroke-opacity', opacity)
+            .attr('stroke-dasharray', levelType.includes('structural') ? '5,5' : 'none')
+            .style('pointer-events', 'none');
+
+        // Add price label on the right side
+        const labelX = xEnd - 10;  // 10px from right edge
+        const labelY = y - 5;      // Slightly above the line
+
+        // Background rectangle for label
+        const labelText = `$${price.toFixed(2)}`;
+        const textWidth = labelText.length * 7;  // Rough estimate
+        
+        overlay.append('rect')
+            .attr('class', 'key-level-label-bg')
+            .attr('x', labelX - textWidth - 4)
+            .attr('y', labelY - 12)
+            .attr('width', textWidth + 8)
+            .attr('height', 16)
+            .attr('fill', 'rgba(0, 0, 0, 0.8)')
+            .attr('stroke', baseColor)
+            .attr('stroke-width', 1)
+            .attr('rx', 3);
+
+        // Price text
+        overlay.append('text')
+            .attr('class', 'key-level-label')
+            .attr('x', labelX)
+            .attr('y', labelY)
+            .attr('text-anchor', 'end')
+            .attr('fill', 'white')
+            .attr('font-size', '11px')
+            .attr('font-weight', 'bold')
+            .attr('font-family', 'monospace')
+            .text(labelText);
+
+        // Add level type indicator on the left
+        const typeLabel = levelType.replace('_', ' ').toUpperCase();
+        const typeLabelX = xStart + 10;
+        const typeLabelY = y - 5;
+
+        overlay.append('rect')
+            .attr('class', 'key-level-type-bg')
+            .attr('x', typeLabelX - 2)
+            .attr('y', typeLabelY - 12)
+            .attr('width', typeLabel.length * 6 + 4)
+            .attr('height', 16)
+            .attr('fill', baseColor)
+            .attr('stroke', 'white')
+            .attr('stroke-width', 1)
+            .attr('rx', 2);
+
+        overlay.append('text')
+            .attr('class', 'key-level-type')
+            .attr('x', typeLabelX)
+            .attr('y', typeLabelY)
+            .attr('text-anchor', 'start')
+            .attr('fill', 'white')
+            .attr('font-size', '9px')
+            .attr('font-weight', 'bold')
+            .text(typeLabel);
+
+        if (index < 3) {
+            console.log(`    Level ${index}: ${levelType} @ $${price.toFixed(2)} (strength: ${strength.toFixed(2)}, touches: ${touches})`);
+        }
+    });
+
+    console.log(`  ✓ Rendered ${keyLevels.length} key levels`);
+}
+
+/**
  * Update chart display with all enabled algorithm renders (throttled for performance)
  */
 async function updateChartDisplay() {
@@ -2110,79 +2413,10 @@ function setupEventListeners() {
         if (wasRunning) await startUpdate();
     });
 
-    // Narrator toggle
-    const narratorToggleBtn = document.getElementById('narratorToggle');
-    console.log('🔍 Narrator button found:', narratorToggleBtn);
-    if (narratorToggleBtn) {
-        narratorToggleBtn.addEventListener('click', async () => {
-            console.log('🎯 Narrator button clicked! Current state:', renderStates.narrator);
-            console.log('🔍 chartNarrator exists:', !!chartNarrator);
-            
-            renderStates.narrator = !renderStates.narrator;
-            narratorToggleBtn.classList.toggle('active', renderStates.narrator);
-            
-            if (renderStates.narrator && chartNarrator) {
-                // Update narrator's references to current chart state
-                chartNarrator.chartData = chartData;
-                chartNarrator.xScale = xScale;
-                chartNarrator.yScale = yScale;
-                console.log('📊 Updated narrator with current chart state');
-                
-                // Enable macro swings when narrator is activated
-                if (!renderStates.macroSwings) {
-                    console.log('📊 Enabling macro swings for narrator...');
-                    renderStates.macroSwings = true;
-                    updateToggleButtonStates();
-                    await updateChartDisplay();
-                }
-                
-                // Load narrator analysis
-                console.log(`📖 Loading narrator analysis for ${currentSymbol} @ ${currentTimeframe}...`);
-                try {
-                    const result = await chartNarrator.loadAnalysis(currentSymbol, currentTimeframe, { swingOnly: true });
-                    console.log('✅ Narrator activated successfully');
-                    console.log('📊 Narrator result:', result);
-                    // Trigger server-side scanner summary generation
-                    try {
-                        console.log('🔁 Requesting server scanner summary...');
-                        // Call backend API (not the static live-server)
-                        const backendBase = window.__BACKEND_BASE__ || 'http://localhost:8000';
-                        const resp = await fetch(`${backendBase}/api/summarize-scanners`, { method: 'POST' });
-                        const json = await (resp.ok ? resp.json() : Promise.resolve({ status: 'error', http: resp.status }));
-                        console.log('📄 Summarize scanners response:', json);
-                        if (json && json.status === 'ok') {
-                            // Optionally fetch the generated summary and log first lines
-                            try {
-                                const sumResp = await fetch(`${backendBase}/backend/chart/summary/sum.txt`);
-                                if (sumResp.ok) {
-                                    const txt = await sumResp.text();
-                                    console.log('📄 sum.txt (head):', txt.split('\n').slice(0,20).join('\n'));
-                                } else {
-                                    console.warn('Could not fetch sum.txt from server');
-                                }
-                            } catch (err) {
-                                console.warn('Error fetching sum.txt:', err);
-                            }
-                        }
-                    } catch (err) {
-                        console.warn('Failed to request scanner summary:', err);
-                    }
-                } catch (error) {
-                    console.error('❌ Failed to activate narrator:', error);
-                    console.error('Error stack:', error.stack);
-                }
-            } else if (!renderStates.narrator && chartNarrator) {
-                // Hide narrator UI
-                console.log('🚫 Hiding narrator...');
-                chartNarrator.hide();
-                console.log('Narrator deactivated');
-            } else if (!chartNarrator) {
-                console.error('❌ chartNarrator is not initialized!');
-            }
-        });
-        console.log('✅ Narrator button event listener attached');
-    } else {
-        console.error('❌ Narrator button not found in DOM!');
+    // Reset chart button
+    const resetChartBtn = document.getElementById('resetChartBtn');
+    if (resetChartBtn) {
+        resetChartBtn.addEventListener('click', resetChartToDefault);
     }
 
     // Theme toggle
@@ -2792,11 +3026,11 @@ async function resetChart() {
 
 // Placeholder functions for algorithm detection (to be implemented)
 async function detectAndDrawSwings(overlay) {
-    // Handle macro swings separately using macro swing scanner
+    // Handle macro swings using universal structure swing scanner
     // Macro swings use swing points from the next higher timeframe
     if (renderStates.macroSwings) {
-        if (typeof detectMacroSwingStructure !== 'function') {
-            console.error('Macro swing detection API not loaded.');
+        if (typeof detectSwingStructure !== 'function') {
+            console.error('Universal swing detection API not loaded.');
         } else {
             try {
                 // Get the higher timeframe for macro swings
@@ -2826,8 +3060,8 @@ async function detectAndDrawSwings(overlay) {
                     volume: higherTFCandles.map(c => c.volume)
                 };
                 
-                // Detect macro swings on the higher timeframe data
-                const macroSwings = await detectMacroSwingStructure(
+                // Detect macro swings using universal structure on higher timeframe data
+                const macroSwings = await detectSwingStructure(
                     macroChartData,
                     macroTimeframe,
                     false, // Not a higher TF from the macro TF's perspective
@@ -2837,6 +3071,16 @@ async function detectAndDrawSwings(overlay) {
                 // Store macro swings for narrator to access
                 detectedMacroSwings = macroSwings;
                 console.log(`📊 Stored ${detectedMacroSwings.length} macro swings for narrator`);
+                
+                // Log external/internal classification
+                const macroExternal = macroSwings.filter(s => s.swing_class === 'external');
+                const macroInternal = macroSwings.filter(s => s.swing_class === 'internal');
+                const macroExternalHighs = macroExternal.filter(s => s.type === 'high').length;
+                const macroExternalLows = macroExternal.filter(s => s.type === 'low').length;
+                const macroInternalHighs = macroInternal.filter(s => s.type === 'high').length;
+                const macroInternalLows = macroInternal.filter(s => s.type === 'low').length;
+                console.log(`   🔵 External: ${macroExternalHighs} highs, ${macroExternalLows} lows`);
+                console.log(`   🟢 Internal: ${macroInternalHighs} highs, ${macroInternalLows} lows`);
                 
                 if (macroSwings.length > 0) {
                     // Use new modular render architecture with orchestrators
@@ -2876,19 +3120,30 @@ async function detectAndDrawSwings(overlay) {
         }
     }
     
-    // Handle micro swings separately using micro swing scanner
+    // Handle micro swings using universal structure swing scanner
     if (renderStates.microSwings) {
-        if (typeof detectMicroSwingStructure !== 'function') {
-            console.error('Micro swing detection API not loaded.');
+        if (typeof detectSwingStructure !== 'function') {
+            console.error('Universal swing detection API not loaded.');
         } else {
             try {
-                // Detect micro swings on current timeframe data
-                const microSwings = await detectMicroSwingStructure(
+                // Detect micro swings using universal structure on current timeframe data
+                const microSwings = await detectSwingStructure(
                     chartData,
                     currentTimeframe,
                     false, // Not a higher TF
                     swingSensitivity
                 );
+                
+                // Log external/internal classification
+                const microExternal = microSwings.filter(s => s.swing_class === 'external');
+                const microInternal = microSwings.filter(s => s.swing_class === 'internal');
+                const microExternalHighs = microExternal.filter(s => s.type === 'high').length;
+                const microExternalLows = microExternal.filter(s => s.type === 'low').length;
+                const microInternalHighs = microInternal.filter(s => s.type === 'high').length;
+                const microInternalLows = microInternal.filter(s => s.type === 'low').length;
+                console.log(`📊 Micro swings detected: ${microSwings.length} total`);
+                console.log(`   🔵 External: ${microExternalHighs} highs, ${microExternalLows} lows`);
+                console.log(`   🟢 Internal: ${microInternalHighs} highs, ${microInternalLows} lows`);
                 
                 if (microSwings.length > 0) {
                     // Use micro swing renderer if available, otherwise fall back to regular renderer
@@ -2948,6 +3203,17 @@ async function detectAndDrawSwings(overlay) {
         }
         
         if (detectedSwings.length === 0) return;
+        
+        // Log external/internal classification
+        const external = detectedSwings.filter(s => s.swing_class === 'external');
+        const internal = detectedSwings.filter(s => s.swing_class === 'internal');
+        const externalHighs = external.filter(s => s.type === 'high').length;
+        const externalLows = external.filter(s => s.type === 'low').length;
+        const internalHighs = internal.filter(s => s.type === 'high').length;
+        const internalLows = internal.filter(s => s.type === 'low').length;
+        console.log(`📊 Regular swings detected: ${detectedSwings.length} total`);
+        console.log(`   🔵 External: ${externalHighs} highs, ${externalLows} lows`);
+        console.log(`   🟢 Internal: ${internalHighs} highs, ${internalLows} lows`);
 
         if (typeof renderSwingsD3 === 'function') {
             renderSwingsD3(detectedSwings, overlay, xScale, yScale, {
@@ -2959,178 +3225,6 @@ async function detectAndDrawSwings(overlay) {
                 chartData: chartData
             });
         }
-    }
-}
-
-async function detectAndDrawPhases(overlay) {
-    if (!renderStates.phases) return;
-    
-    if (typeof detectMarketPhases !== 'function') {
-        console.error('Phase detection function not loaded.');
-        return;
-    }
-
-    if (!chartData || chartData.close.length < 5) return;
-
-    try {
-        // Fetch EMA and consolidation data if needed
-        let storedEMAData = null;
-        let storedConsolidationZones = null;
-        
-        if (typeof calculateEMA === 'function') {
-            storedEMAData = await calculateEMA(chartData, {
-                length1: 25, length2: 30, source: "close", offset1: 0, offset2: 0
-            });
-        }
-        
-        if (typeof calculateConsolidationZones === 'function') {
-            storedConsolidationZones = await calculateConsolidationZones(chartData, {
-                loopback_period: 14, min_consolidation_length: 5, max_bars_back: 1100
-            });
-        }
-        
-        detectedPhases = await detectMarketPhases(chartData, storedEMAData, storedConsolidationZones, {
-            verbose: false, smoothing_period: 5, min_phase_length: 3
-        });
-        
-        if (detectedPhases.length === 0) return;
-        
-        if (typeof renderPhasesD3 === 'function') {
-            renderPhasesD3(detectedPhases, chartData, overlay, xScale, yScale, {
-                showLabels: true
-            });
-        }
-    } catch (error) {
-        console.error('Error in phase detection:', error);
-    }
-}
-
-async function detectAndDrawUniversalStructure(overlay) {
-    if (!renderStates.universalStructure) return;
-
-    if (!universalStructureData) return;
-
-    try {
-        // Render phases and events from the stored pipeline data
-        if (typeof renderUniversalStructure === 'function') {
-            renderUniversalStructure(universalStructureData, chartData, overlay, xScale, yScale, {
-                selectedTimeframe: currentTimeframe,
-                showSwings: true,
-                showEvents: false,
-                showPhases: false,
-                clearExisting: true
-            });
-        }
-    } catch (err) {
-        console.error('Error rendering universal structure:', err);
-    }
-}
-
-async function detectAndDrawKeyLevels(overlay) {
-    // Check if rendering is enabled
-    if (!renderStates.keyLevels) {
-        return;
-    }
-    
-    if (typeof detectKeyLevels !== 'function') {
-        console.error('Key levels detection function not loaded. Make sure indicators-api.js is included.');
-        return;
-    }
-
-    if (!chartData || !chartData.close || chartData.close.length < 20) {
-        return; // Need at least 20 candles for key levels analysis
-    }
-
-    try {
-        // Detect key levels using Python backend API
-        const keyLevelsData = await detectKeyLevels(chartData, {
-            timeframe: currentTimeframe || "1h",
-            lookback_period: 50,
-            consolidation_lookback: 20,
-            min_touches: 2,
-            price_tolerance: 0.002,
-            structural_swing_sensitivity: 1.0,
-            consolidation_distance_pct: 0.005
-        });
-
-        if (!keyLevelsData || !keyLevelsData.keyLevels) {
-            console.log('No key levels data to display');
-            return;
-        }
-
-        // Check if D3.js key levels rendering function is available
-        if (typeof renderKeyLevelsD3 === 'undefined') {
-            console.error('D3.js key levels rendering function not loaded. Make sure key-levels-render.js is included.');
-            return;
-        }
-
-        // Render key levels using D3.js renderer
-        const renderResult = renderKeyLevelsD3(
-            keyLevelsData,
-            chartData,
-            overlay,
-            xScale,
-            yScale,
-            {
-                showImmediateResistance: true,
-                showImmediateSupport: true,
-                showStructuralHigh: true,
-                showStructuralLow: true,
-                showLabels: true,
-                lineWidth: 2,
-                fontSize: 11
-            }
-        );
-
-        console.log(`✅ Rendered ${renderResult.count} key levels (Resistance: ${renderResult.immediateResistance}, Support: ${renderResult.immediateSupport}, High: ${renderResult.structuralHigh}, Low: ${renderResult.structuralLow})`);
-    } catch (error) {
-        console.error('❌ Error detecting/drawing key levels:', error);
-    }
-}
-
-async function detectAndDrawEvents(overlay) {
-    if (!renderStates.events) return;
-    
-    if (typeof detectEvents !== 'function') {
-        console.error('Events detection function not loaded.');
-        return;
-    }
-
-    if (!chartData || chartData.close.length < 20) return;
-
-    try {
-        const eventsData = await detectEvents(chartData, {
-            timeframe: currentTimeframe || "1h",
-            swing_sensitivity: 1.0,
-            structure_break_lookback: 10,
-            range_break_attempt_lookback: 5,
-            momentum_shift_lookback: 5,
-            momentum_threshold: 0.02,
-            consolidation_lookback: 20,
-            min_consolidation_length: 5,
-            price_tolerance: 0.002,
-            detect_multiple_range_attempts: false,
-            recent_threshold: 3,
-            use_volume_for_range_confidence: false
-        });
-        
-        if (!eventsData || !eventsData.eventDetails) {
-            console.log('No events data to display');
-            return;
-        }
-        
-        if (typeof renderEventsD3 === 'function') {
-            const renderResult = renderEventsD3(eventsData, chartData, overlay, xScale, yScale, {
-                showStructureBreaks: true,
-                showRangeBreakAttempts: true,
-                showMomentumShifts: true,
-                showLabels: true
-            });
-            
-            console.log(`✅ Rendered ${renderResult.count} events (Structure Breaks: ${renderResult.structureBreaks}, Range Breaks: ${renderResult.rangeBreakAttempts}, Momentum Shifts: ${renderResult.momentumShifts})`);
-        }
-    } catch (error) {
-        console.error('Error in events detection:', error);
     }
 }
 
@@ -3321,17 +3415,604 @@ function initializeProfileDropdown() {
     }
 }
 
+/**
+ * Initialize Market Analysis Summary
+ * Loads sample data for the market analysis summary dashboard
+ */
+let marketAnalysisInitAttempts = 0;
+const MAX_INIT_ATTEMPTS = 50; // 5 seconds max wait
+
+function initializeMarketAnalysis() {
+    marketAnalysisInitAttempts++;
+
+    // Check if summary container exists
+    const container = document.getElementById('marketAnalysisSummaryContainer');
+    if (!container) {
+        if (marketAnalysisInitAttempts < MAX_INIT_ATTEMPTS) {
+            console.log(`Market analysis summary container not found yet (attempt ${marketAnalysisInitAttempts}), retrying...`);
+            setTimeout(initializeMarketAnalysis, 100);
+        } else {
+            console.error('Market analysis summary container not found after maximum attempts');
+        }
+        return;
+    }
+
+    // Check if marketAnalysisSummary API is available
+    if (window.marketAnalysisSummary && typeof window.marketAnalysisSummary.loadFragment === 'function') {
+        console.log('Loading Market Analysis Summary fragment...');
+
+        // Load the fragment
+        window.marketAnalysisSummary.loadFragment().then(() => {
+            console.log('✓ Market Analysis Summary fragment loaded');
+
+            // If universal structure data is available, update the summary
+            if (universalStructureData && universalStructureData.market_structure) {
+                console.log('Updating Market Analysis Summary with real data...');
+                updateMarketAnalysisSummaryWithRealData(universalStructureData);
+                console.log('✓ Market Analysis Summary updated with real data');
+            } else {
+                console.log('Waiting for universal structure data to load...');
+            }
+        }).catch(err => {
+            console.error('✗ Failed to load Market Analysis Summary fragment:', err);
+        });
+    } else {
+        // marketAnalysisSummary not loaded yet, wait for it
+        if (marketAnalysisInitAttempts < MAX_INIT_ATTEMPTS) {
+            console.log(`Waiting for market-analysis-summary.js to load... (attempt ${marketAnalysisInitAttempts})`);
+            setTimeout(initializeMarketAnalysis, 100);
+        } else {
+            console.error('market-analysis-summary.js failed to load after maximum attempts');
+        }
+    }
+}
+
+/**
+ * Fetch and update market structure analysis
+ * @param {string} symbol - Trading symbol (e.g., 'BTCUSDT')
+ * @param {string} timeframe - Timeframe (e.g., '1h', '4h', '1d')
+ */
+async function fetchMarketStructureAnalysis(symbol, timeframe) {
+    try {
+        // Show loading state
+        if (window.marketAnalysis && window.marketAnalysis.showLoading) {
+            window.marketAnalysis.showLoading();
+        }
+
+        // Fetch market structure data from backend
+        const response = await fetch(`${BACKEND_API_BASE}/api/market-structure/analyze?symbol=${encodeURIComponent(symbol)}&timeframe=${encodeURIComponent(timeframe)}`);
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        // Update the market analysis panel
+        if (window.marketAnalysis && window.marketAnalysis.updateAnalysis) {
+            window.marketAnalysis.updateAnalysis(data);
+            console.log('Market structure analysis updated:', symbol, timeframe);
+        }
+
+        return data;
+    } catch (error) {
+        console.error('Error fetching market structure analysis:', error);
+
+        // Hide loading on error
+        if (window.marketAnalysis && window.marketAnalysis.hideLoading) {
+            window.marketAnalysis.hideLoading();
+        }
+
+        throw error;
+    }
+}
+
+/**
+ * Update market analysis summary with real data from universal structure pipeline
+ */
+function updateMarketAnalysisSummaryWithRealData(pipelineData) {
+    if (!pipelineData) {
+        console.warn('No pipeline data available');
+        return;
+    }
+
+    // Check if market_structure exists
+    if (!pipelineData.market_structure) {
+        console.warn('No market_structure in pipeline response - backend may need restart');
+
+        // Try using market_analysis summary if available
+        if (pipelineData.market_analysis && pipelineData.market_analysis.summary) {
+            console.log('Using market_analysis summary as fallback');
+            const data = {
+                summary: pipelineData.market_analysis.summary,
+                context: {
+                    current_phase: 'unknown',
+                    current_direction: 'neutral',
+                    phase_confidence: 0,
+                    timeframe: currentTimeframe || '1h',
+                    current_price: 0
+                },
+                structure: {
+                    recent_pattern: null
+                }
+            };
+
+            if (window.marketAnalysisSummary && typeof window.marketAnalysisSummary.updateAnalysis === 'function') {
+                window.marketAnalysisSummary.updateAnalysis(data);
+            }
+        }
+        return;
+    }
+
+    const marketStructure = pipelineData.market_structure;
+    const summary = pipelineData.market_analysis ? pipelineData.market_analysis.summary : '';
+
+    // Ensure context exists
+    if (!marketStructure.context) {
+        console.warn('No context in market structure data');
+        return;
+    }
+
+    // Get all levels for the current timeframe
+    const currentTf = currentTimeframe || '1h';
+    const allLevels = pipelineData.key_levels_by_timeframe && pipelineData.key_levels_by_timeframe[currentTf]
+        ? pipelineData.key_levels_by_timeframe[currentTf]
+        : [];
+
+    // Get recent pattern from swings
+    let recentPattern = '--';
+    if (pipelineData.swings && pipelineData.swings[currentTf]) {
+        const recentSwings = pipelineData.swings[currentTf].slice(-6);
+        if (recentSwings.length > 0) {
+            recentPattern = recentSwings.map(s => s.structure).filter(s => s).join('→');
+        }
+    }
+
+    // Format data for the analysis summary component
+    const data = {
+        summary: summary,
+        context: marketStructure.context,
+        structure: {
+            recent_pattern: recentPattern,
+            all_levels: allLevels
+        }
+    };
+
+    // Update the UI
+    if (window.marketAnalysisSummary && typeof window.marketAnalysisSummary.updateAnalysis === 'function') {
+        window.marketAnalysisSummary.updateAnalysis(data);
+        console.log('✓ Market Analysis Summary updated with real data');
+    } else {
+        console.warn('marketAnalysisSummary.updateAnalysis not available yet');
+    }
+}
+
+/**
+ * Update market analysis summary with sample/test data
+ * Useful for testing the UI without backend
+ */
+function updateMarketAnalysisSummaryWithSampleData() {
+    const sampleData = {
+        summary: "Market is in uptrend, showing bullish bias, with recent BOS, at $95,234.50",
+        context: {
+            current_price: 95234.50,
+            current_timestamp: Date.now(),
+            timeframe: "1h",
+            current_phase: "uptrend",
+            current_direction: "bullish",
+            phase_confidence: 0.85,
+            last_swing: {
+                id: "swing_1h_12345",
+                type: "high",
+                price: 96000.00,
+                timestamp: Date.now() - 3600000,
+                structure: "HH",
+                swing_class: "external",
+                timeframe: "1h",
+                confirmed: true
+            },
+            last_event: {
+                id: "event_1h_67890",
+                type: "BOS",
+                direction: "bullish",
+                timestamp: Date.now() - 7200000,
+                timeframe: "1h",
+                trigger_price: 94500.00,
+                broken_level: 94000.00
+            },
+            nearest_support: {
+                id: "level_support_1",
+                price: 93500.00,
+                levelType: "support",
+                timeframe: "1h",
+                strength: 0.9,
+                touches: 3,
+                source: "ltf_1h",
+                is_htf: false,
+                is_ltf: true,
+                broken: false,
+                flipped: false
+            },
+            nearest_resistance: {
+                id: "level_resistance_1",
+                price: 97000.00,
+                levelType: "resistance",
+                timeframe: "1h",
+                strength: 0.85,
+                touches: 2,
+                source: "ltf_1h",
+                is_htf: false,
+                is_ltf: true,
+                broken: false,
+                flipped: false
+            },
+            htf_phase: "uptrend",
+            htf_direction: "bullish",
+            htf_timeframe: "1d",
+            recent_highs: [
+                { structure: "HH", price: 96000.00, timestamp: Date.now() - 3600000 },
+                { structure: "HH", price: 95500.00, timestamp: Date.now() - 7200000 },
+                { structure: "HL", price: 95000.00, timestamp: Date.now() - 10800000 }
+            ],
+            recent_lows: [
+                { structure: "HL", price: 93500.00, timestamp: Date.now() - 5400000 },
+                { structure: "HL", price: 93000.00, timestamp: Date.now() - 9000000 },
+                { structure: "HL", price: 92500.00, timestamp: Date.now() - 12600000 }
+            ]
+        },
+        structure: {
+            recent_pattern: "HH→HL→HH→HL→HH"
+        }
+    };
+
+    if (window.marketAnalysisSummary && window.marketAnalysisSummary.updateAnalysis) {
+        window.marketAnalysisSummary.updateAnalysis(sampleData);
+        console.log('Market analysis summary updated with sample data');
+    } else {
+        console.warn('window.marketAnalysisSummary not available. Is market-analysis-summary.js loaded?');
+    }
+}
+
+/**
+ * Test market analysis summary display
+ * Loads the summary with sample data for testing
+ */
+function testMarketAnalysisSummary() {
+    console.log('Testing market analysis summary...');
+
+    // First, ensure it's loaded
+    if (!window.marketAnalysisSummary) {
+        console.error('window.marketAnalysisSummary not available. Is market-analysis-summary.js loaded?');
+        return;
+    }
+
+    // Load sample data
+    updateMarketAnalysisSummaryWithSampleData();
+
+    console.log('✓ Market analysis summary should now be visible with sample data');
+}
+
+/**
+ * Render a structure pattern line chart in an SVG element
+ * @param {string} svgId - ID of the SVG element
+ * @param {string} pattern - Pattern string like "HH→HL→HH→HL"
+ * @param {string} direction - Overall direction (bullish/bearish/neutral)
+ */
+function renderPatternLineChart(svgId, pattern, direction) {
+    const svg = document.getElementById(svgId);
+    if (!svg || !pattern || pattern === '--') return;
+    
+    // Parse the pattern
+    const points = pattern.split('→').map(p => p.trim());
+    if (points.length < 2) return;
+    
+    // Map pattern labels to y-values (HH=high, HL=mid-high, LH=mid-low, LL=low)
+    const valueMap = {
+        'HH': 10, 'H': 10,
+        'HL': 30, 
+        'LH': 35,
+        'LL': 55, 'L': 55
+    };
+    
+    // Generate coordinates
+    const width = 200;
+    const height = 60;
+    const padding = 10;
+    const stepX = (width - padding * 2) / (points.length - 1);
+    
+    const coords = points.map((label, i) => {
+        const cleanLabel = label.replace(/[^A-Za-z]/g, '').toUpperCase();
+        return {
+            x: padding + i * stepX,
+            y: valueMap[cleanLabel] ?? 30,
+            label: cleanLabel,
+            isHigh: cleanLabel.includes('H') && !cleanLabel.includes('L'),
+            isLow: cleanLabel.includes('L') && cleanLabel !== 'HL'
+        };
+    });
+    
+    // Determine colors based on direction
+    const colors = {
+        bullish: { line: '#22c55e', area: 'rgba(34, 197, 94, 0.2)', pointHigh: '#16a34a', pointLow: '#86efac' },
+        bearish: { line: '#ef4444', area: 'rgba(239, 68, 68, 0.2)', pointHigh: '#fca5a5', pointLow: '#dc2626' },
+        neutral: { line: '#64748b', area: 'rgba(100, 116, 139, 0.2)', pointHigh: '#94a3b8', pointLow: '#475569' }
+    };
+    const color = colors[direction] || colors.neutral;
+    
+    // Build line path
+    let linePath = `M ${coords[0].x} ${coords[0].y}`;
+    for (let i = 1; i < coords.length; i++) {
+        linePath += ` L ${coords[i].x} ${coords[i].y}`;
+    }
+    
+    // Build area path (fill under line)
+    let areaPath = linePath + ` L ${coords[coords.length - 1].x} ${height} L ${coords[0].x} ${height} Z`;
+    
+    // Update gradients based on direction
+    const lineGradient = svg.querySelector(`#${svgId.replace('Chart', 'LineGradient')}`);
+    const areaGradient = svg.querySelector(`#${svgId.replace('Chart', 'AreaGradient')}`);
+    
+    if (lineGradient) {
+        lineGradient.innerHTML = `
+            <stop offset="0%" stop-color="${color.line}" />
+            <stop offset="50%" stop-color="${direction === 'bullish' ? '#4ade80' : direction === 'bearish' ? '#f87171' : '#94a3b8'}" />
+            <stop offset="100%" stop-color="${color.line}" />
+        `;
+    }
+    
+    if (areaGradient) {
+        areaGradient.innerHTML = `
+            <stop offset="0%" stop-color="${color.area}" />
+            <stop offset="100%" stop-color="transparent" />
+        `;
+    }
+    
+    // Update paths
+    const linePathEl = svg.querySelector('.line-path');
+    const areaPathEl = svg.querySelector('.area-fill');
+    
+    if (linePathEl) {
+        linePathEl.setAttribute('d', linePath);
+        linePathEl.style.stroke = color.line;
+        // Calculate path length for animation
+        const pathLength = linePathEl.getTotalLength ? linePathEl.getTotalLength() : 500;
+        linePathEl.style.strokeDasharray = pathLength;
+        linePathEl.style.strokeDashoffset = pathLength;
+        // Reset and trigger animation
+        linePathEl.classList.remove('animated');
+        linePathEl.style.animation = 'none';
+        linePathEl.offsetHeight; // Trigger reflow
+        linePathEl.style.animation = `lineDrawAnimation 1.5s ease-out forwards, lineGlow 2s ease-in-out infinite 1.5s`;
+        linePathEl.classList.add('animated');
+    }
+    
+    if (areaPathEl) {
+        areaPathEl.setAttribute('d', areaPath);
+        areaPathEl.style.fill = color.area;
+        // Reset area animation
+        areaPathEl.style.animation = 'none';
+        areaPathEl.offsetHeight;
+        areaPathEl.style.animation = 'areaFadeIn 1s ease-out 0.3s forwards';
+    }
+    
+    // Add swing point markers
+    const pointsGroup = svg.querySelector('.swing-points');
+    if (pointsGroup) {
+        pointsGroup.innerHTML = coords.map((coord, i) => {
+            const pointColor = coord.isHigh ? color.pointHigh : color.pointLow;
+            return `
+                <circle 
+                    cx="${coord.x}" 
+                    cy="${coord.y}" 
+                    r="4" 
+                    fill="${pointColor}" 
+                    stroke="white" 
+                    stroke-width="1.5"
+                    style="animation: pointPop 0.4s ease-out forwards; animation-delay: ${0.3 + i * 0.15}s; opacity: 0;"
+                />
+            `;
+        }).join('');
+    }
+}
+
+/**
+ * Update dual-panel timeframe cards with market structure data
+ * @param {Object} marketStructure - Market structure analysis from API
+ */
+function updateDualPanelCards(marketStructure) {
+    if (!marketStructure) {
+        console.warn('No market structure data to display');
+        return;
+    }
+
+    // Update HTF Panel
+    if (marketStructure.htf) {
+        const htf = marketStructure.htf;
+        
+        // Update timeframe badge
+        const htfBadge = document.getElementById('htfBadge');
+        if (htfBadge && htf.timeframe?.current) {
+            htfBadge.textContent = htf.timeframe.current;
+        }
+        
+        // Update phase card
+        const htfPhaseValue = document.getElementById('htfPhaseValue');
+        const htfPhaseConf = document.getElementById('htfPhaseConf');
+        const htfPhaseBar = document.getElementById('htfPhaseBar');
+        if (htfPhaseValue && htf.phase) {
+            htfPhaseValue.textContent = htf.phase.current || '--';
+            const confidence = (htf.phase.confidence || 0) * 100;
+            if (htfPhaseConf) htfPhaseConf.textContent = `${confidence.toFixed(0)}%`;
+            if (htfPhaseBar) htfPhaseBar.style.width = `${confidence}%`;
+        }
+        
+        // Update direction card
+        const htfDirectionValue = document.getElementById('htfDirectionValue');
+        if (htfDirectionValue && htf.direction) {
+            htfDirectionValue.textContent = htf.direction.current || '--';
+            htfDirectionValue.className = 'direction-badge';
+            if (htf.direction.current === 'bullish') htfDirectionValue.classList.add('bullish');
+            else if (htf.direction.current === 'bearish') htfDirectionValue.classList.add('bearish');
+            else htfDirectionValue.classList.add('neutral');
+        }
+        
+        // Update structure pattern card with line chart
+        const htfPattern = document.getElementById('htfPattern');
+        if (htfPattern && htf.structure) {
+            const pattern = htf.structure.recent_pattern || '--';
+            htfPattern.textContent = pattern;
+            renderPatternLineChart('htfPatternChart', pattern, htf.direction?.current || 'neutral');
+        }
+        
+        // Update last swing card with enhanced styling
+        const htfLastSwing = document.getElementById('htfLastSwing');
+        if (htfLastSwing && htf.structure?.last_swing) {
+            const swing = htf.structure.last_swing;
+            const isHigh = swing.type === 'high' || swing.structure?.includes('H');
+            const swingClass = isHigh ? 'high' : 'low';
+            htfLastSwing.innerHTML = `
+                <span class="swing-type ${swingClass}">${swing.structure || swing.type?.toUpperCase() || 'N/A'}</span>
+                <span class="swing-price">$${swing.price?.toFixed(2) || 'N/A'}</span>
+            `;
+        }
+        
+        // Update last event card with enhanced styling
+        const htfLastEvent = document.getElementById('htfLastEvent');
+        if (htfLastEvent && htf.structure?.last_event) {
+            const event = htf.structure.last_event;
+            const eventClass = event.type === 'BOS' ? 'bos' : 'choch';
+            const directionClass = event.direction || 'neutral';
+            const arrow = event.direction === 'bullish' ? '↑' : event.direction === 'bearish' ? '↓' : '→';
+            htfLastEvent.innerHTML = `
+                <span class="event-type ${eventClass}">${event.type || 'N/A'}</span>
+                <span class="event-direction ${directionClass}"><span class="event-arrow">${arrow}</span> ${event.direction || ''}</span>
+                <span class="event-price">$${event.trigger_price?.toFixed(2) || 'N/A'}</span>
+            `;
+        }
+        
+        // Update key levels card
+        const htfSupport = document.getElementById('htfSupport');
+        const htfResistance = document.getElementById('htfResistance');
+        if (htf.levels) {
+            if (htfSupport) {
+                htfSupport.textContent = htf.levels.nearest_support 
+                    ? `$${htf.levels.nearest_support.price?.toFixed(2)}` 
+                    : '--';
+            }
+            if (htfResistance) {
+                htfResistance.textContent = htf.levels.nearest_resistance 
+                    ? `$${htf.levels.nearest_resistance.price?.toFixed(2)}` 
+                    : '--';
+            }
+        }
+    }
+
+    // Update Current TF Panel
+    if (marketStructure.current_tf) {
+        const ctf = marketStructure.current_tf;
+        
+        // Update timeframe badge
+        const currentTfBadge = document.getElementById('currentTfBadge');
+        if (currentTfBadge && ctf.timeframe?.current) {
+            currentTfBadge.textContent = ctf.timeframe.current;
+        }
+        
+        // Update phase card
+        const currentPhaseValue = document.getElementById('currentPhaseValue');
+        const currentPhaseConf = document.getElementById('currentPhaseConf');
+        const currentPhaseBar = document.getElementById('currentPhaseBar');
+        if (currentPhaseValue && ctf.phase) {
+            currentPhaseValue.textContent = ctf.phase.current || '--';
+            const confidence = (ctf.phase.confidence || 0) * 100;
+            if (currentPhaseConf) currentPhaseConf.textContent = `${confidence.toFixed(0)}%`;
+            if (currentPhaseBar) currentPhaseBar.style.width = `${confidence}%`;
+        }
+        
+        // Update direction card
+        const currentDirectionValue = document.getElementById('currentDirectionValue');
+        if (currentDirectionValue && ctf.direction) {
+            currentDirectionValue.textContent = ctf.direction.current || '--';
+            currentDirectionValue.className = 'direction-badge';
+            if (ctf.direction.current === 'bullish') currentDirectionValue.classList.add('bullish');
+            else if (ctf.direction.current === 'bearish') currentDirectionValue.classList.add('bearish');
+            else currentDirectionValue.classList.add('neutral');
+        }
+        
+        // Update structure pattern card with line chart
+        const currentPattern = document.getElementById('currentPattern');
+        if (currentPattern && ctf.structure) {
+            const pattern = ctf.structure.recent_pattern || '--';
+            currentPattern.textContent = pattern;
+            renderPatternLineChart('currentPatternChart', pattern, ctf.direction?.current || 'neutral');
+        }
+        
+        // Update last swing card with enhanced styling
+        const currentLastSwing = document.getElementById('currentLastSwing');
+        if (currentLastSwing && ctf.structure?.last_swing) {
+            const swing = ctf.structure.last_swing;
+            const isHigh = swing.type === 'high' || swing.structure?.includes('H');
+            const swingClass = isHigh ? 'high' : 'low';
+            currentLastSwing.innerHTML = `
+                <span class="swing-type ${swingClass}">${swing.structure || swing.type?.toUpperCase() || 'N/A'}</span>
+                <span class="swing-price">$${swing.price?.toFixed(2) || 'N/A'}</span>
+            `;
+        }
+        
+        // Update last event card with enhanced styling
+        const currentLastEvent = document.getElementById('currentLastEvent');
+        if (currentLastEvent && ctf.structure?.last_event) {
+            const event = ctf.structure.last_event;
+            const eventClass = event.type === 'BOS' ? 'bos' : 'choch';
+            const directionClass = event.direction || 'neutral';
+            const arrow = event.direction === 'bullish' ? '↑' : event.direction === 'bearish' ? '↓' : '→';
+            currentLastEvent.innerHTML = `
+                <span class="event-type ${eventClass}">${event.type || 'N/A'}</span>
+                <span class="event-direction ${directionClass}"><span class="event-arrow">${arrow}</span> ${event.direction || ''}</span>
+                <span class="event-price">$${event.trigger_price?.toFixed(2) || 'N/A'}</span>
+            `;
+        }
+        
+        // Update key levels card
+        const currentSupport = document.getElementById('currentSupport');
+        const currentResistance = document.getElementById('currentResistance');
+        if (ctf.levels) {
+            if (currentSupport) {
+                currentSupport.textContent = ctf.levels.nearest_support 
+                    ? `$${ctf.levels.nearest_support.price?.toFixed(2)}` 
+                    : '--';
+            }
+            if (currentResistance) {
+                currentResistance.textContent = ctf.levels.nearest_resistance 
+                    ? `$${ctf.levels.nearest_resistance.price?.toFixed(2)}` 
+                    : '--';
+            }
+        }
+    }
+    
+    console.log('✅ Dual-panel cards updated with market structure data');
+}
+
+// Expose market structure functions globally
+if (typeof window !== 'undefined') {
+    window.fetchMarketStructureAnalysis = fetchMarketStructureAnalysis;
+    window.updateMarketAnalysisSummaryWithSampleData = updateMarketAnalysisSummaryWithSampleData;
+    window.testMarketAnalysisSummary = testMarketAnalysisSummary;
+    window.updateDualPanelCards = updateDualPanelCards;
+    window.renderPatternLineChart = renderPatternLineChart;
+}
+
 // Initialize orchestrators and toggle when DOM is ready
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
         initializeProfileDropdown();
         initializeRenderOrchestrators();
         initializeRenderModeToggle();
+        // initializeMarketAnalysis(); // Disabled - container not in DOM
     });
 } else {
     // DOM already loaded
     initializeProfileDropdown();
     initializeRenderOrchestrators();
     initializeRenderModeToggle();
+    // initializeMarketAnalysis(); // Disabled - container not in DOM
 }
-

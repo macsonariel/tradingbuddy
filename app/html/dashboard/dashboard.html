@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - TradingBuddy</title>
+    <link rel="stylesheet" href="../../css/dashboard/user_sidebar_styles.css">
+    <link rel="stylesheet" href="../../css/dashboard/dashboard_styles.css">
+    <link rel="stylesheet" href="../../css/dashboard/chart-narrator.css">
+    <style>
+        /* Ensure main content and page-level containers have no left/right padding and stretch to full width */
+        .main-content, .container {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            padding-top: 0 !important;
+            padding-bottom: 0 !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        /* Specific rule for the main content element */
+        #main-content {
+            padding: 5px !important;
+            margin: 0 !important;
+            width: 100% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
+        }
+        /* Ensure main-content-wrapper allows full width */
+        .main-content-wrapper {
+            flex: 1 !important;
+            min-width: 0 !important;
+            box-sizing: border-box !important;
+        }
+        /* Main container 3-column layout: sidebar | content | narrator */
+        .main-container {
+            display: flex !important;
+            width: 100% !important;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-content">
+                <!-- Toggle Button -->
+                <button class="sidebar-toggle-btn" id="sidebarToggle" title="Toggle sidebar">
+                    <svg class="toggle-icon-expand" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                    <svg class="toggle-icon-collapse" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                </button>
+                <ul class="sidebar-menu">
+                    <!-- Home -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="home">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+                                <polyline points="9 22 9 12 15 12 15 22" />
+                            </svg>
+                            <span class="menu-text">Home</span>
+                        </a>
+                    </li>
+
+                    <!-- Chart Analysis (with submenu) -->
+                    <li class="menu-item has-submenu">
+                        <a href="#" class="menu-link" data-route="chart-analysis">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <line x1="18" y1="20" x2="18" y2="10" />
+                                <line x1="12" y1="20" x2="12" y2="4" />
+                                <line x1="6" y1="20" x2="6" y2="14" />
+                            </svg>
+                            <span class="menu-text">Chart Analysis</span>
+                            <svg class="submenu-toggle" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                        </a>
+                        <ul class="submenu" id="chart-analysis-submenu">
+                            <li>
+                                <a href="#" class="submenu-link" data-route="new-analysis">
+                                    <svg class="submenu-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="10" />
+                                        <line x1="12" y1="8" x2="12" y2="16" />
+                                        <line x1="8" y1="12" x2="16" y2="12" />
+                                    </svg>
+                                    <span class="submenu-text">New Analysis</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="submenu-link" data-route="my-analyses">
+                                    <svg class="submenu-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                        <polyline points="14 2 14 8 20 8" />
+                                        <line x1="16" y1="13" x2="8" y2="13" />
+                                        <line x1="16" y1="17" x2="8" y2="17" />
+                                        <polyline points="10 9 9 9 8 9" />
+                                    </svg>
+                                    <span class="submenu-text">My Analyses</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="submenu-link" data-route="live-chart">
+                                    <svg class="submenu-icon" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                        stroke="currentColor" stroke-width="2">
+                                        <circle cx="12" cy="12" r="10" />
+                                        <polyline points="12 6 12 12 16 14" />
+                                    </svg>
+                                    <span class="submenu-text">Live Chart</span>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <!-- Concepts -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="concepts">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                                <path d="M2 17l10 5 10-5" />
+                                <path d="M2 12l10 5 10-5" />
+                            </svg>
+                            <span class="menu-text">Concepts</span>
+                        </a>
+                    </li>
+
+                    <!-- Journal -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="journal">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                                <polyline points="14 2 14 8 20 8" />
+                                <line x1="16" y1="13" x2="8" y2="13" />
+                                <line x1="16" y1="17" x2="8" y2="17" />
+                                <line x1="10" y1="9" x2="8" y2="9" />
+                            </svg>
+                            <span class="menu-text">Journal</span>
+                        </a>
+                    </li>
+
+                    <!-- Watchlist -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="watchlist">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                            </svg>
+                            <span class="menu-text">Watchlist</span>
+                        </a>
+                    </li>
+
+                    <!-- Learning Hub -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="learning-hub">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                            </svg>
+                            <span class="menu-text">Learning Hub</span>
+                        </a>
+                    </li>
+
+                    <!-- Settings -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="settings">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="3" />
+                                <path
+                                    d="M12 1v6m0 6v6m9-9h-6m-6 0H3m15.364-6.364l-4.243 4.243m-4.242 4.242L6.636 18.364m10.728 0l-4.243-4.243m-4.242-4.242L6.636 5.636" />
+                            </svg>
+                            <span class="menu-text">Settings</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content-wrapper">
+            <div id="main-content" class="main-content"></div>
+        </main>
+
+        <!-- Market Narrator Panel (Right Sidebar) - Compact Warning-Centric Design -->
+        <aside class="narrator-panel" id="narratorPanel">
+            <!-- Scrollable container for main sections -->
+            <div class="narrator-scrollable">
+                <!-- Structure Overview Section (New - Top of Panel) -->
+                <section class="narrator-section structure-overview-section">
+                <div class="section-header collapsible" id="structureHeader" onclick="MarketNarrator._toggleSectionBody('structureBody', this)">
+                    <span class="section-icon">📈</span>
+                    <span class="section-title">STRUCTURE</span>
+                    <span class="expand-icon">▲</span>
+                </div>
+                <!-- Summary Bar (always visible) -->
+                <div class="structure-info-row summary-row" id="structureSummaryCard" style="display: none;">
+                    <div class="structure-info-label">
+                        <span class="info-icon">📋</span>
+                        <span class="info-name">Summary</span>
+                    </div>
+                    <div class="structure-info-detail" id="structureSummaryText">
+                        Analyzing market structure...
+                    </div>
+                </div>
+                <div class="section-body" id="structureBody">
+                    <!-- Structure Info List -->
+                    <div class="structure-info-list">
+                        <!-- Market State -->
+                        <div class="structure-info-row market-state-row" id="marketStateCard">
+                            <div class="structure-info-label">
+                                <span class="info-icon">📊</span>
+                                <span class="info-name">Phase</span>
+                            </div>
+                            <div class="structure-info-value" id="marketStateValue">--</div>
+                            <div class="structure-info-detail" id="marketStateDetail">Analyzing...</div>
+                        </div>
+
+                        <!-- Higher Timeframe -->
+                        <div class="structure-info-row htf-row" id="htfCard">
+                            <div class="structure-info-label">
+                                <span class="info-icon">🔼</span>
+                                <span class="info-name">Higher Timeframe Overview</span>
+                            </div>
+                            <div class="structure-info-detail" id="htfDetail">Checking alignment...</div>
+                        </div>
+
+                        <!-- Current Timeframe Internal Structure -->
+                        <div class="structure-info-row ltf-row" id="ltfCard">
+                            <div class="structure-info-label">
+                                <span class="info-icon">🔍</span>
+                                <span class="info-name">Lower Timeframe Phases</span>
+                            </div>
+                            <div class="structure-info-detail" id="ltfDetail">Checking internals...</div>
+                        </div>
+
+                        <!-- Trading Bias -->
+                        <div class="structure-info-row bias-row" id="biasCard">
+                            <div class="structure-info-label">
+                                <span class="info-icon">🎯</span>
+                                <span class="info-name">Bias</span>
+                            </div>
+                            <div class="structure-info-value" id="biasValue">--</div>
+                            <div class="structure-info-detail" id="biasDetail">Evaluating...</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Events Section (New) -->
+            <section class="narrator-section events-section">
+                <div class="section-header collapsible" id="eventsHeader" onclick="MarketNarrator._toggleSectionBody('eventsBody', this)">
+                    <span class="section-icon">⚡</span>
+                    <span class="section-title">EVENTS</span>
+                    <span class="expand-icon">▲</span>
+                </div>
+                <!-- Events Summary Row (always visible) -->
+                <div class="structure-info-row summary-row" id="eventsSummaryCard" style="display: none;">
+                    <div class="structure-info-label">
+                        <span class="info-icon">📋</span>
+                        <span class="info-name">Summary</span>
+                    </div>
+                    <div class="structure-info-detail" id="eventsSummaryText">
+                        No events detected
+                    </div>
+                </div>
+                <div class="section-body" id="eventsBody">
+                    <div class="structure-info-list">
+                    </div>
+                </div>
+            </section>
+
+            <!-- Key Levels Section -->
+            <section class="narrator-section levels-section">
+                <div class="section-header">
+                    <span class="section-icon">📍</span>
+                    <span class="section-title">KEY LEVELS</span>
+                </div>
+                <div class="section-body">
+                    <div class="levels-group resistance">
+                        <div class="levels-group-label">RESISTANCE</div>
+                        <div class="level-row major" id="resistance1D">
+                            <span class="level-line major">═══</span>
+                            <span class="level-price">--</span>
+                            <span class="level-tf">(1D)</span>
+                            <span class="level-distance">--</span>
+                        </div>
+                        <div class="level-row minor" id="resistance4H">
+                            <span class="level-line minor">───</span>
+                            <span class="level-price">--</span>
+                            <span class="level-tf">(4H)</span>
+                            <span class="level-distance">--</span>
+                        </div>
+                    </div>
+                    
+                    <div class="current-price-row">
+                        <span class="current-marker">▶</span>
+                        <span class="current-label">Current:</span>
+                        <span class="current-value" id="currentPriceValue">--</span>
+                    </div>
+                    
+                    <div class="levels-group support">
+                        <div class="levels-group-label">SUPPORT</div>
+                        <div class="level-row minor" id="support4H">
+                            <span class="level-line minor">───</span>
+                            <span class="level-price">--</span>
+                            <span class="level-tf">(4H)</span>
+                            <span class="level-distance">--</span>
+                        </div>
+                        <div class="level-row major" id="support1D">
+                            <span class="level-line major">═══</span>
+                            <span class="level-price">--</span>
+                            <span class="level-tf">(1D)</span>
+                            <span class="level-distance">--</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Active Warnings Section -->
+            <section class="narrator-section warnings-section">
+                <div class="section-header collapsible" id="warningsHeader" onclick="MarketNarrator._toggleSectionBody('warningsBody', this)">
+                    <span class="section-icon">⚠️</span>
+                    <span class="section-title">ACTIVE WARNINGS</span>
+                    <span class="warning-count" id="warningCount">0</span>
+                    <span class="expand-icon">▲</span>
+                </div>
+                <!-- Warnings Summary Row (always visible) -->
+                <div class="structure-info-row summary-row" id="warningsSummaryCard" style="display: none;">
+                    <div class="structure-info-label">
+                        <span class="info-icon">📋</span>
+                        <span class="info-name">Summary</span>
+                    </div>
+                    <div class="structure-info-detail" id="warningsSummaryText">
+                        No active warnings
+                    </div>
+                </div>
+                <div class="section-body" id="warningsBody">
+                    <!-- Critical Warnings -->
+                    <div class="warning-group critical" id="criticalWarningsGroup">
+                        <div class="warning-group-header">
+                            <span class="warning-level-badge">🔴 CRITICAL</span>
+                            <span class="warning-group-count" id="criticalWarningCount">(0)</span>
+                        </div>
+                        <div class="warning-detail-list" id="criticalWarningList">
+                            <div class="empty-warning">No critical warnings</div>
+                        </div>
+                    </div>
+
+                    <!-- High Priority Warnings (detailed cards) -->
+                    <div class="warning-group high" id="highWarningsGroup">
+                        <div class="warning-group-header">
+                            <span class="warning-level-badge">🟠 HIGH PRIORITY</span>
+                            <span class="warning-group-count" id="highWarningCount">(0)</span>
+                        </div>
+                        <div class="warning-detail-list" id="highWarningList">
+                            <div class="empty-warning">No high priority warnings</div>
+                        </div>
+                    </div>
+
+                    <!-- Notable Warnings (detailed cards) -->
+                    <div class="warning-group notable" id="notableWarningsGroup" style="display: none;">
+                        <div class="warning-group-header">
+                            <span class="warning-level-badge">🟡 NOTABLE</span>
+                            <span class="warning-group-count" id="notableWarningCount">(0)</span>
+                        </div>
+                        <div class="warning-detail-list" id="notableWarningList">
+                            <div class="empty-warning">No notable warnings</div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            </div>
+
+            <!-- TF Alignment Section (Sticky at bottom) -->
+            <section class="narrator-section alignment-section">
+                <div class="section-header">
+                    <span class="section-icon">📊</span>
+                    <span class="section-title">TIMEFRAME ALIGNMENT</span>
+                </div>
+                <div class="section-body">
+                    <div class="tf-row" id="tf1D">
+                        <span class="tf-label">1D</span>
+                        <span class="tf-direction up">▲</span>
+                        <span class="tf-trend">Uptrend</span>
+                        <div class="tf-confidence-bar">
+                            <div class="tf-bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="tf-percent">0%</span>
+                    </div>
+                    <div class="tf-row" id="tf4H">
+                        <span class="tf-label">4H</span>
+                        <span class="tf-direction down">▼</span>
+                        <span class="tf-trend">Downtrend</span>
+                        <div class="tf-confidence-bar">
+                            <div class="tf-bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="tf-percent">0%</span>
+                    </div>
+                    <div class="tf-row" id="tf1H">
+                        <span class="tf-label">1H</span>
+                        <span class="tf-direction up">▲</span>
+                        <span class="tf-trend">Uptrend</span>
+                        <div class="tf-confidence-bar">
+                            <div class="tf-bar-fill" style="width: 0%"></div>
+                        </div>
+                        <span class="tf-percent">0%</span>
+                    </div>
+                    <div class="tf-divider"></div>
+                    <div class="tf-overall">
+                        <span class="overall-label">Alignment:</span>
+                        <div class="overall-confidence-bar">
+                            <div class="overall-bar-fill" id="overallAlignmentFill" style="width: 0%"></div>
+                        </div>
+                        <span class="overall-percent" id="overallAlignmentPercent">0%</span>
+                    </div>
+                </div>
+            </section>
+        </aside>
+    </div>
+
+    <!-- Scripts -->
+    <script src="../../js/fragments/market-narrator.js"></script>
+    <script src="../../js/dashboard/app.js"></script>
+    <script src="../../js/dashboard/user_sidebar_script.js"></script>
+</body>
+
+</html>

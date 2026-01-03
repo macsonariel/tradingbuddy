@@ -26,7 +26,26 @@ from .swing_resolver import (
     classify_swings_internal_external,
     get_htf_for_timeframe,
     HTF_REFERENCE_MAP,
+    HTF_PHASE_DISPLAY_MAP,
     SwingClass,
+)
+from .deep_phase_analyzer import (
+    DeepPhaseAnalyzer,
+    DeepPhaseAnalysis,
+    PhaseDetail,
+    SwingDetail,
+    EventDetail,
+    PhaseMetrics,
+    StructureType,
+    SwingClassification,
+    EventSignificance,
+    LTF_DRILL_DOWN_MAP,
+    get_ltf_for_drilldown,
+    # Warnings system
+    MarketWarning,
+    WarningsAnalysis,
+    WarningSeverity,
+    WarningType,
 )
 
 __all__ = [
@@ -36,5 +55,23 @@ __all__ = [
     "classify_swings_internal_external",
     "get_htf_for_timeframe",
     "HTF_REFERENCE_MAP",
+    "HTF_PHASE_DISPLAY_MAP",
     "SwingClass",
+    # Deep phase analyzer exports
+    "DeepPhaseAnalyzer",
+    "DeepPhaseAnalysis",
+    "PhaseDetail",
+    "SwingDetail",
+    "EventDetail",
+    "PhaseMetrics",
+    "StructureType",
+    "SwingClassification",
+    "EventSignificance",
+    "LTF_DRILL_DOWN_MAP",
+    "get_ltf_for_drilldown",
+    # Warnings system exports
+    "MarketWarning",
+    "WarningsAnalysis",
+    "WarningSeverity",
+    "WarningType",
 ]

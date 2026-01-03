@@ -11,12 +11,12 @@
  */
 const STRUCTURE_DRAW_CONFIG = {
     // Main structure elements
-    swings: true,           // LTF swing zig-zag lines
-    htfSwings: true,        // HTF swing zig-zag (background)
-    events: true,           // BOS/CHoCH labels
-    phases: true,           // Phase background rectangles
-    keyLevels: true,        // Support/Resistance levels
-    
+    swings: false,          // LTF swing zig-zag lines
+    htfSwings: false,       // HTF swing zig-zag (background)
+    events: false,          // BOS/CHoCH labels
+    phases: true,           // Phase background rectangles (current timeframe)
+    keyLevels: false,       // Support/Resistance levels
+
     // Master toggle - if false, nothing renders regardless of above settings
     enabled: true
 };
@@ -70,13 +70,13 @@ function getStructureDrawConfig() {
 }
 
 /**
- * Animation configuration for client renders
+ * Animation configuration for client renders (reduced for performance)
  */
 const CLIENT_ANIMATION = {
-    duration: 400,
-    stagger: 50,
-    lineDuration: 300,  // Duration for each line segment
-    lineStagger: 80,    // Delay between sequential line segments
+    duration: 2000,      // Much slower fade-in for phases
+    stagger: 350,        // Bigger stagger between phase starts
+    lineDuration: 400,
+    lineStagger: 120,
     easing: 'ease-out',
     fadeIn: { opacity: { from: 0, to: 1 } },
     slideIn: { transform: { from: 'translateY(10px)', to: 'translateY(0)' } },
@@ -120,6 +120,7 @@ const CLIENT_COLORS = {
         downtrend: 'rgba(239, 68, 68, 0.45)',     // More visible red
         pre_downtrend: 'rgba(239, 68, 68, 0.25)', // Lower opacity red
         ranging: 'rgba(147, 197, 253, 0.40)',     // More visible blue
+        neutral: 'rgba(251, 191, 36, 0.35)',      // Yellow/amber for decision pending
         transition: 'rgba(156, 163, 175, 0.35)'   // More visible gray
     },
     phaseBorders: {
@@ -128,6 +129,7 @@ const CLIENT_COLORS = {
         downtrend: 'rgba(239, 68, 68, 0.8)',
         pre_downtrend: 'rgba(239, 68, 68, 0.5)',
         ranging: 'rgba(147, 197, 253, 0.7)',
+        neutral: 'rgba(251, 191, 36, 0.7)',       // Yellow/amber border
         transition: 'rgba(156, 163, 175, 0.6)'
     },
     levels: {
@@ -176,6 +178,67 @@ function animateStaggered(selection, baseDelay = 0) {
 }
 
 /**
+ * Update existing phase positions and sizes during pan/zoom
+ */
+function updateExistingPhases(phasesLayer, xScale, yScale) {
+    phasesLayer.selectAll('.client-phase-group').each(function() {
+        const phaseGroup = d3.select(this);
+        const rect = phaseGroup.select('.client-phase-rect');
+        
+        // Get stored data attributes
+        const startMs = parseFloat(rect.attr('data-start-ms'));
+        const endMs = parseFloat(rect.attr('data-end-ms'));
+        const storedHigh = parseFloat(rect.attr('data-high'));
+        const storedLow = parseFloat(rect.attr('data-low'));
+        
+        // Calculate new positions using stored price range
+        const x0 = xScale(new Date(startMs));
+        const x1 = xScale(new Date(endMs));
+        const width = Math.max(1, x1 - x0);
+        
+        let yTop, yBottom, height;
+        if (!isNaN(storedHigh) && !isNaN(storedLow)) {
+            // Use stored price range for consistent height
+            yTop = yScale(storedHigh);
+            yBottom = yScale(storedLow);
+            height = Math.abs(yBottom - yTop);
+        } else {
+            // Fallback shouldn't happen, but use current domain if needed
+            const yDomain = yScale.domain();
+            yTop = yScale(yDomain[1]);
+            yBottom = yScale(yDomain[0]);
+            height = Math.abs(yBottom - yTop);
+        }
+        
+        // Update rectangle position and size
+        rect.attr('x', x0)
+            .attr('y', yTop)
+            .attr('width', width)
+            .attr('height', height);
+        
+        // Update label positions if they exist
+        const labelBg = phaseGroup.select('.client-phase-label-bg');
+        const labelText = phaseGroup.select('.client-phase-label');
+        
+        if (!labelBg.empty() && !labelText.empty()) {
+            const labelPadding = { y: 6 };
+            const textWidth = parseFloat(labelBg.attr('width')) || 0;
+            const labelX = x0 + (width / 2); // Center horizontally
+            const labelY = yTop + labelPadding.y + 12;
+            
+            // Check if there's still enough space for label
+            if (width > 60 && height > 20) {
+                labelBg.attr('x', labelX - (textWidth / 2)).attr('y', labelY - 14).style('display', null);
+                labelText.attr('x', labelX).attr('y', labelY).attr('text-anchor', 'middle').style('display', null);
+            } else {
+                labelBg.style('display', 'none');
+                labelText.style('display', 'none');
+            }
+        }
+    });
+}
+
+/**
  * Get price range (high/low) for candles within a time range
  */
 function getPriceRangeForPhase(chartData, startMs, endMs) {
@@ -215,11 +278,16 @@ function getPriceRangeForPhase(chartData, startMs, endMs) {
 }
 
 /**
- * Render phase rectangles with fade-in animation
- * Height is restricted to the price range within each phase
+ * Render phase rectangles for the current timeframe
+ * Unified function that works for any timeframe's phases
  */
-function renderPhaseRectanglesClient(group, phases, xScale, yScale, chartData) {
-    if (!phases || phases.length === 0) return null;
+function renderPhasesClient(group, phases, timeframe, xScale, yScale, chartData) {
+    if (!phases || phases.length === 0) {
+        console.log('[Phase Render] No phases to render');
+        return null;
+    }
+
+    console.log(`[Phase Render] Rendering ${phases.length} phases for ${timeframe}`);
 
     const phasesLayer = group.append('g').attr('class', 'client-phases-layer');
 
@@ -228,33 +296,47 @@ function renderPhaseRectanglesClient(group, phases, xScale, yScale, chartData) {
         const phaseName = rawPhase.replace(/^Phase\./, '').toLowerCase();
 
         const startMs = normalizeTimestampClient(phase.start_timestamp);
-        if (isNaN(startMs)) return;
+        if (isNaN(startMs)) {
+            console.warn(`[Phase Render] Skipping phase ${index} - invalid start_timestamp:`, phase.start_timestamp);
+            return;
+        }
 
         let endMs = normalizeTimestampClient(phase.end_timestamp);
-        // If no end timestamp, extend to a reasonable future point
         if (isNaN(endMs)) {
             const xDomain = xScale.domain();
             const domainEndMs = xDomain?.[1] instanceof Date ? xDomain[1].getTime() : NaN;
-            endMs = !isNaN(domainEndMs) ? domainEndMs : startMs + 86400000; // Default to +1 day
+            const lastCandleMs = (chartData && chartData.x && chartData.x.length)
+                ? normalizeTimestampClient(chartData.x[chartData.x.length - 1])
+                : NaN;
+            
+            if (phase.is_active && !isNaN(lastCandleMs)) {
+                endMs = lastCandleMs;
+            } else {
+                endMs = !isNaN(domainEndMs) ? domainEndMs : startMs + 86400000;
+            }
         }
 
-        // Calculate price range for this phase from chart data
-        const priceRange = getPriceRangeForPhase(chartData, startMs, endMs);
-        
-        // Fall back to full chart height if no price data found
+        // Calculate price bounds - always use chart data for accurate candle coverage
         let yTop, yBottom, height;
+        let actualHigh, actualLow;  // Store the actual price values for data attributes
+        
+        const priceRange = getPriceRangeForPhase(chartData, startMs, endMs);
         if (priceRange) {
-            yTop = yScale(priceRange.high);
-            yBottom = yScale(priceRange.low);
+            actualHigh = priceRange.high;
+            actualLow = priceRange.low;
+            yTop = yScale(actualHigh);
+            yBottom = yScale(actualLow);
             height = Math.abs(yBottom - yTop);
         } else {
+            // Fallback to full chart height only if no chart data
+            actualHigh = null;
+            actualLow = null;
             const yRange = yScale.range();
             yTop = Math.min(...yRange);
             yBottom = Math.max(...yRange);
             height = yBottom - yTop;
         }
 
-        // Don't clamp - render full phase extent so it persists during zoom/pan
         const x0 = xScale(new Date(startMs));
         const x1 = xScale(new Date(endMs));
         const width = Math.max(1, x1 - x0);
@@ -264,6 +346,7 @@ function renderPhaseRectanglesClient(group, phases, xScale, yScale, chartData) {
 
         const phaseGroup = phasesLayer.append('g').attr('class', 'client-phase-group');
 
+        // Phase rectangle - store calculated price bounds in data attributes
         const rect = phaseGroup.append('rect')
             .attr('class', 'client-phase-rect')
             .attr('x', x0)
@@ -272,16 +355,16 @@ function renderPhaseRectanglesClient(group, phases, xScale, yScale, chartData) {
             .attr('height', height)
             .attr('fill', fill)
             .attr('stroke', stroke)
-            .attr('stroke-width', 1.5)
-            .attr('rx', 4)  // Rounded corners
+            .attr('stroke-width', 1)
+            .attr('rx', 4)
             .style('pointer-events', 'none')
             .attr('data-start-ms', startMs)
             .attr('data-end-ms', endMs)
             .attr('data-is-active', phase.is_active ? 'true' : 'false')
-            .attr('data-high', priceRange ? priceRange.high : '')
-            .attr('data-low', priceRange ? priceRange.low : '');
+            .attr('data-high', actualHigh !== null ? actualHigh : '')
+            .attr('data-low', actualLow !== null ? actualLow : '');
 
-        animateEnter(rect, index * 30);
+        animateEnter(rect, index * CLIENT_ANIMATION.stagger);
 
         // Add phase label
         const labelText = phaseName.toUpperCase();
@@ -290,8 +373,7 @@ function renderPhaseRectanglesClient(group, phases, xScale, yScale, chartData) {
         const labelY = yTop + labelPadding.y + 12;
 
         // Only show label if there's enough space
-        if (width > 60 && height > 20) {
-            // Label background
+        if (width > 60 && height > 25) {
             const textWidth = labelText.length * 7 + 10;
             const labelBg = phaseGroup.append('rect')
                 .attr('class', 'client-phase-label-bg')
@@ -299,28 +381,29 @@ function renderPhaseRectanglesClient(group, phases, xScale, yScale, chartData) {
                 .attr('y', labelY - 14)
                 .attr('width', textWidth)
                 .attr('height', 18)
-                .attr('fill', 'rgba(0, 0, 0, 0.75)')
+                .attr('fill', 'rgba(0, 0, 0, 0.7)')
                 .attr('stroke', stroke)
                 .attr('stroke-width', 1)
                 .attr('rx', 3)
                 .style('pointer-events', 'none');
 
-            // Label text
             const labelTextEl = phaseGroup.append('text')
                 .attr('class', 'client-phase-label')
                 .attr('x', labelX)
                 .attr('y', labelY)
                 .attr('fill', '#fff')
-                .attr('font-size', '11px')
+                .attr('font-size', '10px')
                 .attr('font-weight', '600')
                 .attr('font-family', 'monospace')
                 .style('pointer-events', 'none')
                 .text(labelText);
 
-            animateEnter(labelBg, index * 30 + 50);
-            animateEnter(labelTextEl, index * 30 + 50);
+            animateEnter(labelBg, index * CLIENT_ANIMATION.stagger);
+            animateEnter(labelTextEl, index * CLIENT_ANIMATION.stagger);
         }
     });
+
+    console.log(`[Phase Render] Rendered ${phasesLayer.selectAll('.client-phase-group').size()} phase rectangles`);
 
     return phasesLayer;
 }
@@ -330,6 +413,13 @@ function renderPhaseRectanglesClient(group, phases, xScale, yScale, chartData) {
  */
 function renderStructureEventLabelsClient(group, events, xScale, yScale) {
     if (!events || events.length === 0) return;
+
+    console.log(`[Event Render] Rendering ${events.length} events`);
+    console.log('[Event Render] xScale domain:', xScale.domain());
+    events.slice(0, 5).forEach((e, i) => {
+        console.log(`[Event Render] Event ${i}: ${e.type || e.event_type} at ${e.timestamp}`);
+    });
+    if (events.length > 5) console.log(`[Event Render] ... and ${events.length - 5} more`);
 
     // Deduplicate: prefer CHoCH over BOS for same trigger
     const byTrigger = new Map();
@@ -351,11 +441,8 @@ function renderStructureEventLabelsClient(group, events, xScale, yScale) {
 
     const labelsGroup = group.append('g').attr('class', 'client-events-group');
 
-    // Only show last 10 events
-    const startIndex = Math.max(0, selected.length - 10);
+    // Show all events (no limit)
     selected.forEach((event, index) => {
-        // Skip events that are not in the last 10
-        if (index < startIndex) return;
 
         const type = event.type || event.event_type || event.eventType;
         const tsMs = normalizeTimestampClient(event.timestamp);
@@ -423,7 +510,7 @@ function renderStructureEventLabelsClient(group, events, xScale, yScale) {
             .attr('opacity', 0)
             .transition()
             .duration(CLIENT_ANIMATION.duration)
-            .delay((index - startIndex) * CLIENT_ANIMATION.stagger)
+            .delay(index * CLIENT_ANIMATION.stagger)
             .ease(d3.easeBackOut)
             .attr('opacity', 1);
     });
@@ -557,7 +644,104 @@ function renderSwingZigZagClient(group, swings, xScale, yScale) {
 }
 
 /**
+ * Get HTF candle duration in milliseconds
+ */
+function getHTFCandleDurationMs(htfTimeframe) {
+    const durations = {
+        '1m': 60 * 1000,
+        '5m': 5 * 60 * 1000,
+        '15m': 15 * 60 * 1000,
+        '30m': 30 * 60 * 1000,
+        '1h': 60 * 60 * 1000,
+        '4h': 4 * 60 * 60 * 1000,
+        '1d': 24 * 60 * 60 * 1000,
+        '1w': 7 * 24 * 60 * 60 * 1000,
+        '1M': 30 * 24 * 60 * 60 * 1000,  // ~30 days
+        '3M': 90 * 24 * 60 * 60 * 1000   // ~90 days (quarterly)
+    };
+    return durations[htfTimeframe] || 24 * 60 * 60 * 1000;
+}
+
+/**
+ * Find the LTF candle where the HTF swing actually occurred
+ * by searching for the candle with matching high/low within the HTF period
+ */
+function findAlignedLTFCandle(swing, htfTimeframe, chartData) {
+    if (!chartData || !chartData.x || chartData.x.length === 0) {
+        return null;
+    }
+
+    const htfTimestampMs = normalizeTimestampClient(swing.timestamp);
+    const htfDuration = getHTFCandleDurationMs(htfTimeframe);
+    
+    // HTF timestamp is the candle OPEN time, so search forward from there
+    const htfStartMs = htfTimestampMs;
+    const htfEndMs = htfTimestampMs + htfDuration;
+    
+    const isHigh = swing.type === 'high' || swing.type === 'HH' || swing.type === 'LH';
+    const targetPrice = swing.price;
+    const priceTolerance = targetPrice * 0.0005; // 0.05% tolerance for float comparison
+    
+    let bestMatch = null;
+    let bestMatchIndex = -1;
+    let closestPriceDiff = Infinity;
+    
+    // Search LTF candles within the HTF candle's time range
+    for (let i = 0; i < chartData.x.length; i++) {
+        const candleTimeMs = normalizeTimestampClient(chartData.x[i]);
+        
+        // Check if candle is within HTF period
+        // Allow small buffer before for edge cases
+        const buffer = htfDuration * 0.1; // 10% buffer before HTF start
+        if (candleTimeMs >= htfStartMs - buffer && candleTimeMs < htfEndMs) {
+            const candlePrice = isHigh ? chartData.high[i] : chartData.low[i];
+            const priceDiff = Math.abs(candlePrice - targetPrice);
+            
+            // Check if this candle's high/low matches the swing price closely
+            if (priceDiff <= priceTolerance) {
+                // Found close match - use the one closest to target price
+                if (priceDiff < closestPriceDiff) {
+                    bestMatch = { timestamp: candleTimeMs, price: targetPrice };
+                    bestMatchIndex = i;
+                    closestPriceDiff = priceDiff;
+                }
+            }
+        }
+    }
+    
+    // If no exact match, find the candle with the most extreme price in the HTF period
+    if (!bestMatch) {
+        let extremePrice = isHigh ? -Infinity : Infinity;
+        let extremeIndex = -1;
+        
+        for (let i = 0; i < chartData.x.length; i++) {
+            const candleTimeMs = normalizeTimestampClient(chartData.x[i]);
+            
+            // Search within HTF candle period
+            if (candleTimeMs >= htfStartMs && candleTimeMs < htfEndMs) {
+                const candlePrice = isHigh ? chartData.high[i] : chartData.low[i];
+                
+                if (isHigh ? candlePrice > extremePrice : candlePrice < extremePrice) {
+                    extremePrice = candlePrice;
+                    extremeIndex = i;
+                }
+            }
+        }
+        
+        if (extremeIndex >= 0) {
+            bestMatch = { 
+                timestamp: normalizeTimestampClient(chartData.x[extremeIndex]), 
+                price: targetPrice // Keep original swing price for y-position
+            };
+        }
+    }
+    
+    return bestMatch;
+}
+
+/**
  * Render HTF zig-zag (client style - subtle background)
+ * Aligns HTF swing points to actual LTF candles where the swing occurred
  */
 function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 'HTF', chartData = null) {
     if (!htfSwings || htfSwings.length < 2) return;
@@ -570,9 +754,20 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
 
     const pathPoints = [];
     sortedSwings.forEach((swing) => {
-        const timestampMs = normalizeTimestampClient(swing.timestamp);
+        let timestampMs = normalizeTimestampClient(swing.timestamp);
+        let price = swing.price;
+        
+        // Try to find the aligned LTF candle for this HTF swing
+        if (chartData && chartData.x && chartData.x.length > 0) {
+            const aligned = findAlignedLTFCandle(swing, htfTimeframe, chartData);
+            if (aligned) {
+                timestampMs = aligned.timestamp;
+                // Keep original price for accurate y-position
+            }
+        }
+        
         const x = xScale(new Date(timestampMs));
-        const y = yScale(swing.price);
+        const y = yScale(price);
         if (!isNaN(x) && !isNaN(y)) {
             pathPoints.push({ x, y, swing });
         }
@@ -580,7 +775,49 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
 
     if (pathPoints.length < 2) return;
 
-    // Draw subtle dashed lines
+    // Create gradient and glow definitions
+    const defs = htfGroup.append('defs');
+    
+    // Purple gradient
+    const gradient = defs.append('linearGradient')
+        .attr('id', 'htf-purple-gradient')
+        .attr('x1', '0%')
+        .attr('y1', '0%')
+        .attr('x2', '100%')
+        .attr('y2', '0%');
+    
+    gradient.append('stop')
+        .attr('offset', '0%')
+        .attr('stop-color', '#8b5cf6')
+        .attr('stop-opacity', 0.8);
+    
+    gradient.append('stop')
+        .attr('offset', '50%')
+        .attr('stop-color', '#a855f7')
+        .attr('stop-opacity', 1);
+    
+    gradient.append('stop')
+        .attr('offset', '100%')
+        .attr('stop-color', '#8b5cf6')
+        .attr('stop-opacity', 0.8);
+    
+    // Glow filter
+    const filter = defs.append('filter')
+        .attr('id', 'htf-glow')
+        .attr('x', '-50%')
+        .attr('y', '-50%')
+        .attr('width', '200%')
+        .attr('height', '200%');
+    
+    filter.append('feGaussianBlur')
+        .attr('stdDeviation', '2')
+        .attr('result', 'coloredBlur');
+    
+    const feMerge = filter.append('feMerge');
+    feMerge.append('feMergeNode').attr('in', 'coloredBlur');
+    feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
+
+    // Draw solid purple lines with gradient and glow
     for (let i = 0; i < pathPoints.length - 1; i++) {
         const p1 = pathPoints[i];
         const p2 = pathPoints[i + 1];
@@ -591,25 +828,212 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
             .attr('y1', p1.y)
             .attr('x2', p2.x)
             .attr('y2', p2.y)
-            .attr('stroke', CLIENT_COLORS.neutral.primary)
-            .attr('stroke-width', 1.5)
-            .attr('stroke-dasharray', '6,4')
-            .attr('opacity', 0.4);
+            .attr('stroke', 'url(#htf-purple-gradient)')
+            .attr('stroke-width', 2)
+            .attr('filter', 'url(#htf-glow)')
+            .attr('opacity', 0.9);
     }
 
-    // Small markers at HTF swings
-    pathPoints.forEach((point) => {
-        htfGroup.append('circle')
+    // Small markers at HTF swings with labels
+    pathPoints.forEach((point, index) => {
+        const swing = point.swing;
+        const isHigh = swing.type === 'high' || swing.type === 'HH' || swing.type === 'LH';
+        
+        // Determine swing label (full text: Higher High, Lower Low, etc.)
+        let swingLabel = '';
+        let abbreviation = '';
+        if (swing.structure) {
+            abbreviation = swing.structure;
+        } else {
+            // Infer from context if structure not provided
+            if (index > 0) {
+                const prevSwing = pathPoints[index - 1].swing;
+                const prevIsHigh = prevSwing.type === 'high' || prevSwing.type === 'HH' || prevSwing.type === 'LH';
+                
+                if (isHigh) {
+                    // Current is high - compare with previous high
+                    const prevHighPrice = prevIsHigh ? prevSwing.price : (index > 1 ? pathPoints[index - 2].swing.price : swing.price);
+                    abbreviation = swing.price > prevHighPrice ? 'HH' : 'LH';
+                } else {
+                    // Current is low - compare with previous low
+                    const prevLowPrice = !prevIsHigh ? prevSwing.price : (index > 1 ? pathPoints[index - 2].swing.price : swing.price);
+                    abbreviation = swing.price > prevLowPrice ? 'HL' : 'LL';
+                }
+            } else {
+                abbreviation = isHigh ? 'H' : 'L';
+            }
+        }
+        
+        // Convert abbreviation to full text
+        const labelMap = {
+            'HH': 'Higher High',
+            'HL': 'Higher Low',
+            'LH': 'Lower High',
+            'LL': 'Lower Low',
+            'H': 'High',
+            'L': 'Low'
+        };
+        swingLabel = labelMap[abbreviation] || abbreviation;
+        
+        // Create a group for the swing point (circle + label)
+        const swingGroup = htfGroup.append('g')
+            .attr('class', 'client-htf-swing-group')
+            .attr('data-price', swing.price)
+            .attr('data-label', swingLabel)
+            .attr('data-abbrev', abbreviation)
+            .attr('data-type', isHigh ? 'high' : 'low');
+        
+        // Circle at swing point
+        swingGroup.append('circle')
             .attr('class', 'client-htf-circle')
             .attr('cx', point.x)
             .attr('cy', point.y)
-            .attr('r', 3)
-            .attr('fill', CLIENT_COLORS.neutral.primary)
-            .attr('opacity', 0.5);
+            .attr('r', 4)
+            .attr('fill', '#a855f7')
+            .attr('stroke', '#8b5cf6')
+            .attr('stroke-width', 1)
+            .attr('filter', 'url(#htf-glow)')
+            .attr('opacity', 0.8);
+        
+        // Label for swing type (initially hidden, shown when price hits)
+        const labelY = isHigh ? point.y - 12 : point.y + 18;
+        swingGroup.append('text')
+            .attr('class', 'client-htf-label')
+            .attr('x', point.x)
+            .attr('y', labelY)
+            .attr('text-anchor', 'middle')
+            .attr('font-size', '10px')
+            .attr('font-weight', 'bold')
+            .attr('fill', '#a855f7')
+            .attr('filter', 'url(#htf-glow)')
+            .attr('opacity', 0)  // Hidden by default
+            .text(swingLabel);
     });
+    
+    // Return pathPoints for orchestrator to use in animation
+    return pathPoints;
+}
 
-    // Animate entire group
-    animateEnter(htfGroup);
+/**
+ * Check if current price has hit any swing points and light them up
+ * @param {number} currentPrice - The current price to check
+ * @param {number} tolerance - Price tolerance percentage (default 0.1%)
+ */
+function checkSwingPointHits(currentPrice, tolerance = 0.001) {
+    if (typeof d3 === 'undefined') return;
+    
+    const swingGroups = d3.selectAll('.client-htf-swing-group');
+    
+    swingGroups.each(function() {
+        const group = d3.select(this);
+        const swingPrice = parseFloat(group.attr('data-price'));
+        const swingLabel = group.attr('data-label');
+        const swingType = group.attr('data-type');
+        
+        if (!swingPrice || isNaN(swingPrice)) return;
+        
+        const priceDiff = Math.abs(currentPrice - swingPrice) / swingPrice;
+        const isHit = priceDiff <= tolerance;
+        
+        const circle = group.select('.client-htf-circle');
+        const label = group.select('.client-htf-label');
+        
+        if (isHit) {
+            // Price hit this swing point - light it up!
+            circle
+                .transition()
+                .duration(300)
+                .attr('r', 8)
+                .attr('fill', swingType === 'high' ? '#22c55e' : '#ef4444')  // Green for high, red for low
+                .attr('stroke', swingType === 'high' ? '#16a34a' : '#dc2626')
+                .attr('stroke-width', 2)
+                .attr('opacity', 1);
+            
+            // Show the label with animation
+            label
+                .transition()
+                .duration(300)
+                .attr('opacity', 1)
+                .attr('fill', swingType === 'high' ? '#22c55e' : '#ef4444');
+        } else {
+            // Reset to default state
+            circle
+                .transition()
+                .duration(200)
+                .attr('r', 4)
+                .attr('fill', '#a855f7')
+                .attr('stroke', '#8b5cf6')
+                .attr('stroke-width', 1)
+                .attr('opacity', 0.8);
+            
+            label
+                .transition()
+                .duration(200)
+                .attr('opacity', 0);
+        }
+    });
+}
+
+/**
+ * Light up a specific swing point by index
+ * @param {number} index - The index of the swing point to light up
+ * @param {boolean} showLabel - Whether to show the label
+ */
+function lightUpSwingPoint(index, showLabel = true) {
+    if (typeof d3 === 'undefined') return;
+    
+    const swingGroups = d3.selectAll('.client-htf-swing-group');
+    const targetGroup = d3.select(swingGroups.nodes()[index]);
+    
+    if (targetGroup.empty()) return;
+    
+    const swingType = targetGroup.attr('data-type');
+    const circle = targetGroup.select('.client-htf-circle');
+    const label = targetGroup.select('.client-htf-label');
+    
+    // Pulse animation for the circle
+    circle
+        .transition()
+        .duration(200)
+        .attr('r', 10)
+        .attr('fill', swingType === 'high' ? '#22c55e' : '#ef4444')
+        .attr('stroke', swingType === 'high' ? '#16a34a' : '#dc2626')
+        .attr('stroke-width', 3)
+        .attr('opacity', 1)
+        .transition()
+        .duration(300)
+        .attr('r', 6)
+        .attr('stroke-width', 2);
+    
+    if (showLabel) {
+        label
+            .transition()
+            .duration(300)
+            .attr('opacity', 1)
+            .attr('fill', swingType === 'high' ? '#22c55e' : '#ef4444')
+            .attr('font-size', '11px');
+    }
+}
+
+/**
+ * Reset all swing points to default state
+ */
+function resetAllSwingPoints() {
+    if (typeof d3 === 'undefined') return;
+    
+    d3.selectAll('.client-htf-circle')
+        .transition()
+        .duration(200)
+        .attr('r', 4)
+        .attr('fill', '#a855f7')
+        .attr('stroke', '#8b5cf6')
+        .attr('stroke-width', 1)
+        .attr('opacity', 0.8);
+    
+    d3.selectAll('.client-htf-label')
+        .transition()
+        .duration(200)
+        .attr('opacity', 0);
 }
 
 /**
@@ -691,6 +1115,7 @@ function renderKeyLevelsClient(group, keyLevels, xScale, yScale) {
  * Get HTF timeframe reference
  */
 function getHTFForTimeframeClient(timeframe) {
+    // HTF mapping for swing zig-zag renders
     const htfMap = {
         '1m': '30m',
         '5m': '1h',
@@ -747,11 +1172,35 @@ function renderUniversalStructureClient(pipelineData, chartData, overlay, xScale
     const htfTimeframe = getHTFForTimeframeClient(selectedTimeframe);
     const htfSwings = htfTimeframe ? (pipelineData.swings?.[htfTimeframe] || []) : [];
 
-    // Render layers in order (back to front)
+    console.log('[Structure Client] Phases received for rendering:', {
+        selectedTimeframe,
+        phasesCount: phases.length,
+        phases: phases.map(p => ({
+            phase: p.phase || p.label,
+            start: p.start_timestamp,
+            end: p.end_timestamp,
+            is_active: p.is_active
+        })),
+        allTimeframesPhases: Object.entries(pipelineData.phases_by_timeframe || {}).map(([tf, tfPhases]) => ({
+            timeframe: tf,
+            count: tfPhases.length
+        }))
+    });
     
-    // 1. Phase backgrounds (restricted to price range within each phase)
+    console.log('[Structure Client] Render config:', {
+        showHTFSwings,
+        selectedTimeframe,
+        htfTimeframe,
+        htfSwingsCount: htfSwings.length,
+        availableTimeframes: Object.keys(pipelineData.swings || {})
+    });
+
+    // Render layers in order (back to front)
+
+    // 1. Phase backgrounds (current timeframe phases)
     if (showPhases && phases.length > 0) {
-        renderPhaseRectanglesClient(structureGroup, phases, xScale, yScale, chartData);
+        console.log(`[Structure Client] Rendering ${phases.length} phases for ${selectedTimeframe}`);
+        renderPhasesClient(structureGroup, phases, selectedTimeframe, xScale, yScale, chartData);
     }
 
     // 2. Key levels
@@ -761,15 +1210,18 @@ function renderUniversalStructureClient(pipelineData, chartData, overlay, xScale
 
     // 3. HTF zig-zag (subtle background)
     if (showHTFSwings && htfSwings.length > 0) {
+        console.log('[Structure Client] Rendering HTF zig-zag with', htfSwings.length, 'swings');
         renderHTFZigZagClient(structureGroup, htfSwings, xScale, yScale, htfTimeframe, chartData);
+    } else {
+        console.log('[Structure Client] Skipping HTF zig-zag:', { showHTFSwings, htfSwingsLength: htfSwings.length });
     }
 
-    // 4. LTF swing zig-zag
+    // 5. LTF swing zig-zag
     if (showSwings && swings.length > 0) {
         renderSwingZigZagClient(structureGroup, swings, xScale, yScale);
     }
 
-    // 5. Structure events (BOS/CHoCH labels)
+    // 6. Structure events (BOS/CHoCH labels)
     if (showEvents && events.length > 0) {
         renderStructureEventLabelsClient(structureGroup, events, xScale, yScale);
     }
@@ -809,7 +1261,7 @@ function updateUniversalStructureClient(pipelineData, chartData, overlay, xScale
 
     // Update phase rectangles positions
     if (showPhases && phases.length > 0) {
-        updatePhaseRectanglesClient(overlay, phases, xScale, yScale);
+        updatePhaseRectanglesClient(overlay, phases, xScale, yScale, chartData);
     }
 
     // Update key levels
@@ -819,7 +1271,7 @@ function updateUniversalStructureClient(pipelineData, chartData, overlay, xScale
 
     // Update HTF zig-zag
     if (showHTFSwings && htfSwings.length > 0) {
-        updateHTFZigZagClient(structureGroup, htfSwings, xScale, yScale);
+        updateHTFZigZagClient(structureGroup, htfSwings, xScale, yScale, htfTimeframe, chartData);
     }
 
     // Update LTF swings zig-zag
@@ -836,7 +1288,7 @@ function updateUniversalStructureClient(pipelineData, chartData, overlay, xScale
 /**
  * Update phase rectangle positions without recreating them
  */
-function updatePhaseRectanglesClient(overlay, phases, xScale, yScale) {
+function updatePhaseRectanglesClient(overlay, phases, xScale, yScale, chartData) {
     // Search for phases layer anywhere within the overlay hierarchy
     const phasesLayer = overlay.select('.client-phases-layer');
     if (phasesLayer.empty()) {
@@ -845,14 +1297,14 @@ function updatePhaseRectanglesClient(overlay, phases, xScale, yScale) {
         if (!structureGroup.empty()) {
             const nestedPhasesLayer = structureGroup.select('.client-phases-layer');
             if (!nestedPhasesLayer.empty()) {
-                updatePhaseRectsInLayer(nestedPhasesLayer, phases, xScale, yScale);
+                updatePhaseRectsInLayer(nestedPhasesLayer, phases, xScale, yScale, chartData);
                 return;
             }
         }
         return;
     }
     
-    updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale);
+    updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale, chartData);
 }
 
 /**
@@ -860,11 +1312,15 @@ function updatePhaseRectanglesClient(overlay, phases, xScale, yScale) {
  * Uses stored price data from data attributes for Y positioning
  * Active phases (last detected) always extend to chart edge
  */
-function updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale) {
+function updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale, chartData) {
     if (!phases || phases.length === 0) return;
 
+    // Update all phases
     const xDomain = xScale.domain();
     const domainEndMs = xDomain?.[1] instanceof Date ? xDomain[1].getTime() : NaN;
+    const lastCandleMs = (chartData && chartData.x && chartData.x.length)
+        ? normalizeTimestampClient(chartData.x[chartData.x.length - 1])
+        : NaN;
 
     phasesLayer.selectAll('.client-phase-group').each(function(d, i) {
         const phase = phases[i];
@@ -883,8 +1339,8 @@ function updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale) {
         
         let endMs;
         if (isActive) {
-            // Active phases always extend to the chart's current domain end
-            endMs = !isNaN(domainEndMs) ? domainEndMs : startMs;
+            // Active phases should end at the last known candle (so they align exactly)
+            endMs = !isNaN(lastCandleMs) ? lastCandleMs : (!isNaN(domainEndMs) ? domainEndMs : startMs);
         } else {
             endMs = normalizeTimestampClient(phase.end_timestamp);
             if (isNaN(endMs)) endMs = !isNaN(domainEndMs) ? domainEndMs : startMs;
@@ -896,16 +1352,27 @@ function updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale) {
 
         // Calculate Y positions based on price data
         let yTop, height;
-        if (!isNaN(storedHigh) && !isNaN(storedLow)) {
+        if (!isNaN(storedHigh) && !isNaN(storedLow) && storedHigh > 0 && storedLow > 0) {
             yTop = yScale(storedHigh);
             const yBottom = yScale(storedLow);
             height = Math.abs(yBottom - yTop);
         } else {
-            // Fallback to full chart height
-            const yRange = yScale.range();
-            yTop = Math.min(...yRange);
-            const yBottom = Math.max(...yRange);
-            height = yBottom - yTop;
+            // Recalculate from chart data if stored values are missing
+            const priceRange = getPriceRangeForPhase(chartData, startMs, endMs);
+            if (priceRange) {
+                yTop = yScale(priceRange.high);
+                const yBottom = yScale(priceRange.low);
+                height = Math.abs(yBottom - yTop);
+                // Store the calculated values for future updates
+                rect.attr('data-high', priceRange.high);
+                rect.attr('data-low', priceRange.low);
+            } else {
+                // Only fall back to full chart height if no chart data available
+                const yRange = yScale.range();
+                yTop = Math.min(...yRange);
+                const yBottom = Math.max(...yRange);
+                height = yBottom - yTop;
+            }
         }
 
         // Update X positions
@@ -913,28 +1380,33 @@ function updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale) {
         const x1 = xScale(new Date(endMs));
         const width = Math.max(1, x1 - x0);
 
+        // Update stored end timestamp so future updates reuse the same anchor
+        rect.attr('data-end-ms', endMs);
+
         // Update rectangle position
         rect.attr('x', x0)
             .attr('y', yTop)
             .attr('width', width)
             .attr('height', height);
 
-        // Update label positions if they exist
-        const labelPadding = { x: 8, y: 6 };
-        const labelX = x0 + labelPadding.x;
+        // Update label positions if they exist (centered at top)
+        const labelPadding = { y: 6 };
+        const labelX = x0 + (width / 2); // center horizontally
         const labelY = yTop + labelPadding.y + 12;
 
         const labelBg = phaseGroup.select('.client-phase-label-bg');
         const labelText = phaseGroup.select('.client-phase-label');
 
         if (!labelBg.empty()) {
-            labelBg.attr('x', labelX - 4)
+            const textWidth = parseFloat(labelBg.attr('width')) || 0;
+            labelBg.attr('x', labelX - (textWidth / 2))
                 .attr('y', labelY - 14);
         }
 
         if (!labelText.empty()) {
             labelText.attr('x', labelX)
-                .attr('y', labelY);
+                .attr('y', labelY)
+                .attr('text-anchor', 'middle');
         }
     });
 }
@@ -1018,8 +1490,9 @@ function updateSwingZigZagClient(group, swings, xScale, yScale) {
 
 /**
  * Update HTF zig-zag positions without recreating
+ * Uses same alignment logic as render to match LTF candles
  */
-function updateHTFZigZagClient(group, htfSwings, xScale, yScale) {
+function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 'HTF', chartData = null) {
     const htfGroup = group.select('.client-htf-zigzag-group');
     if (htfGroup.empty() || !htfSwings || htfSwings.length === 0) return;
 
@@ -1029,9 +1502,19 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale) {
 
     const pathPoints = [];
     sortedSwings.forEach((swing) => {
-        const timestampMs = normalizeTimestampClient(swing.timestamp);
+        let timestampMs = normalizeTimestampClient(swing.timestamp);
+        let price = swing.price;
+        
+        // Align to LTF candle where swing actually occurred
+        if (chartData && chartData.x && chartData.x.length > 0) {
+            const aligned = findAlignedLTFCandle(swing, htfTimeframe, chartData);
+            if (aligned) {
+                timestampMs = aligned.timestamp;
+            }
+        }
+        
         const x = xScale(new Date(timestampMs));
-        const y = yScale(swing.price);
+        const y = yScale(price);
         if (!isNaN(x) && !isNaN(y)) {
             pathPoints.push({ x, y, swing });
         }
@@ -1212,10 +1695,16 @@ if (typeof window !== 'undefined') {
     window.renderUniversalStructureClient = renderUniversalStructureClient;
     window.updateUniversalStructureClient = updateUniversalStructureClient;
     window.updatePhaseRectanglesClient = updatePhaseRectanglesClient;
-    window.renderPhaseRectanglesClient = renderPhaseRectanglesClient;
+    window.renderPhasesClient = renderPhasesClient;
     window.renderStructureEventLabelsClient = renderStructureEventLabelsClient;
     window.renderSwingZigZagClient = renderSwingZigZagClient;
     window.renderHTFZigZagClient = renderHTFZigZagClient;
     window.renderKeyLevelsClient = renderKeyLevelsClient;
+    window.updateKeyLevelsClient = updateKeyLevelsClient;
     window.getHTFForTimeframeClient = getHTFForTimeframeClient;
+    
+    // Swing point interaction functions
+    window.checkSwingPointHits = checkSwingPointHits;
+    window.lightUpSwingPoint = lightUpSwingPoint;
+    window.resetAllSwingPoints = resetAllSwingPoints;
 }

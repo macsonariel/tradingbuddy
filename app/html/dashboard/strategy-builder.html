@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Strategy Builder - TradingBuddy</title>
+    <link rel="stylesheet" href="../../css/dashboard/strategy-builder.css">
+</head>
+
+<body>
+    <!-- Strategy Summary Bar (Top) -->
+    <div class="strategy-summary-bar" id="strategySummaryBar">
+        <div class="summary-content">
+            <h2 class="summary-title">Your Strategy Setup</h2>
+            <div class="summary-pills" id="summaryPills">
+                <span class="summary-pill empty-state">No concepts selected</span>
+            </div>
+            <button class="apply-button" id="applyButton">Apply Strategy to Chart</button>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Left Concepts Panel (Sidebar) -->
+        <aside class="concepts-sidebar" id="conceptsSidebar">
+            <div class="sidebar-header">
+                <h2 class="sidebar-title">Trading Concepts</h2>
+                <button class="sidebar-toggle" id="sidebarToggle">☰</button>
+            </div>
+
+            <div class="concepts-content" id="conceptsContent">
+                <!-- Market Structure Section -->
+                <div class="concept-section">
+                    <button class="section-header" data-section="market-structure">
+                        <span class="section-icon">▼</span>
+                        <span class="section-title">Market Structure</span>
+                    </button>
+                    <div class="section-content" id="market-structure">
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="BOS" data-category="Market Structure">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Break of Structure (BOS)</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="CHOCH" data-category="Market Structure">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Change of Character (CHOCH)</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Swing High/Low" data-category="Market Structure">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Swing High / Swing Low detection</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Liquidity Section -->
+                <div class="concept-section">
+                    <button class="section-header" data-section="liquidity">
+                        <span class="section-icon">▼</span>
+                        <span class="section-title">Liquidity</span>
+                    </button>
+                    <div class="section-content" id="liquidity">
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Equal Highs/Lows" data-category="Liquidity">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Equal Highs / Lows</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Liquidity Sweeps" data-category="Liquidity">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Liquidity Sweeps</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Internal Liquidity Zones" data-category="Liquidity">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Internal Liquidity Zones</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Supply & Demand Section -->
+                <div class="concept-section">
+                    <button class="section-header" data-section="supply-demand">
+                        <span class="section-icon">▼</span>
+                        <span class="section-title">Supply & Demand</span>
+                    </button>
+                    <div class="section-content" id="supply-demand">
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Supply Zones" data-category="Supply & Demand">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Supply Zones</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Demand Zones" data-category="Supply & Demand">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Demand Zones</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Breaker Blocks" data-category="Supply & Demand">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Breaker Blocks</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Order Blocks" data-category="Supply & Demand">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Order Blocks</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Imbalances Section -->
+                <div class="concept-section">
+                    <button class="section-header" data-section="imbalances">
+                        <span class="section-icon">▼</span>
+                        <span class="section-title">Imbalances</span>
+                    </button>
+                    <div class="section-content" id="imbalances">
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="FVG/Imbalance Detection" data-category="Imbalances">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">FVG / Imbalance Detection</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Volume Gaps" data-category="Imbalances">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Volume Gaps</span>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- Trend Tools Section -->
+                <div class="concept-section">
+                    <button class="section-header" data-section="trend-tools">
+                        <span class="section-icon">▼</span>
+                        <span class="section-title">Trend Tools</span>
+                    </button>
+                    <div class="section-content" id="trend-tools">
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Trendlines" data-category="Trend Tools">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Trendlines</span>
+                        </label>
+                        <label class="concept-checkbox">
+                            <input type="checkbox" data-concept="Auto Channel Detection" data-category="Trend Tools">
+                            <span class="checkmark"></span>
+                            <span class="concept-label">Auto Channel Detection</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Chart Workspace -->
+        <main class="chart-workspace">
+            <div class="chart-container">
+                <!-- Custom Candlestick Chart -->
+                <div class="custom-chart-container">
+                    <div class="custom-chart-header">
+                        <h3 class="custom-chart-title">Custom Candlestick Chart</h3>
+                        <div class="custom-chart-controls">
+                            <select id="chartSymbol" class="chart-select">
+                                <option value="XAUUSD">XAUUSD</option>
+                                <option value="EURUSD">EURUSD</option>
+                                <option value="GBPUSD">GBPUSD</option>
+                                <option value="BTCUSDT">BTCUSDT</option>
+                            </select>
+                            <select id="chartTimeframe" class="chart-select">
+                                <option value="15m">15m</option>
+                                <option value="1h">1h</option>
+                                <option value="4h">4h</option>
+                                <option value="1d">1d</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="custom-chart-wrapper">
+                        <div id="agChartContainer"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Log Panel -->
+            <div class="log-panel">
+                <div class="log-header">
+                    <h3 class="log-title">Analysis Log</h3>
+                    <button class="clear-log" id="clearLog">Clear</button>
+                </div>
+                <div class="log-content" id="logContent">
+                    <div class="log-message">Ready to build your strategy...</div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Scripts -->
+    <script src="../../js/dashboard/strategy-builder.js"></script>
+</body>
+
+</html>

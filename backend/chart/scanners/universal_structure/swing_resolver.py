@@ -50,6 +50,17 @@ HTF_REFERENCE_MAP: Dict[str, str] = {
     "1w": "3M",       # Weekly looks to quarterly (3 months)
 }
 
+# Maps current timeframe to higher timeframe for phase display overlay
+# Used to show HTF phases on LTF charts for context
+HTF_PHASE_DISPLAY_MAP: Dict[str, str] = {
+    "5m": "15m",      # Show 15m phases on 5m chart
+    "15m": "1h",      # Show 1h phases on 15m chart
+    "1h": "4h",       # Show 4h phases on 1h chart
+    "4h": "1d",       # Show 1d phases on 4h chart
+    "1d": "1w",       # Show 1w phases on 1d chart
+    "1w": "1M",       # Show 1M phases on 1w chart
+}
+
 # Timeframe to minutes mapping for calculations
 TIMEFRAME_MINUTES: Dict[str, int] = {
     "1m": 1,

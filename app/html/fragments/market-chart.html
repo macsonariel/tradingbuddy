@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Trading Chart - TradingView Style</title>
+    <link rel="stylesheet" href="../../css/dashboard/fragments/market-chart.css">
+    <link rel="stylesheet" href="../../css/dashboard/fragments/market-analysis-panel.css">
+    <link rel="stylesheet" href="../../css/dashboard/market-analysis.css">
+    <!-- Chart narrator CSS loaded from dashboard.html -->
+    <!-- D3.js CDN -->
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="../../js/dashboard/market-analysis.js" defer></script>
+</head>
+
+<body>
+    <div class="container">
+        <!-- Top Toolbar -->
+        <header>
+            <div class="header-left">
+                <div class="symbol-info">
+                    <span id="symbolDisplay">BTC/USDT</span>
+                    <span id="currentPrice" class="current-price">--</span>
+                    <span id="priceChange" class="price-change">--</span>
+                </div>
+            </div>
+
+            <div class="header-controls">
+                <!-- Symbol & Timeframe -->
+                <div class="control-group">
+                    <select id="symbolSelect" class="select-input">
+                        <option value="BTCUSDT">BTC/USDT</option>
+                        <option value="ETHUSDT">ETH/USDT</option>
+                        <option value="BNBUSDT">BNB/USDT</option>
+                        <option value="SOLUSDT">SOL/USDT</option>
+                        <option value="ADAUSDT">ADA/USDT</option>
+                        <option value="XAUUSD">XAU/USD</option>
+                        <option value="EURUSD">EUR/USD</option>
+                    </select>
+
+                    <select id="timeframeSelect" class="select-input">
+                        <option value="1m">1m</option>
+                        <option value="5m">5m</option>
+                        <option value="15m">15m</option>
+                        <option value="1h" selected>1h</option>
+                        <option value="4h">4h</option>
+                        <option value="1d">1D</option>
+                    </select>
+                </div>
+
+                <!-- Drawing Tools (visual only; current JS does not use these yet) -->
+                <div class="control-group drawing-tools">
+                    <button class="tool-btn" id="cursorTool" data-tool="cursor" title="Cursor (Esc)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M3 3l14 7-6 1-1 6z" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="lineTool" data-tool="line" title="Trend Line (L)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="2" y1="18" x2="18" y2="2" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="horizontalTool" data-tool="horizontal" title="Horizontal Line (H)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="2" y1="10" x2="18" y2="10" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="verticalTool" data-tool="vertical" title="Vertical Line (V)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="10" y1="2" x2="10" y2="18" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="rectangleTool" data-tool="rectangle" title="Rectangle (R)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <rect x="3" y="3" width="14" height="10" stroke-width="2" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="fibTool" data-tool="fibonacci" title="Fibonacci (F)">
+                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
+                            <line x1="2" y1="2" x2="18" y2="18" stroke-width="2" />
+                            <line x1="2" y1="6" x2="18" y2="6" stroke-width="1" opacity="0.5" />
+                            <line x1="2" y1="10" x2="18" y2="10" stroke-width="1" opacity="0.5" />
+                            <line x1="2" y1="14" x2="18" y2="14" stroke-width="1" opacity="0.5" />
+                        </svg>
+                    </button>
+                    <button class="tool-btn" id="clearDrawings" title="Clear All Drawings">
+                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+                            <path d="M3 3l14 14M17 3L3 17" stroke="currentColor" stroke-width="2" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Zoom Controls (visual only; current JS handles its own zoom) -->
+                <div class="control-group zoom-controls">
+                    <button class="icon-btn" id="zoomInBtn" title="Zoom In (+)">➕</button>
+                    <button class="icon-btn" id="zoomOutBtn" title="Zoom Out (-)">➖</button>
+                    <button class="icon-btn" id="resetZoomBtn" title="Reset Zoom (R)">🔄</button>
+                </div>
+
+                <!-- Animation Orchestrator Controls -->
+                <div class="control-group">
+                    <button class="icon-btn" id="orchestratorPlayBtn" title="Render Structure (Phases → Swings → Events → Key Levels)">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                            <polygon points="5,3 19,12 5,21"/>
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Phase Config Toggle -->
+                <div class="control-group">
+                    <button class="icon-btn" id="phaseConfigToggle" title="Phase Tuning">⚙️</button>
+                </div>
+
+                <!-- Theme Toggle (visual only for now) -->
+                <div class="control-group">
+                    <button class="icon-btn" id="themeToggle" title="Toggle Theme">🌓</button>
+                </div>
+
+                <!-- More Actions (visual only for now) -->
+                <div class="control-group">
+                    <button class="icon-btn dropdown-toggle" id="moreActions" title="More Actions">⋮</button>
+                    <div class="dropdown-menu" id="actionsMenu">
+                        <button class="dropdown-item" id="exportPNG">📸 Export as PNG</button>
+                        <button class="dropdown-item" id="exportSVG">🖼️ Export as SVG</button>
+                        <button class="dropdown-item" id="exportCSV">📊 Export as CSV</button>
+                        <button class="dropdown-item" id="screenshotMode">📷 Screenshot Mode</button>
+                        <hr>
+                        <button class="dropdown-item" id="replayMode">⏮️ Replay Mode</button>
+                        <button class="dropdown-item" id="alertsPanel">🔔 Manage Alerts</button>
+                    </div>
+                </div>
+
+                <!-- Nav Right Controls (copied from dashboard.html) -->
+                <div class="nav-right-chart" style="margin-left: auto; display: flex; align-items: center; gap: 1rem;">
+                    <button class="nav-icon-btn" aria-label="Notifications">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                        </svg>
+                        <span class="notification-badge">3</span>
+                    </button>
+                    <div class="profile-dropdown">
+                        <div class="profile-icon" id="profileToggleChart">
+                            <div class="profile-avatar">U</div>
+                        </div>
+                        <div class="dropdown-menu" id="profileDropdownChart">
+                            <a href="#" class="dropdown-item">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                                    <circle cx="12" cy="7" r="4" />
+                                </svg>
+                                <span>Profile</span>
+                            </a>
+                            <a href="#" class="dropdown-item">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                </svg>
+                                <span>Settings</span>
+                            </a>
+                            <div class="dropdown-divider"></div>
+                            <a href="#" class="dropdown-item">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2">
+                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                                    <polyline points="16 17 21 12 16 7" />
+                                    <line x1="21" y1="12" x2="9" y2="12" />
+                                </svg>
+                                <span>Logout</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Phase Analyzer Config Toolbar -->
+        <div id="phaseConfigToolbar" class="phase-config-toolbar" style="display: none;">
+            <div class="config-toolbar-header">
+                <h4>📊 Phase Detection Tuning</h4>
+                <button class="close-btn" id="closePhaseConfig">×</button>
+            </div>
+            <div id="configToolbarContent" class="config-toolbar-content">
+                <div class="config-row">
+                    <label title="Number of events to analyze">Lookback Window
+                        <input type="number" id="cfg_lookback_window" min="3" max="50" value="15">
+                    </label>
+                    <label title="Number of swings to analyze">Swing Lookback
+                        <input type="number" id="cfg_swing_lookback_window" min="5" max="100" value="20">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="Minimum events to determine phase">Min Events
+                        <input type="number" id="cfg_min_events_for_primary" min="1" max="10" value="3">
+                    </label>
+                    <label title="Confidence threshold for phase detection">Confidence
+                        <input type="number" id="cfg_confidence_threshold" min="0.1" max="1" step="0.05" value="0.55">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="Bullish BOS ratio for uptrend">Uptrend BOS Ratio
+                        <input type="number" id="cfg_uptrend_bos_ratio" min="0.3" max="0.9" step="0.05" value="0.55">
+                    </label>
+                    <label title="Bearish BOS ratio for downtrend">Downtrend BOS Ratio
+                        <input type="number" id="cfg_downtrend_bos_ratio" min="0.3" max="0.9" step="0.05" value="0.55">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="CHoCH threshold for ranging detection">CHoCH Threshold
+                        <input type="number" id="cfg_ranging_choch_threshold" min="0.2" max="0.8" step="0.05" value="0.45">
+                    </label>
+                    <label title="BOS count for pre-trend confirmation">Pre-Trend BOS
+                        <input type="number" id="cfg_pre_trend_bos_count" min="1" max="10" value="3">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="Swing ratio for uptrend classification">Swing Uptrend Ratio
+                        <input type="number" id="cfg_swing_uptrend_ratio" min="0.4" max="0.9" step="0.05" value="0.60">
+                    </label>
+                    <label title="Swing ratio for downtrend classification">Swing Downtrend Ratio
+                        <input type="number" id="cfg_swing_downtrend_ratio" min="0.4" max="0.9" step="0.05" value="0.60">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="Minimum ratio for pre-trend">Pre-Trend Min Ratio
+                        <input type="number" id="cfg_pre_trend_min_ratio" min="0.3" max="0.8" step="0.05" value="0.50">
+                    </label>
+                    <label title="Strong impulse threshold">Impulse Threshold
+                        <input type="number" id="cfg_strong_impulse_threshold" min="1" max="5" step="0.5" value="2.5">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="Volume spike threshold">Volume Spike
+                        <input type="number" id="cfg_volume_spike_threshold" min="1" max="5" step="0.5" value="2.0">
+                    </label>
+                    <label class="checkbox-label" title="Use volume confirmation">
+                        <input type="checkbox" id="cfg_use_volume_confirmation" checked> Volume Confirm
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label class="checkbox-label" title="Use momentum confirmation">
+                        <input type="checkbox" id="cfg_use_momentum_confirmation" checked> Momentum Confirm
+                    </label>
+                    <label class="checkbox-label" title="Enable immediate volume trigger">
+                        <input type="checkbox" id="cfg_enable_immediate_volume_trigger"> Immediate Vol Trigger
+                    </label>
+                </div>
+                
+                <!-- Fast Transition Settings (new) -->
+                <div style="margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+                    <small style="color: var(--text-secondary); font-weight: 600;">⚡ Fast Ranging Exit</small>
+                </div>
+                <div class="config-row">
+                    <label class="checkbox-label" title="Enable faster transitions from ranging">
+                        <input type="checkbox" id="cfg_fast_transition_from_ranging" checked> Fast Exit
+                    </label>
+                    <label title="Events to check for exit">Exit Window
+                        <input type="number" id="cfg_ranging_exit_window" min="2" max="10" value="4">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="Consecutive BOS needed to exit">Exit BOS Count
+                        <input type="number" id="cfg_ranging_exit_bos_threshold" min="1" max="5" value="2">
+                    </label>
+                    <label class="checkbox-label" title="Weight recent events more heavily">
+                        <input type="checkbox" id="cfg_use_recency_weighting" checked> Recency Weight
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="Weight multiplier for recent events">Weight Factor
+                        <input type="number" id="cfg_recency_weight_factor" min="1" max="5" step="0.5" value="2.0">
+                    </label>
+                    <label title="Events with full weight">Half Window
+                        <input type="number" id="cfg_recency_half_window" min="1" max="10" value="3">
+                    </label>
+                </div>
+                
+                <!-- Neutral Transition Settings -->
+                <div style="margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--border-color);">
+                    <small style="color: var(--text-secondary); font-weight: 600;">⚪ Neutral Transition</small>
+                </div>
+                <div class="config-row">
+                    <label class="checkbox-label" title="Use NEUTRAL as decision/transition state">
+                        <input type="checkbox" id="cfg_use_neutral_transition" checked> Enable Neutral
+                    </label>
+                    <label title="Events to wait before deciding">Decision Events
+                        <input type="number" id="cfg_neutral_decision_events" min="1" max="10" value="3">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label title="BOS needed to confirm trend from neutral">Confirm BOS
+                        <input type="number" id="cfg_neutral_confirmation_bos" min="1" max="5" value="2">
+                    </label>
+                    <label title="CHoCH count to confirm ranging">Range CHoCH
+                        <input type="number" id="cfg_neutral_to_range_choch" min="1" max="5" value="2">
+                    </label>
+                </div>
+                <div class="config-row">
+                    <label class="checkbox-label" title="Go to NEUTRAL on range breakout before confirming trend">
+                        <input type="checkbox" id="cfg_range_breakout_to_neutral" checked> Breakout → Neutral
+                    </label>
+                </div>
+                
+                <div class="config-actions">
+                    <button id="applyConfigBtn" class="config-btn apply">Apply & Refresh</button>
+                    <button id="resetConfigBtn" class="config-btn reset">Reset Defaults</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Chart Area -->
+        <div class="chart-wrapper">
+            <!-- Left Panel (optional - for watchlist) -->
+            <aside class="left-panel" id="leftPanel" style="display: none;">
+                <div class="panel-header" style="color:inherit;border-bottom:0;">
+                    <h3>Watchlist</h3>
+                    <button class="close-panel">×</button>
+                </div>
+                <div class="watchlist">
+                    <!-- Watchlist items will be added here -->
+                </div>
+            </aside>
+            <!-- Main Chart Container -->
+            <div class="chart-container">
+                <!-- Chart Canvas -->
+                <div id="chartCanvas" class="chart-canvas">
+                    <svg id="candlestickChart"></svg>
+                    
+                    <!-- Reset Chart Button (Bottom Center) -->
+                    <button id="resetChartBtn" class="chart-reset-btn" title="Reset chart to default view">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M21 12C21 16.9706 16.9706 21 12 21C7.02944 21 3 16.9706 3 12C3 7.02944 7.02944 3 12 3C15.3019 3 18.1885 4.77814 19.7545 7.42909" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                            <path d="M16 7H20V3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </button>
+
+                    <!-- Loading Overlay -->
+                    <div id="loadingOverlay" class="loading-overlay hidden"></div>
+
+                    <!-- Crosshair Info Box (visual only for now) -->
+                    <div id="crosshairInfo" class="crosshair-info">
+                        <div class="info-row">
+                            <span class="label">Time:</span>
+                            <span id="crosshairTime">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">O:</span>
+                            <span id="crosshairOpen">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">H:</span>
+                            <span id="crosshairHigh">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">L:</span>
+                            <span id="crosshairLow">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">C:</span>
+                            <span id="crosshairClose">--</span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">Vol:</span>
+                            <span id="crosshairVolume">--</span>
+                        </div>
+                        <div class="info-row change-row">
+                            <span class="label">Change:</span>
+                            <span id="crosshairChange">--</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Volume Panel -->
+                <div id="volumePanel" class="indicator-panel" style="display: none;">
+                    <svg id="volumeChart"></svg>
+                </div>
+
+                <!-- Momentum Panel -->
+                <div id="momentumPanel" class="indicator-panel" style="display: none;">
+                    <svg id="momentumChart"></svg>
+                </div>
+
+                <!-- Volatility Panel -->
+                <div id="volatilityPanel" class="indicator-panel" style="display: none;">
+                    <svg id="volatilityChart"></svg>
+                </div>
+            </div>
+        </div>
+
+        <!-- Market Analysis Panel -->
+        <div id="marketAnalysisPanel" class="market-analysis-panel">
+                <div class="analysis-header" style="color:inherit;border:none;background:transparent;">
+                    <h3>Quick Overview</h3>
+                </div>
+                <div class="bento-grid">
+                                    <!-- Current TF Phase Card -->
+                                    <div class="bento-card phase-card">
+                                        <div class="card-header">
+                                            <div class="card-icon-wrapper phase-icon">
+                                                <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                                                </svg>
+                                            </div>
+                                            <div class="card-label">Phase</div>
+                                        </div>
+                                        <div class="card-main phase-main">
+                                            <div class="phase-name" id="currentPhaseLabel">--</div>
+                                            <div class="phase-confidence">
+                                                <span class="confidence-label">Confidence</span>
+                                                <span class="confidence-value" id="currentPhaseConf">0%</span>
+                                            </div>
+                                        </div>
+                                        <!-- Phase Sparkline SVG - Zig-zag swing structure -->
+                                        <svg class="card-sparkline-svg phase-sparkline-svg" id="phaseSparkline" viewBox="0 0 100 50" preserveAspectRatio="none">
+                                            <defs>
+                                                <linearGradient id="phaseGradientUp" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" style="stop-color:#22c55e;stop-opacity:0.25"/>
+                                                    <stop offset="100%" style="stop-color:#22c55e;stop-opacity:0.02"/>
+                                                </linearGradient>
+                                                <linearGradient id="phaseGradientDown" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" style="stop-color:#ef4444;stop-opacity:0.25"/>
+                                                    <stop offset="100%" style="stop-color:#ef4444;stop-opacity:0.02"/>
+                                                </linearGradient>
+                                                <linearGradient id="phaseGradientRange" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" style="stop-color:#f59e0b;stop-opacity:0.25"/>
+                                                    <stop offset="100%" style="stop-color:#f59e0b;stop-opacity:0.02"/>
+                                                </linearGradient>
+                                            </defs>
+                                            <!-- Uptrend: L → H → HL → HH → HL2 → HH2 (stair-step up) -->
+                                            <path class="sparkline-area uptrend" d="M0,45 L15,28 L30,38 L50,18 L65,30 L85,8 L100,20 L100,50 L0,50 Z" fill="url(#phaseGradientUp)"/>
+                                            <polyline class="sparkline-line uptrend" points="0,45 15,28 30,38 50,18 65,30 85,8 100,20" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-opacity="0.4"/>
+                                            <!-- Downtrend: H → L → LH → LL → LH2 → LL2 (stair-step down) -->
+                                            <path class="sparkline-area downtrend" d="M0,5 L15,22 L30,12 L50,32 L65,20 L85,42 L100,30 L100,50 L0,50 Z" fill="url(#phaseGradientDown)" style="display:none"/>
+                                            <polyline class="sparkline-line downtrend" points="0,5 15,22 30,12 50,32 65,20 85,42 100,30" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-opacity="0.4" style="display:none"/>
+                                            <!-- Ranging: Equal highs and lows oscillating -->
+                                            <path class="sparkline-area ranging" d="M0,25 L20,12 L40,35 L60,12 L80,35 L100,25 L100,50 L0,50 Z" fill="url(#phaseGradientRange)" style="display:none"/>
+                                            <polyline class="sparkline-line ranging" points="0,25 20,12 40,35 60,12 80,35 100,25" fill="none" stroke="#f59e0b" stroke-width="1.5" stroke-opacity="0.4" style="display:none"/>
+                                        </svg>
+                                    </div>
+                                    
+                                    <!-- Trading Bias Card -->
+                                    <div class="bento-card bias-card">
+                                        <div class="card-header">
+                                            <div class="card-icon-wrapper bias-icon">
+                                                <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <circle cx="12" cy="12" r="10"/>
+                                                    <path d="M12 8v8m-4-4h8"/>
+                                                </svg>
+                                            </div>
+                                            <div class="card-label">Trading Bias</div>
+                                        </div>
+                                        <div class="card-main bias-main">
+                                            <div class="bias-headline" id="currentBiasHeadline">--</div>
+                                            <div class="bias-description" id="currentBiasDescription">--</div>
+                                        </div>
+                                        <div class="card-accent-bar"></div>
+                                    </div>
+                                    
+                                    <!-- Current TF Last Event Card -->
+                                    <div class="bento-card event-card">
+                                        <div class="card-header">
+                                            <div class="card-icon-wrapper event-icon">
+                                                <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+                                                </svg>
+                                            </div>
+                                            <div class="card-label">Last Event</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="event-info" id="currentLastEvent">--</div>
+                                        </div>
+                                        <!-- Event Sparkline SVG - BOS/CHoCH zig-zag patterns -->
+                                        <svg class="card-sparkline-svg event-sparkline-svg" id="eventSparkline" viewBox="0 0 100 50" preserveAspectRatio="none">
+                                            <defs>
+                                                <linearGradient id="eventGradientBullish" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" style="stop-color:#22c55e;stop-opacity:0.25"/>
+                                                    <stop offset="100%" style="stop-color:#22c55e;stop-opacity:0.02"/>
+                                                </linearGradient>
+                                                <linearGradient id="eventGradientBearish" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" style="stop-color:#ef4444;stop-opacity:0.25"/>
+                                                    <stop offset="100%" style="stop-color:#ef4444;stop-opacity:0.02"/>
+                                                </linearGradient>
+                                            </defs>
+                                            <!-- BOS Bullish: L→H→HL→HH break above previous H -->
+                                            <!-- Dashed horizontal line at the previous high being broken -->
+                                            <line class="sparkline-level bos-bullish" x1="25" y1="20" x2="75" y2="20" stroke="#22c55e" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.5" style="display:none"/>
+                                            <!-- Zig-zag: L(45) → H(20) → HL(35) → HH(break at 20, then 8) -->
+                                            <path class="sparkline-area bos-bullish" d="M0,45 L25,20 L50,35 L75,20 L100,8 L100,50 L0,50 Z" fill="url(#eventGradientBullish)" style="display:none"/>
+                                            <polyline class="sparkline-line bos-bullish" points="0,45 25,20 50,35 75,20 100,8" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-opacity="0.4" style="display:none"/>
+                                            
+                                            <!-- BOS Bearish: H→L→LH→LL break below previous L -->
+                                            <line class="sparkline-level bos-bearish" x1="25" y1="30" x2="75" y2="30" stroke="#ef4444" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.5" style="display:none"/>
+                                            <!-- Zig-zag: H(5) → L(30) → LH(15) → LL(break at 30, then 42) -->
+                                            <path class="sparkline-area bos-bearish" d="M0,5 L25,30 L50,15 L75,30 L100,42 L100,50 L0,50 Z" fill="url(#eventGradientBearish)" style="display:none"/>
+                                            <polyline class="sparkline-line bos-bearish" points="0,5 25,30 50,15 75,30 100,42" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-opacity="0.4" style="display:none"/>
+                                            
+                                            <!-- CHoCH Bullish: Was downtrend then breaks previous LH -->
+                                            <line class="sparkline-level choch-bullish" x1="35" y1="22" x2="75" y2="22" stroke="#22c55e" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.5" style="display:none"/>
+                                            <!-- Zig-zag: H(10)→L(35)→LH(22)→LL(45)→break LH→up -->
+                                            <path class="sparkline-area choch-bullish" d="M0,10 L20,35 L35,22 L60,45 L75,22 L100,8 L100,50 L0,50 Z" fill="url(#eventGradientBullish)" style="display:none"/>
+                                            <polyline class="sparkline-line choch-bullish" points="0,10 20,35 35,22 60,45 75,22 100,8" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-opacity="0.4" style="display:none"/>
+                                            
+                                            <!-- CHoCH Bearish: Was uptrend then breaks previous HL -->
+                                            <line class="sparkline-level choch-bearish" x1="35" y1="28" x2="75" y2="28" stroke="#ef4444" stroke-width="1" stroke-dasharray="4,3" stroke-opacity="0.5"/>
+                                            <!-- Zig-zag: L(40)→H(15)→HL(28)→HH(5)→break HL→down -->
+                                            <path class="sparkline-area choch-bearish" d="M0,40 L20,15 L35,28 L60,5 L75,28 L100,42 L100,50 L0,50 Z" fill="url(#eventGradientBearish)"/>
+                                            <polyline class="sparkline-line choch-bearish" points="0,40 20,15 35,28 60,5 75,28 100,42" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-opacity="0.4"/>
+                                        </svg>
+                                    </div>
+
+                                    <!-- Current TF Key Levels Card -->
+                                    <div class="bento-card levels-card">
+                                        <div class="card-header">
+                                            <div class="card-icon-wrapper levels-icon">
+                                                <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M21 3H3v18h18V3z"/>
+                                                    <path d="M3 9h18M3 15h18"/>
+                                                </svg>
+                                            </div>
+                                            <div class="card-label">Key Levels</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="level-item bullish-level">
+                                                <span class="level-indicator">▲</span>
+                                                <span class="level-label">Bullish</span>
+                                                <span class="level-value" id="currentSupport">--</span>
+                                            </div>
+                                            <div class="level-divider"></div>
+                                            <div class="level-item bearish-level">
+                                                <span class="level-indicator">▼</span>
+                                                <span class="level-label">Bearish</span>
+                                                <span class="level-value" id="currentResistance">--</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Current TF Last Swing Card -->
+                                    <div class="bento-card swing-card">
+                                        <div class="card-header">
+                                            <div class="card-icon-wrapper swing-icon">
+                                                <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                    <path d="M2 12c0-3 2.5-6 6-6s4 3 4 3 0-3 4-3 6 3 6 6-2.5 6-6 6-4-3-4-3 0 3-4 3-6-3-6-6z"/>
+                                                </svg>
+                                            </div>
+                                            <div class="card-label">Last Swing</div>
+                                        </div>
+                                        <div class="card-main">
+                                            <div class="swing-info" id="currentLastSwing">--</div>
+                                        </div>
+                                        <!-- Swing Sparkline SVG - Zig-zag to swing point -->
+                                        <svg class="card-sparkline-svg swing-sparkline-svg" id="swingSparkline" viewBox="0 0 100 50" preserveAspectRatio="none">
+                                            <defs>
+                                                <linearGradient id="swingGradientHigh" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" style="stop-color:#22c55e;stop-opacity:0.25"/>
+                                                    <stop offset="100%" style="stop-color:#22c55e;stop-opacity:0.02"/>
+                                                </linearGradient>
+                                                <linearGradient id="swingGradientLow" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" style="stop-color:#ef4444;stop-opacity:0.25"/>
+                                                    <stop offset="100%" style="stop-color:#ef4444;stop-opacity:0.02"/>
+                                                </linearGradient>
+                                            </defs>
+                                            <!-- Swing High: Zig-zag leading to peak, then pullback -->
+                                            <path class="sparkline-area swing-high" d="M0,42 L25,28 L50,38 L75,8 L100,25 L100,50 L0,50 Z" fill="url(#swingGradientHigh)"/>
+                                            <polyline class="sparkline-line swing-high" points="0,42 25,28 50,38 75,8 100,25" fill="none" stroke="#22c55e" stroke-width="1.5" stroke-opacity="0.4"/>
+                                            <!-- Swing Low: Zig-zag leading to trough, then bounce -->
+                                            <path class="sparkline-area swing-low" d="M0,8 L25,22 L50,12 L75,42 L100,25 L100,50 L0,50 Z" fill="url(#swingGradientLow)" style="display:none"/>
+                                            <polyline class="sparkline-line swing-low" points="0,8 25,22 50,12 75,42 100,25" fill="none" stroke="#ef4444" stroke-width="1.5" stroke-opacity="0.4" style="display:none"/>
+                                        </svg>
+                                    </div>
+                </div>
+
+                <!-- Warnings Analysis View -->
+                <div class="analysis-content warnings-view" style="display: none;">
+                    <div class="warnings-panel">
+                        <!-- Risk Summary Banner -->
+                        <div class="risk-summary" id="riskSummary">
+                            <span class="risk-icon">🟢</span>
+                            <span class="risk-text">LOW RISK: No active warnings. Market conditions favorable.</span>
+                        </div>
+
+                        <!-- Warning Category Filters -->
+                        <div class="warning-filters">
+                            <button class="filter-btn active" data-filter="all">
+                                <span class="filter-label">ALL</span>
+                                <span class="filter-count" id="filterAllCount">0</span>
+                            </button>
+                            <button class="filter-btn" data-filter="levels">
+                                <span class="filter-label">KEY LEVELS</span>
+                                <span class="filter-count" id="filterLevelsCount">0</span>
+                            </button>
+                            <button class="filter-btn" data-filter="structure">
+                                <span class="filter-label">STRUCTURE</span>
+                                <span class="filter-count" id="filterStructureCount">0</span>
+                            </button>
+                            <button class="filter-btn" data-filter="events">
+                                <span class="filter-label">EVENTS</span>
+                                <span class="filter-count" id="filterEventsCount">0</span>
+                            </button>
+                            <button class="filter-btn" data-filter="alignment">
+                                <span class="filter-label">ALIGNMENT</span>
+                                <span class="filter-count" id="filterAlignmentCount">0</span>
+                            </button>
+                        </div>
+
+                        <!-- Warning Cards Container -->
+                        <div class="warning-cards-container" id="warningCardsContainer">
+                            <!-- Sample Critical Warning Card -->
+                            <div class="warning-detail-card critical" id="warningCardTemplate" style="display: none;">
+                                <div class="card-severity">
+                                    <span class="severity-badge critical">🔴 CRITICAL</span>
+                                    <span class="card-category">STRUCTURE</span>
+                                </div>
+                                <div class="card-title">Bearish CHoCH in Uptrend</div>
+                                <div class="card-divider"></div>
+                                <div class="card-description">
+                                    A bearish Change of Character occurred at $97,200. This indicates smart money may be distributing positions.
+                                </div>
+                                <div class="card-implication">
+                                    <span class="impl-icon">💡</span>
+                                    <span class="impl-label">IMPLICATION:</span>
+                                    <span class="impl-text">Trend reversal could be starting. Exercise caution with long positions.</span>
+                                </div>
+                                <div class="card-action">
+                                    <span class="action-icon">🎯</span>
+                                    <span class="action-label">ACTION:</span>
+                                    <span class="action-text">Close/reduce long positions. Wait for bearish confirmation.</span>
+                                </div>
+                                <div class="card-buttons">
+                                    <button class="card-btn show-chart">Show on Chart</button>
+                                    <button class="card-btn dismiss">Dismiss</button>
+                                    <button class="card-btn set-alert">Set Alert</button>
+                                </div>
+                            </div>
+
+                            <!-- Empty State -->
+                            <div class="warnings-empty-state" id="warningsEmptyState">
+                                <span class="empty-icon">✅</span>
+                                <span class="empty-text">No active warnings</span>
+                                <span class="empty-subtext">Market conditions are favorable for trading</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+        </div>
+
+        <!-- Replay Controls (visual only for now) -->
+        <div id="replayControls" class="replay-controls" style="display: none;">
+            <button class="replay-btn" id="replayPlay">▶</button>
+            <button class="replay-btn" id="replayPause">⏸</button>
+            <button class="replay-btn" id="replayStop">⏹</button>
+            <input type="range" id="replaySlider" class="replay-slider" min="0" max="100" value="0">
+            <span id="replayProgress" class="replay-progress">0 / 0</span>
+            <select id="replaySpeed" class="replay-speed">
+                <option value="0.25">0.25x</option>
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1x</option>
+                <option value="2">2x</option>
+                <option value="4">4x</option>
+            </select>
+            <button class="replay-btn" id="exitReplay">Exit Replay</button>
+        </div>
+
+        <!-- Keyboard Shortcuts Help (visual only for now) -->
+        <div id="shortcutsModal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Keyboard Shortcuts</h2>
+                    <button class="modal-close">&times;</button>
+                </div>
+                <div class="modal-body shortcuts-list">
+                    <div class="shortcut-item">
+                        <kbd>Esc</kbd>
+                        <span>Select Cursor Tool</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>L</kbd>
+                        <span>Trend Line Tool</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>H</kbd>
+                        <span>Horizontal Line Tool</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>V</kbd>
+                        <span>Vertical Line Tool</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>R</kbd>
+                        <span>Rectangle Tool</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>F</kbd>
+                        <span>Fibonacci Tool</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>+</kbd>
+                        <span>Zoom In</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>-</kbd>
+                        <span>Zoom Out</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>0</kbd>
+                        <span>Reset Zoom</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>C</kbd>
+                        <span>Toggle Crosshair</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>G</kbd>
+                        <span>Toggle Grid</span>
+                    </div>
+                    <div class="shortcut-item">
+                        <kbd>?</kbd>
+                        <span>Show Shortcuts</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Toast Notifications (visual only for now) -->
+        <div id="toastContainer" class="toast-container"></div>
+
+        <!-- Scripts -->
+        <!-- Render modules intentionally removed. Renders handled server-side or disabled. -->
+        <script src="/backend/chart/indicators-api.js"></script>
+        
+        <!-- Universal Structure Visualization (Client-side with animation control) -->
+        <script src="/backend/chart/renders/structure-client.js"></script>
+        <script src="/backend/chart/renders/structure-orchestrator.js"></script>
+        <!-- <script src="/backend/chart/renders/structure-test.js"></script> -->
+
+        <!-- Market Narrator script loaded from dashboard.html, not here -->
+
+        <!-- Main chart script with new modular architecture (ES6 module) -->
+        <script type="module" src="/js/fragments/market-chart.js?v=1.2.0"></script>
+</body>
+
+</html>

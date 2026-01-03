@@ -80,7 +80,10 @@ async def fetch_from_binance(symbol: str, timeframe: str, lookback: int) -> List
             "30m": "30m",
             "1h": "1h",
             "4h": "4h",
-            "1d": "1d"
+            "1d": "1d",
+            "1w": "1w",
+            "1M": "1M",
+            "3M": "1M"  # Binance doesn't have 3M, use 1M and aggregate
         }
         interval = timeframe_map.get(timeframe, "1h")
         
@@ -144,12 +147,21 @@ async def fetch_from_yahoo(symbol: str, timeframe: str, lookback: int) -> List[D
         # Map timeframe to yfinance period
         period_map = {
             "1m": "1d", "5m": "5d", "15m": "15d",
-            "1h": "60d", "4h": "250d", "1d": "1y"
+            "1h": "60d", "4h": "250d", "1d": "1y",
+            "1w": "5y", "1M": "10y", "3M": "10y"
         }
         period = period_map.get(timeframe, "60d")
         
+        # Map timeframe to yfinance interval
+        interval_map = {
+            "1m": "1m", "5m": "5m", "15m": "15m",
+            "1h": "1h", "4h": "1h", "1d": "1d",  # yfinance doesn't support 4h directly
+            "1w": "1wk", "1M": "1mo", "3M": "3mo"
+        }
+        yf_interval = interval_map.get(timeframe, "1h")
+        
         ticker = yf.Ticker(yahoo_symbol)
-        hist = ticker.history(period=period, interval=timeframe)
+        hist = ticker.history(period=period, interval=yf_interval)
         
         if hist.empty:
             raise ValueError(f"No data available for {yahoo_symbol}")

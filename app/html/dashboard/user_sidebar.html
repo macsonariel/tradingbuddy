@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Buddy - Dashboard</title>
+    <link rel="stylesheet" href="../../css/dashboard/user_sidebar_styles.css">
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <nav class="top-navbar">
+        <div class="nav-content">
+            <div class="nav-left">
+                <button class="mobile-menu-toggle" id="mobileMenuToggle">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="3" y1="12" x2="21" y2="12"></line>
+                        <line x1="3" y1="6" x2="21" y2="6"></line>
+                        <line x1="3" y1="18" x2="21" y2="18"></line>
+                    </svg>
+                </button>
+                <h1 class="app-name">Trading Buddy</h1>
+            </div>
+            <div class="nav-right">
+                <div class="profile-icon">
+                    <img src="https://via.placeholder.com/32?text=U" alt="Profile" class="profile-img">
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Container -->
+    <div class="main-container">
+        <!-- Sidebar -->
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-content">
+                <!-- Toggle Button -->
+                <button class="sidebar-toggle-btn" id="sidebarToggle" title="Toggle sidebar">
+                    <svg class="toggle-icon-expand" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                    <svg class="toggle-icon-collapse" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="15 18 9 12 15 6"></polyline>
+                    </svg>
+                </button>
+                <ul class="sidebar-menu">
+                    <!-- Home -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="home">
+                            <svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                            </svg>
+                            <span class="menu-text">Home</span>
+                        </a>
+                    </li>
+
+                    <!-- Chart Analysis (with submenu) -->
+                    <li class="menu-item has-submenu">
+                        <a href="#" class="menu-link" data-route="chart-analysis">
+                            <svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="18" y1="20" x2="18" y2="10"></line>
+                                <line x1="12" y1="20" x2="12" y2="4"></line>
+                                <line x1="6" y1="20" x2="6" y2="14"></line>
+                            </svg>
+                            <span class="menu-text">Chart Analysis</span>
+                            <svg class="submenu-toggle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </a>
+                        <ul class="submenu" id="chart-analysis-submenu">
+                            <li>
+                                <a href="#" class="submenu-link" data-route="new-analysis">
+                                    <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                                    </svg>
+                                    <span class="submenu-text">New Analysis</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="submenu-link" data-route="my-analyses">
+                                    <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                                        <polyline points="14 2 14 8 20 8"></polyline>
+                                    </svg>
+                                    <span class="submenu-text">My Analyses</span>
+                                </a>
+                            </li>
+                            <li>
+                                <a href="#" class="submenu-link" data-route="live-chart">
+                                    <svg class="submenu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                                    </svg>
+                                    <span class="submenu-text">Live Chart</span>
+                                </a>
+                            </li>
+                        </ul>
+                    </li>
+
+                    <!-- Concepts -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="concepts">
+                            <svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <circle cx="12" cy="12" r="10"></circle>
+                                <line x1="12" y1="16" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                            </svg>
+                            <span class="menu-text">Concepts</span>
+                        </a>
+                    </li>
+
+                    <!-- Journal -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="journal">
+                            <svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                            </svg>
+                            <span class="menu-text">Journal</span>
+                        </a>
+                    </li>
+
+                    <!-- Watchlist -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="watchlist">
+                            <svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                                <circle cx="12" cy="12" r="3"></circle>
+                            </svg>
+                            <span class="menu-text">Watchlist</span>
+                        </a>
+                    </li>
+
+                    <!-- Learning Hub -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="learning-hub">
+                            <svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M22 10v6M2 10l10-5 10 5-10 5z"></path>
+                                <path d="M6 12v5c3 3 9 3 12 0v-5"></path>
+                            </svg>
+                            <span class="menu-text">Learning Hub</span>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- Profile Section at Bottom -->
+            <div class="sidebar-footer">
+                <a href="#" class="profile-btn" data-route="profile">
+                    <div class="profile-avatar-sidebar">
+                        <img src="https://via.placeholder.com/36?text=U" alt="Profile" class="profile-avatar-img">
+                    </div>
+                    <div class="profile-info">
+                        <span class="profile-name">User Profile</span>
+                        <span class="profile-email">View settings</span>
+                    </div>
+                    <svg class="profile-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="9 18 15 12 9 6"></polyline>
+                    </svg>
+                </a>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="main-content-wrapper">
+            <div id="main-content" class="main-content"></div>
+        </main>
+    </div>
+
+    <!-- Scripts -->
+    <script src="../../js/dashboard/app.js"></script>
+    <script src="../../js/dashboard/user_sidebar_script.js"></script>
+</body>
+</html>

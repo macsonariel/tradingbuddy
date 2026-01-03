@@ -31,6 +31,7 @@ class MarketPhase(Enum):
     PRE_DOWNTREND = "pre_downtrend"  # Early downtrend signal
     RANGING = "ranging"
     TRANSITION = "transition"
+    NEUTRAL = "neutral"              # Insufficient data for phase decision
     UNKNOWN = "unknown"
 
 
@@ -362,8 +363,8 @@ class UniversalMarketStructure:
         '30m': '4h',
         '1h': '1d',
         '4h': '1w',
-        '1d': '1M',
-        '1w': '3M'
+        '1d': '1w',
+        '1w': '1M'
     }
     
     def __init__(self, timeframe: str = "1h", symbol: str = "UNKNOWN"):

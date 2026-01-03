@@ -42,7 +42,10 @@ def generate_dummy_ohlcv(symbol: str, periods: int = 100, timeframe: str = "1h")
         "15m": timedelta(minutes=15),
         "1h": timedelta(hours=1),
         "4h": timedelta(hours=4),
-        "1d": timedelta(days=1)
+        "1d": timedelta(days=1),
+        "1w": timedelta(weeks=1),
+        "1M": timedelta(days=30),
+        "3M": timedelta(days=90)
     }
     time_delta = timeframe_deltas.get(timeframe, timedelta(hours=1))
     
@@ -57,7 +60,10 @@ def generate_dummy_ohlcv(symbol: str, periods: int = 100, timeframe: str = "1h")
             "15m": 0.003, # 0.3% max movement per 15 minutes
             "1h": 0.005,  # 0.5% max movement per hour
             "4h": 0.01,   # 1% max movement per 4 hours
-            "1d": 0.02    # 2% max movement per day
+            "1d": 0.02,   # 2% max movement per day
+            "1w": 0.05,   # 5% max movement per week
+            "1M": 0.10,   # 10% max movement per month
+            "3M": 0.20    # 20% max movement per quarter
         }.get(timeframe, 0.005)
         
         change = random.uniform(-volatility_multiplier, volatility_multiplier) * base_price

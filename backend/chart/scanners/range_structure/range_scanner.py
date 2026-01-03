@@ -62,7 +62,6 @@ def find_highest_bars(highs: List[float], period: int, index: int) -> bool:
             return False
     return True
 
-
 def find_lowest_bars(lows: List[float], period: int, index: int) -> bool:
     """
     Check if current bar is the lowest in the lookback period
@@ -83,6 +82,7 @@ def find_lowest_bars(lows: List[float], period: int, index: int) -> bool:
         if lows[i] <= current_low:
             return False
     return True
+    
 
 
 def calculate_consolidation_zones(

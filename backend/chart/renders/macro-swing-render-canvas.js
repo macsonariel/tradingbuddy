@@ -319,10 +319,10 @@ class MacroSwingCanvasRenderer {
             let lineColor = '#9ca3af';
             const structure = currSwing.structure;
 
-            if (structure === 'HH' || structure === 'hh') lineColor = '#10b981';
-            else if (structure === 'HL' || structure === 'hl') lineColor = '#3b82f6';
-            else if (structure === 'LH' || structure === 'lh') lineColor = '#f59e0b';
-            else if (structure === 'LL' || structure === 'll') lineColor = '#ef4444';
+            if (structure === 'Higher High') lineColor = '#10b981';
+            else if (structure === 'Higher Low') lineColor = '#3b82f6';
+            else if (structure === 'Lower High') lineColor = '#f59e0b';
+            else if (structure === 'Lower Low') lineColor = '#ef4444';
 
             // Convert to canvas coordinates
             const x0 = this.xScale(new Date(prevSwing.timestamp));
@@ -367,10 +367,10 @@ class MacroSwingCanvasRenderer {
             // Get color
             let color = '#666';
             const structure = swing.structure;
-            if (structure === 'HH' || structure === 'hh') color = '#10b981';
-            else if (structure === 'HL' || structure === 'hl') color = '#3b82f6';
-            else if (structure === 'LH' || structure === 'lh') color = '#f59e0b';
-            else if (structure === 'LL' || structure === 'll') color = '#ef4444';
+            if (structure === 'Higher High') color = '#10b981';
+            else if (structure === 'Higher Low') color = '#3b82f6';
+            else if (structure === 'Lower High') color = '#f59e0b';
+            else if (structure === 'Lower Low') color = '#ef4444';
             else color = '#6b7280';
 
             // Draw label

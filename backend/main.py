@@ -5,6 +5,8 @@ FastAPI backend for serving market analysis data
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from typing import Optional, List, Dict
 from datetime import datetime
 import sys
@@ -44,6 +46,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount static directories for HTML, CSS, and JavaScript (from app/ folder)
+app_root = os.path.join(project_root, "app")
+app.mount("/html", StaticFiles(directory=os.path.join(app_root, "html")), name="html")
+app.mount("/css", StaticFiles(directory=os.path.join(app_root, "css")), name="css")
+app.mount("/js", StaticFiles(directory=os.path.join(app_root, "js")), name="js")
+app.mount("/script", StaticFiles(directory=os.path.join(app_root, "js")), name="script")  # Alias for backwards compatibility
+app.mount("/img", StaticFiles(directory=os.path.join(app_root, "img")), name="img")
+
+# Mount backend chart client-side scripts (indicators-api.js, structure renders)
+backend_chart = os.path.join(project_root, "backend", "chart")
+app.mount("/backend/chart", StaticFiles(directory=backend_chart), name="backend_chart")
+
 # Include routers
 app.include_router(chart_data.router)
 app.include_router(zones_api.router)
@@ -60,12 +74,16 @@ else:
 
 @app.get("/")
 async def root():
-    """Root endpoint"""
+    """Root endpoint - serve the dashboard"""
+    dashboard_path = os.path.join(project_root, "html", "dashboard", "dashboard.html")
+    if os.path.exists(dashboard_path):
+        return FileResponse(dashboard_path)
     return {
         "message": "Trading Buddy API",
         "version": "1.0.0",
         "endpoints": {
-            "analyze": "/api/analyze?symbol=XAUUSD&style=intraday&concept=SMC"
+            "analyze": "/api/analyze?symbol=XAUUSD&style=intraday&concept=SMC",
+            "dashboard": "/html/dashboard/dashboard.html"
         }
     }
 
@@ -167,5 +185,5 @@ async def summarize_scanners():
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=8001)
 

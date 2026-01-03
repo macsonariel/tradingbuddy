@@ -235,10 +235,10 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
             }
             
             let lineColor = '#9ca3af';
-            if (currSwing.structure === 'HH' || currSwing.structure === 'hh') lineColor = '#10b981';
-            else if (currSwing.structure === 'HL' || currSwing.structure === 'hl') lineColor = '#3b82f6';
-            else if (currSwing.structure === 'LH' || currSwing.structure === 'lh') lineColor = '#f59e0b';
-            else if (currSwing.structure === 'LL' || currSwing.structure === 'll') lineColor = '#ef4444';
+            if (currSwing.structure === 'Higher High') lineColor = '#10b981';
+            else if (currSwing.structure === 'Higher Low') lineColor = '#3b82f6';
+            else if (currSwing.structure === 'Lower High') lineColor = '#f59e0b';
+            else if (currSwing.structure === 'Lower Low') lineColor = '#ef4444';
             
             const x0 = xScale(new Date(prevSwing.timestamp));
             const y0 = yScale(prevSwing.price);
@@ -275,19 +275,19 @@ function renderSwingsD3Enhanced(swings, chartData, overlay, xScale, yScale, opti
                 const emphasize = swing.isHigherTF;
                 label = emphasize ? swing.structure : swing.structure;
             } else {
-                label = swing.type === 'high' ? 'H' : 'L';
+                label = swing.type === 'high' ? 'High' : 'Low';
             }
         }
         if (!label) {
-            label = swing.type === 'high' ? 'H' : 'L';
+            label = swing.type === 'high' ? 'High' : 'Low';
         }
         
         // Get color
         let color = '#666';
-        if (swing.structure === 'HH' || swing.structure === 'hh') color = '#10b981';
-        else if (swing.structure === 'HL' || swing.structure === 'hl') color = '#3b82f6';
-        else if (swing.structure === 'LH' || swing.structure === 'lh') color = '#f59e0b';
-        else if (swing.structure === 'LL' || swing.structure === 'll') color = '#ef4444';
+        if (swing.structure === 'Higher High') color = '#10b981';
+        else if (swing.structure === 'Higher Low') color = '#3b82f6';
+        else if (swing.structure === 'Lower High') color = '#f59e0b';
+        else if (swing.structure === 'Lower Low') color = '#ef4444';
         else color = '#6b7280';
 
         // Draw swing label

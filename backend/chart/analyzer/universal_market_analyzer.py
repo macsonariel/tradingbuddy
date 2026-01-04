@@ -595,7 +595,7 @@ class UniversalMarketAnalyzer:
             if verbose:
                 logger.info(
                     f"   ✅ Complete - Trend: {tf_analysis.trend_direction} "
-                    f"({tf_analysis.trend_strength:.0f}/100), "
+                    f"({tf_analysis.trend_strength or 0.0:.0f}/100), "
                     f"Structure: {tf_analysis.structure_quality:.0f}/100"
                 )
 
@@ -774,7 +774,7 @@ class UniversalMarketAnalyzer:
         # Highest TF is leader
         leader = htf_analyses[0]
         leader_direction = leader.trend_direction
-        leader_strength = leader.trend_strength
+        leader_strength = leader.trend_strength or 0.0  # Default to 0 if None
         
         # Check agreement from other HTFs
         agreeing = 0
@@ -855,7 +855,7 @@ class UniversalMarketAnalyzer:
             if agrees:
                 agreeing += 1
                 # Normalize trend_strength (0-100) to 0-1
-                agreeing_strengths.append(tf_analysis.trend_strength / 100.0)
+                agreeing_strengths.append((tf_analysis.trend_strength or 0.0) / 100.0)
         
         # Alignment: fraction of LTFs that agree with the current TF direction
         alignment = agreeing / len(ltf_analyses)
@@ -916,7 +916,7 @@ class UniversalMarketAnalyzer:
         for i, tf_analysis in enumerate(htf_analyses):
             weight = 3.0 if i == 0 else 2.0  # Highest HTF gets most weight
             direction = tf_analysis.trend_direction
-            strength = tf_analysis.trend_strength / 100.0  # Normalize to 0-1
+            strength = (tf_analysis.trend_strength or 0.0) / 100.0  # Normalize to 0-1
 
             if direction not in direction_weights:
                 direction_weights[direction] = 0
@@ -930,7 +930,7 @@ class UniversalMarketAnalyzer:
         if current_tf:
             weight = 1.5
             direction = current_tf.trend_direction
-            strength = current_tf.trend_strength / 100.0
+            strength = (current_tf.trend_strength or 0.0) / 100.0
 
             if direction not in direction_weights:
                 direction_weights[direction] = 0
@@ -944,7 +944,7 @@ class UniversalMarketAnalyzer:
         for tf_analysis in ltf_analyses:
             weight = 1.0
             direction = tf_analysis.trend_direction
-            strength = tf_analysis.trend_strength / 100.0
+            strength = (tf_analysis.trend_strength or 0.0) / 100.0
 
             if direction not in direction_weights:
                 direction_weights[direction] = 0
@@ -1413,45 +1413,15 @@ class UniversalMarketAnalyzer:
             macro_lookback = self._get_macro_lookback_candles(tf)
             micro_lookback = self._get_micro_lookback_candles(tf)
 
-            # MACRO PERSPECTIVE: Overall/Big Picture
-            if macro_lookback and macro_lookback > 0:
-                macro_cutoff = max(0, total_candles - macro_lookback)
-                macro_swings = [
-                    s for s in (tf_analysis.swings or [])
-                    if isinstance(s, dict) and s.get('index', -1) >= macro_cutoff
-                ]
-                macro_phases = [
-                    p for p in (tf_analysis.phases or [])
-                    if isinstance(p, dict) and p.get('endIndex', -1) >= macro_cutoff
-                ]
+            # MACRO PERSPECTIVE removed — macro swings deprecated
+            tf_analysis.macro_trend_strength = None
+            tf_analysis.macro_trend_direction = None
+            tf_analysis.macro_structure_quality = None
 
-                try:
-                    # Calculate strength first, then use it for direction label consistency
-                    tf_analysis.macro_trend_strength = self._calculate_trend_strength(macro_phases)
-                    tf_analysis.macro_trend_direction = self._calculate_trend_direction(macro_swings, strength_score=tf_analysis.macro_trend_strength)
-                    tf_analysis.macro_structure_quality = self._calculate_structure_quality(macro_swings)
-                except Exception as e:
-                    logger.warning(f"Failed to compute macro metrics for {tf}: {e}")
-
-            # MICRO PERSPECTIVE: Session/Current Activity
-            if micro_lookback and micro_lookback > 0:
-                micro_cutoff = max(0, total_candles - micro_lookback)
-                micro_swings = [
-                    s for s in (tf_analysis.swings or [])
-                    if isinstance(s, dict) and s.get('index', -1) >= micro_cutoff
-                ]
-                micro_phases = [
-                    p for p in (tf_analysis.phases or [])
-                    if isinstance(p, dict) and p.get('endIndex', -1) >= micro_cutoff
-                ]
-
-                try:
-                    # Calculate strength first, then use it for direction label consistency
-                    tf_analysis.micro_trend_strength = self._calculate_trend_strength(micro_phases)
-                    tf_analysis.micro_trend_direction = self._calculate_trend_direction(micro_swings, strength_score=tf_analysis.micro_trend_strength)
-                    tf_analysis.micro_structure_quality = self._calculate_structure_quality(micro_swings)
-                except Exception as e:
-                    logger.warning(f"Failed to compute micro metrics for {tf}: {e}")
+            # MICRO PERSPECTIVE removed — micro swings deprecated
+            tf_analysis.micro_trend_strength = None
+            tf_analysis.micro_trend_direction = None
+            tf_analysis.micro_structure_quality = None
 
             # MOMENTUM SPIKE DETECTION: From last swing point
             # Measures directional pressure since the most recent swing
@@ -1520,7 +1490,7 @@ class UniversalMarketAnalyzer:
         current = analysis.get_current_timeframe()
         if current:
             print(f"\n📊 CURRENT TIMEFRAME ({analysis.current_timeframe}):")
-            print(f"   Trend: {current.trend_direction} ({current.trend_strength:.0f}/100)")
+            print(f"   Trend: {current.trend_direction} ({current.trend_strength or 0.0:.0f}/100)")
             print(f"   Structure Quality: {current.structure_quality:.0f}/100")
             print(f"   Swings: {current.swings_count}, Levels: {current.levels_count}, Events: {current.events_count}")
         
@@ -1570,7 +1540,7 @@ class UniversalMarketAnalyzer:
         current = analysis.get_current_timeframe()
         if current:
             lines.append(f"📊 CURRENT TIMEFRAME: {analysis.current_timeframe}")
-            lines.append(f"   Trend: {current.trend_direction} ({current.trend_strength:.0f}/100)")
+            lines.append(f"   Trend: {current.trend_direction} ({current.trend_strength or 0.0:.0f}/100)")
             lines.append(f"   Structure Quality: {current.structure_quality:.0f}/100")
             lines.append("")
         
@@ -1618,7 +1588,7 @@ class UniversalMarketAnalyzer:
             lines.append(
                 f"   {marker} {tf_analysis.timeframe:>4} | "
                 f"Trend: {tf_analysis.trend_direction:>8} | "
-                f"Strength: {tf_analysis.trend_strength:>3.0f}/100 | "
+                f"Strength: {tf_analysis.trend_strength or 0.0:>3.0f}/100 | "
                 f"Structure: {tf_analysis.structure_quality:>3.0f}/100 | "
                 f"Swings: {tf_analysis.swings_count:>3} | "
                 f"Levels: {tf_analysis.levels_count:>3}"

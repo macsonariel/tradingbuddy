@@ -318,7 +318,7 @@ class PhaseDetail:
     # Identity
     id: str
     timeframe: str
-    phase_type: str  # "uptrend", "downtrend", "ranging", "neutral"
+    phase_type: str  # "mark-up", "mark-down", "range", "neutral"
     
     # Time range
     start_timestamp: int
@@ -1290,22 +1290,22 @@ class DeepPhaseAnalyzer:
         """
         if event_type == "CHoCH" or event_type == "CHOCH":
             # CHoCH always significant - potential reversal
-            if phase_type == "uptrend" and direction == "bearish":
+            if (phase_type == "mark-up" or phase_type == "uptrend") and direction == "bearish":
                 return EventSignificance.REVERSAL_WARNING
-            elif phase_type == "downtrend" and direction == "bullish":
+            elif (phase_type == "mark-down" or phase_type == "downtrend") and direction == "bullish":
                 return EventSignificance.REVERSAL_WARNING
-            elif phase_type == "ranging":
+            elif phase_type == "range" or phase_type == "ranging":
                 return EventSignificance.PHASE_DEFINING
             return EventSignificance.PHASE_DEFINING
         
         elif event_type == "BOS":
             # BOS - continuation or counter-trend
-            if phase_type == "uptrend":
+            if phase_type == "mark-up" or phase_type == "uptrend":
                 if direction == "bullish":
                     return EventSignificance.CONTINUATION
                 else:
                     return EventSignificance.REVERSAL_WARNING
-            elif phase_type == "downtrend":
+            elif phase_type == "mark-down" or phase_type == "downtrend":
                 if direction == "bearish":
                     return EventSignificance.CONTINUATION
                 else:
@@ -1608,17 +1608,17 @@ class DeepPhaseAnalyzer:
         weights = {"current": 1.0}
         
         # Current phase contribution
-        if current_phase.phase_type == "uptrend":
+        if current_phase.phase_type == "mark-up" or current_phase.phase_type == "uptrend":
             bullish_score += current_phase.confidence * weights["current"]
-        elif current_phase.phase_type == "downtrend":
+        elif current_phase.phase_type == "mark-down" or current_phase.phase_type == "downtrend":
             bearish_score += current_phase.confidence * weights["current"]
         
         # HTF contributions (decreasing weight)
         weight = 0.8
         for tf, htf_phase in htf_context.items():
-            if htf_phase.phase_type == "uptrend":
+            if htf_phase.phase_type == "mark-up" or htf_phase.phase_type == "uptrend":
                 bullish_score += htf_phase.confidence * weight
-            elif htf_phase.phase_type == "downtrend":
+            elif htf_phase.phase_type == "mark-down" or htf_phase.phase_type == "downtrend":
                 bearish_score += htf_phase.confidence * weight
             weight *= 0.8
         

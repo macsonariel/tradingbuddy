@@ -45,8 +45,11 @@ const ADMIN_COLORS = {
         bearish: { fill: '#ffaa00', stroke: '#cc8800' }
     },
     phases: {
+        'mark-up': 'rgba(0, 255, 136, 0.25)',
         uptrend: 'rgba(0, 255, 136, 0.25)',
+        'mark-down': 'rgba(255, 68, 102, 0.25)',
         downtrend: 'rgba(255, 68, 102, 0.25)',
+        range: 'rgba(100, 180, 255, 0.25)',
         ranging: 'rgba(100, 180, 255, 0.25)',
         transition: 'rgba(180, 180, 180, 0.20)',
         unknown: 'rgba(150, 150, 150, 0.15)'
@@ -73,6 +76,26 @@ function normalizeTimestampAdmin(ts) {
     const parsed = Date.parse(ts);
     if (!isNaN(parsed)) return parsed;
     return NaN;
+}
+
+/**
+ * Helper: normalize phase name to match color keys (mark-up, mark-down, range)
+ */
+function normalizePhaseNameAdmin(phaseName) {
+    const normalized = (phaseName || '').toLowerCase().replace(/^phase\./, '');
+    const phaseMap = {
+        'mark-up': 'mark-up',
+        'markup': 'mark-up',
+        'uptrend': 'mark-up',
+        'mark-down': 'mark-down',
+        'markdown': 'mark-down',
+        'downtrend': 'mark-down',
+        'range': 'range',
+        'ranging': 'range',
+        'transition': 'transition',
+        'unknown': 'unknown'
+    };
+    return phaseMap[normalized] || 'transition';
 }
 
 /**
@@ -114,7 +137,7 @@ function renderPhaseRectanglesAdmin(group, phases, xScale, yScale) {
 
     phases.forEach((phase, index) => {
         const rawPhase = (phase.label || phase.phase || '').toString();
-        const phaseName = rawPhase.replace(/^Phase\./, '').toLowerCase();
+        const phaseName = normalizePhaseNameAdmin(rawPhase);
 
         const startMs = normalizeTimestampAdmin(phase.start_timestamp);
         if (isNaN(startMs)) {

@@ -105,64 +105,7 @@ async function detectSwingStructure(chartData, timeframe, isHigherTF = false, se
     }
 }
 
-/**
- * LEGACY: Detect macro swing structure from chart data using Python backend
- * 
- * ⚠️ DEPRECATED: Use detectSwingStructure() with universal structure pipeline instead.
- * This function uses the old macro_swing_scanner which is being phased out.
- * 
- * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
- * @param {string} timeframe - Current timeframe (1m, 5m, 1h, etc.)
- * @param {boolean} isHigherTF - Whether this is a higher timeframe (for uppercase labels)
- * @param {number} sensitivityFactor - Optional sensitivity multiplier (default: 1.0)
- * @returns {Promise<Array>} Array of macro swing objects with structure, BOS, CHOCH markers
- * @deprecated Use detectSwingStructure() instead
- */
-async function detectMacroSwingStructure(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
-    try {
-        const response = await fetch(`${INDICATORS_API_BASE}/macro-swing-detection`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                chartData: {
-                    x: chartData.x,
-                    open: chartData.open,
-                    high: chartData.high,
-                    low: chartData.low,
-                    close: chartData.close,
-                    volume: chartData.volume || []
-                },
-                timeframe: timeframe,
-                isHigherTF: isHigherTF,
-                sensitivityFactor: sensitivityFactor
-            })
-        });
-
-        if (!response.ok) {
-            const error = await response.json();
-            throw new Error(`Macro swing detection failed: ${error.detail || response.statusText}`);
-        }
-
-        const swings = await response.json();
-        
-        // Convert ISO timestamp strings back to Date objects if needed
-        return swings.map(swing => {
-            if (typeof swing.timestamp === 'string') {
-                swing.timestamp = new Date(swing.timestamp);
-            }
-            return swing;
-        });
-    } catch (error) {
-        console.error('❌ Error detecting macro swings:', error);
-        // Provide more helpful error message for connection issues
-        if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
-        }
-        throw error;
-    }
-}
+// Macro swing legacy API removed — use detectSwingStructure() instead
 
 /**
  * Detect market phases from swing points using Python backend
@@ -915,64 +858,7 @@ async function detectSupplyDemandConcept(chartData, options = {}) {
     }
 }
 
-/**
- * LEGACY: Detect micro swing structure from chart data using Python backend
- * 
- * ⚠️ DEPRECATED: Use detectSwingStructure() with universal structure pipeline instead.
- * This function uses the old micro_swing_scanner which is being phased out.
- * 
- * @param {Object} chartData - Chart data with x, open, high, low, close, volume arrays
- * @param {string} timeframe - Current timeframe (1m, 5m, 1h, etc.)
- * @param {boolean} isHigherTF - Whether this is a higher timeframe (for uppercase labels)
- * @param {number} sensitivityFactor - Optional sensitivity multiplier (default: 1.0)
- * @returns {Promise<Array>} Array of micro swing objects with structure, BOS, CHOCH markers
- * @deprecated Use detectSwingStructure() instead
- */
-async function detectMicroSwingStructure(chartData, timeframe, isHigherTF = false, sensitivityFactor = 1.0) {
-    try {
-        const response = await fetch(`${INDICATORS_API_BASE}/micro-swing-detection`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-                chartData: {
-                    x: chartData.x,
-                    open: chartData.open,
-                    high: chartData.high,
-                    low: chartData.low,
-                    close: chartData.close,
-                    volume: chartData.volume || []
-                },
-                timeframe: timeframe,
-                isHigherTF: isHigherTF,
-                sensitivityFactor: sensitivityFactor
-            })
-        });
-
-        if (!response.ok) {
-            const error = await response.json();
-            throw new Error(`Micro swing detection failed: ${error.detail || response.statusText}`);
-        }
-
-        const swings = await response.json();
-        
-        // Convert ISO timestamp strings back to Date objects if needed
-        return swings.map(swing => {
-            if (typeof swing.timestamp === 'string') {
-                swing.timestamp = new Date(swing.timestamp);
-            }
-            return swing;
-        });
-    } catch (error) {
-        console.error('❌ Error detecting micro swings:', error);
-        // Provide more helpful error message for connection issues
-        if (error.message && error.message.includes('Failed to fetch')) {
-            throw new Error('Cannot connect to backend server. Please make sure the backend server is running on http://localhost:8000. Start it with: .\\start_backend.ps1');
-        }
-        throw error;
-    }
-}
+// Micro swing legacy API removed — use detectSwingStructure() instead
 
 /**
  * Check if indicators API is available
@@ -1164,8 +1050,11 @@ function narrateMarketAnalysis(analysis) {
     
     // === OPENING - Current State ===
     const phaseDescriptions = {
-        'uptrend': 'in an active uptrend',
-        'downtrend': 'in an active downtrend', 
+        'mark-up': 'in an active mark-up phase',
+        'mark-down': 'in an active mark-down phase', 
+        'range': 'consolidating in a range',
+        'uptrend': 'in an active mark-up phase',
+        'downtrend': 'in an active mark-down phase', 
         'ranging': 'consolidating in a range',
         'unknown': 'in an undefined market structure'
     };
@@ -1265,8 +1154,8 @@ function narrateMarketAnalysis(analysis) {
         const htfTrends = htfPhases.map(([tf, p]) => `${tf}: ${p.phase_type}`).join(', ');
         
         let htfNarrative = '';
-        const bullishHTF = htfPhases.filter(([_, p]) => p.phase_type === 'uptrend').length;
-        const bearishHTF = htfPhases.filter(([_, p]) => p.phase_type === 'downtrend').length;
+        const bullishHTF = htfPhases.filter(([_, p]) => p.phase_type === 'mark-up' || p.phase_type === 'uptrend').length;
+        const bearishHTF = htfPhases.filter(([_, p]) => p.phase_type === 'mark-down' || p.phase_type === 'downtrend').length;
         
         if (parseInt(alignment) >= 70) {
             htfNarrative = `✅ **Strong HTF Alignment (${alignment}%):** Higher timeframes confirm the current direction. This adds conviction to trades in the ${bias} direction.`;
@@ -1327,10 +1216,10 @@ function narrateMarketAnalysis(analysis) {
         if (lastLTF) {
             if (lastLTF.phase_type === phase.phase_type) {
                 ltfNarrative += ` ✅ The lower timeframe confirms the ${tf} ${phase.phase_type}.`;
-            } else if ((phase.phase_type === 'uptrend' && lastLTF.phase_type === 'downtrend') ||
-                       (phase.phase_type === 'downtrend' && lastLTF.phase_type === 'uptrend')) {
+            } else if ((phase.phase_type === 'mark-up' || phase.phase_type === 'uptrend') && (lastLTF.phase_type === 'mark-down' || lastLTF.phase_type === 'downtrend') ||
+                       (phase.phase_type === 'mark-down' || phase.phase_type === 'downtrend') && (lastLTF.phase_type === 'mark-up' || lastLTF.phase_type === 'uptrend')) {
                 ltfNarrative += ` ⚠️ The lower timeframe is showing counter-trend movement - potential pullback in progress.`;
-            } else if (lastLTF.phase_type === 'ranging') {
+            } else if (lastLTF.phase_type === 'range' || lastLTF.phase_type === 'ranging') {
                 ltfNarrative += ` ⏸️ The lower timeframe is consolidating - wait for a breakout before entering.`;
             }
         }
@@ -1446,27 +1335,27 @@ function narrateMarketAnalysis(analysis) {
     const moreReversals = reversalWarnings > continuation;
     const goodAlignment = parseInt(alignment) >= 50;
     
-    if (phase.phase_type === 'uptrend') {
+    if (phase.phase_type === 'mark-up' || phase.phase_type === 'uptrend') {
         if (hasStrongTrend && hasGoodIntegrity && !moreReversals && goodAlignment) {
-            actionSummary = `🎯 **ACTION:** Strong uptrend conditions. Look for LONG entries on pullbacks to the 20/50 EMA or recent swing lows. Target: Next resistance or swing high.`;
+            actionSummary = `🎯 **ACTION:** Strong mark-up conditions. Look for LONG entries on pullbacks to the 20/50 EMA or recent swing lows. Target: Next resistance or swing high.`;
         } else if (moreReversals) {
-            actionSummary = `⏸️ **ACTION:** Uptrend showing weakness. Avoid new longs. Consider taking profits on existing positions. Watch for trend reversal confirmation.`;
+            actionSummary = `⏸️ **ACTION:** Mark-up showing weakness. Avoid new longs. Consider taking profits on existing positions. Watch for trend reversal confirmation.`;
         } else {
-            actionSummary = `👀 **ACTION:** Uptrend present but conditions mixed. Wait for cleaner setups or trade with reduced size.`;
+            actionSummary = `👀 **ACTION:** Mark-up present but conditions mixed. Wait for cleaner setups or trade with reduced size.`;
         }
-    } else if (phase.phase_type === 'downtrend') {
+    } else if (phase.phase_type === 'mark-down' || phase.phase_type === 'downtrend') {
         if (hasStrongTrend && hasGoodIntegrity && !moreReversals && goodAlignment) {
-            actionSummary = `🎯 **ACTION:** Strong downtrend conditions. Look for SHORT entries on rallies to the 20/50 EMA or recent swing highs. Target: Next support or swing low.`;
+            actionSummary = `🎯 **ACTION:** Strong mark-down conditions. Look for SHORT entries on rallies to the 20/50 EMA or recent swing highs. Target: Next support or swing low.`;
         } else if (moreReversals) {
-            actionSummary = `⏸️ **ACTION:** Downtrend showing weakness. Avoid new shorts. Consider taking profits on existing positions. Watch for trend reversal confirmation.`;
+            actionSummary = `⏸️ **ACTION:** Mark-down showing weakness. Avoid new shorts. Consider taking profits on existing positions. Watch for trend reversal confirmation.`;
         } else {
-            actionSummary = `👀 **ACTION:** Downtrend present but conditions mixed. Wait for cleaner setups or trade with reduced size.`;
+            actionSummary = `👀 **ACTION:** Mark-down present but conditions mixed. Wait for cleaner setups or trade with reduced size.`;
         }
-    } else if (phase.phase_type === 'ranging') {
+    } else if (phase.phase_type === 'range' || phase.phase_type === 'ranging') {
         if (hasGoodIntegrity) {
             actionSummary = `🎯 **ACTION:** Well-defined range. Consider range-trading: BUY at support, SELL at resistance. Set tight stops outside the range for breakout protection.`;
         } else {
-            actionSummary = `⏸️ **ACTION:** Choppy ranging conditions. Best to stay flat or trade very small until a clear direction emerges.`;
+            actionSummary = `⏸️ **ACTION:** Choppy range conditions. Best to stay flat or trade very small until a clear direction emerges.`;
         }
     } else {
         actionSummary = `⏸️ **ACTION:** Market structure unclear. Stay flat and wait for clearer conditions.`;
@@ -1569,9 +1458,9 @@ function narrateMarketAnalysis(analysis) {
         
         // Action recommendation
         action: {
-            type: phase.phase_type === 'uptrend' ? (moreReversals ? 'wait' : 'long') :
-                  phase.phase_type === 'downtrend' ? (moreReversals ? 'wait' : 'short') :
-                  phase.phase_type === 'ranging' ? 'range' : 'wait',
+            type: (phase.phase_type === 'mark-up' || phase.phase_type === 'uptrend') ? (moreReversals ? 'wait' : 'long') :
+                  (phase.phase_type === 'mark-down' || phase.phase_type === 'downtrend') ? (moreReversals ? 'wait' : 'short') :
+                  (phase.phase_type === 'range' || phase.phase_type === 'ranging') ? 'range' : 'wait',
             summary: actionSummary,
             has_strong_trend: hasStrongTrend,
             has_good_integrity: hasGoodIntegrity,
@@ -1801,8 +1690,6 @@ function narrateStructureEvent(event, marketContext = {}, mode = 'full') {
 if (typeof window !== 'undefined') {
     window.evaluateSwingsWithQuality = evaluateSwingsWithQuality;
     window.detectSwingStructure = detectSwingStructure;
-    window.detectMacroSwingStructure = detectMacroSwingStructure;
-    window.detectMicroSwingStructure = detectMicroSwingStructure;
     window.detectMarketPhases = detectMarketPhases;
     window.detectMomentum = detectMomentum;
     window.calculateMomentum = calculateMomentum;

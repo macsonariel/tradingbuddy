@@ -22,6 +22,9 @@ from backend.chart.scanners.indicators.momentum_indicator import calculate_momen
 from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
 from backend.chart.scanners.indicators.volatility_indicator import calculate_volatility_analysis, VolatilityConfig
 from backend.chart.scanners.indicators.volume_indicator import calculate_volume_analysis, VolumeConfig
+from backend.chart.scanners.universal_structure.phase_analyzer import analyze_events, PhaseAnalyzerConfig
+from backend.chart.scanners.universal_structure.event_scanner import process_scanner_output, EventScannerConfig
+# from backend.chart.scanners.key_levels_structure.key_levels import detect_key_levels # Assuming this exists or similar
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +112,80 @@ def aggregate_market_analysis(
     except Exception as e:
         logger.error(f"Error detecting swings: {e}")
         analysis["analysis"]["swings"] = {"error": str(e)}
+        swings = []
+
+    # 1.5 Detect Events (Structure Breaks)
+    logger.info("Detecting structure events...")
+    try:
+        # Wrap swings in timeframe dict as expected by EventScanner
+        swings_by_tf = {config.timeframe: swings}
+        
+        # Detect events
+        raw_events = process_scanner_output(swings_by_tf)
+        
+        # Categorize events
+        structure_breaks = [e for e in raw_events if e.event_type in ["BOS", "CHoCH", "BOS_PENDING", "CHoCH_PENDING"]]
+        
+        analysis["analysis"]["events"] = {
+            "has_structure_break": len(structure_breaks) > 0,
+            "has_range_break_attempt": False,
+            "has_momentum_shift": False,
+            "recent_events": {
+                "structure_breaks": [e.to_dict() for e in structure_breaks],
+                "range_break_attempts": [] # Placeholder
+            },
+            "all_events_count": {
+                "structure_breaks": len(structure_breaks),
+                "range_break_attempts": 0,
+                "momentum_shifts": 0,
+                "range_states": 0
+            }
+        }
+    except Exception as e:
+        logger.error(f"Error detecting events: {e}")
+        analysis["analysis"]["events"] = {"error": str(e)}
+        raw_events = []
+        swings_by_tf = {config.timeframe: swings}
+
+    # 1.6 Detect Phases (relies on events)
+    logger.info("Detecting market phases...")
+    try:
+        # Use simple config for singular timeframe
+        phase_config = PhaseAnalyzerConfig(
+            use_timeframe_scaling=False,
+            lookback_window=10
+        )
+        
+        # Run analyzer
+        phase_analyzer = analyze_events(
+            raw_events, 
+            config=phase_config,
+            swings_by_tf=swings_by_tf
+        )
+        
+        # Get current phase
+        current_phase = phase_analyzer.get_current_phase(config.timeframe)
+        
+        # Get recent history
+        # Accessing protected member _phases for history if public API unavailable, 
+        # but preferably use public methods if available. The file outline showed phases_history not explicitly.
+        # Let's try to stick to what we know exists or return simplified structure.
+        
+        if current_phase:
+            phase_dict = current_phase.to_dict()
+        else:
+            phase_dict = None
+            
+        analysis["analysis"]["phases"] = {
+            "current": phase_dict,
+            "recent": [] # Simplified for now
+        }
+        
+    except Exception as e:
+        logger.error(f"Error detecting phases: {e}")
+        analysis["analysis"]["phases"] = {"error": str(e)}
+
+    # 2. Calculate Momentum
     
     # 2. Calculate Momentum
     try:
@@ -379,15 +456,15 @@ def generate_detailed_market_insights(
     swing_summary = swings.get("summary", {})
     
     recent_swings = swings.get("recent", [])
-    recent_macro_highs = [s for s in recent_swings if s.get("type") == "high" and s.get("swingType") == "macro"]
-    recent_macro_lows = [s for s in recent_swings if s.get("type") == "low" and s.get("swingType") == "macro"]
+    recent_highs = [s for s in recent_swings if s.get("type") == "high"]
+    recent_lows = [s for s in recent_swings if s.get("type") == "low"]
     
     # Analyze swing progression
     swing_structure = "neutral"
-    if len(recent_macro_highs) >= 2 and len(recent_macro_lows) >= 2:
+    if len(recent_highs) >= 2 and len(recent_lows) >= 2:
         # Check for Higher Highs and Higher Lows (bullish) or Lower Highs and Lower Lows (bearish)
-        highs_sorted = sorted(recent_macro_highs, key=lambda x: x.get("index", 0))
-        lows_sorted = sorted(recent_macro_lows, key=lambda x: x.get("index", 0))
+        highs_sorted = sorted(recent_highs, key=lambda x: x.get("index", 0))
+        lows_sorted = sorted(recent_lows, key=lambda x: x.get("index", 0))
         
         if len(highs_sorted) >= 2 and len(lows_sorted) >= 2:
             recent_high_price = highs_sorted[-1].get("price", 0)
@@ -404,8 +481,8 @@ def generate_detailed_market_insights(
         "swing_structure": swing_structure,
         "recent_bos_count": swing_summary.get("recent_bos", 0),
         "recent_choch_count": swing_summary.get("recent_choch", 0),
-        "macro_highs_count": swing_summary.get("macro_highs", 0),
-        "macro_lows_count": swing_summary.get("macro_lows", 0),
+                "highs_count": swing_summary.get("highs", 0),
+                "lows_count": swing_summary.get("lows", 0),
         "structure_break_imminent": swing_summary.get("recent_bos", 0) > 0 or swing_summary.get("recent_choch", 0) > 0
     }
     

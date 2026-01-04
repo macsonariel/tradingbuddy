@@ -6,13 +6,13 @@ sys.path.insert(0, 'c:/Users/moeme/repos/tradingbuddy')
 from backend.chart.scanners.universal_structure.phase_analyzer import PhaseAnalyzer, PhaseAnalyzerConfig
 from backend.chart.scanners.universal_structure import detect_swing_structure
 from backend.chart.scanners.universal_structure.swing_resolver import SwingResolver, SwingResolverConfig
-from backend import data_fetcher
+from backend.chart import chart_data_fetcher
 import asyncio
 
 async def test_direct():
     # Fetch data
     tf = '15m'
-    ohlcv = await data_fetcher.fetch_ohlcv_data(
+    ohlcv = await chart_data_fetcher.fetch_ohlcv_data(
         symbol="BTCUSDT",
         timeframe=tf,
         lookback=400,

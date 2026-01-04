@@ -8,10 +8,13 @@ Backend API for Trading Buddy using FastAPI.
 backend/
 ├── __init__.py
 ├── main.py                 # Main FastAPI application
-├── dummy_analysis.py       # Mock market analysis functions
+├── chart/
+│   └── chart_data_fetcher.py  # Market data fetching (Binance, Yahoo)
 ├── api/
 │   ├── __init__.py
-│   └── chart_analysis.py  # Chart analysis endpoints (highs/lows detection)
+│   ├── chart_data.py       # Chart data endpoints
+│   ├── indicators_api.py   # Technical indicators endpoints
+│   └── zones_api.py        # Supply/demand zones endpoints
 └── README.md
 ```
 
@@ -37,22 +40,22 @@ uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 ### Health Check
 - `GET /api/health` - Health check endpoint
 
-### Market Analysis
-- `GET /api/analyze?symbol=XAUUSD&style=intraday&concept=SMC` - Full market analysis
+### Chart Data
+- `GET /api/chart/ohlcv?symbol=BTCUSDT&timeframe=1h&lookback=100` - Fetch OHLCV data from Binance
+- `GET /api/chart/highs-lows?symbol=BTCUSDT&timeframe=1h&lookback=100` - Get major highs and lows
 
-### Chart Analysis
-- `GET /api/chart/highs-lows?symbol=XAUUSD&timeframe=1h&lookback=100` - Get major highs and lows for drawing horizontal lines
+## Data Sources
 
-## Usage
-
-The backend serves mock market analysis data. The `chart_analysis.py` module detects swing highs and lows from OHLCV data and returns major support/resistance levels that can be drawn as horizontal lines on the TradingView chart.
+The backend fetches real market data from:
+- **Binance** (default) - Free API, no key required for crypto pairs (BTCUSDT, ETHUSDT, etc.)
+- **Yahoo Finance** - Stocks, forex, and crypto
 
 ## Development
 
 All Python files are organized in the `backend/` directory:
 - `main.py` - FastAPI app entry point
-- `dummy_analysis.py` - Mock data generation
-- `api/chart_analysis.py` - Chart-specific analysis endpoints
+- `chart/chart_data_fetcher.py` - Real-time market data fetching
+- `api/` - API route handlers
 
 
 

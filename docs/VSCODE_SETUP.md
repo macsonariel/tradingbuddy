@@ -280,7 +280,7 @@ Open multiple terminals for backend and frontend:
    ```
    If port is in use, change port in `backend/main.py`:
    ```python
-   uvicorn.run(app, host="0.0.0.0", port=8001)
+   uvicorn.run(app, host="0.0.0.0", port=8000)
    ```
 
 ### Frontend can't connect to backend

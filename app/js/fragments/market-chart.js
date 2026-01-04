@@ -13,12 +13,12 @@ function initializeRenderSystem() {
 
 function createChartNarrator(config = {}, opts = {}) {
     return {
-        init: async () => {},
-        enable: () => {},
-        disable: () => {},
+        init: async () => { },
+        enable: () => { },
+        disable: () => { },
         isEnabled: () => false,
-        loadAnalysis: async () => {},
-        updateScales: () => {},
+        loadAnalysis: async () => { },
+        updateScales: () => { },
     };
 }
 
@@ -51,7 +51,6 @@ let chartData = {
 
 // Store detected swings
 let detectedSwings = [];
-let detectedMacroSwings = [];
 
 // Store detected phases
 let detectedPhases = [];
@@ -64,8 +63,6 @@ window.universalStructureData = null;  // Make it accessible to other modules
 const renderStates = {
     narrator: true,   // Narrator toggle - ENABLED
     swings: true,     // ENABLED
-    macroSwings: true,  // ENABLED
-    microSwings: true,  // ENABLED
     volatility: true,   // ENABLED
     momentum: true,     // ENABLED
     volume: true,       // ENABLED
@@ -176,25 +173,6 @@ const htfOptionsMap = {
 // Track current selected HTF index (0, 1, or 2)
 let selectedHtfIndex = 0;
 
-// Macro swing timeframe mapping (current TF → higher TF for macro swings)
-const macroSwingTimeframeMap = {
-    '5m': '15m',
-    '15m': '1h',
-    '1h': '4h',
-    '4h': '1d',
-    '1d': '1w',
-    '1w': '1M'
-};
-
-/**
- * Get the higher timeframe for macro swing detection
- * @param {string} currentTF - Current timeframe
- * @returns {string|null} Higher timeframe or null if none
- */
-function getMacroSwingTimeframe(currentTF) {
-    return macroSwingTimeframeMap[currentTF] || null;
-}
-
 /**
  * Get available HTF options for current timeframe
  * @param {string} currentTF - Current timeframe
@@ -219,23 +197,23 @@ function getSelectedHTF() {
 
 /**
  * Update the phase sparkline SVG to show the current trend direction
- * @param {string} direction - 'uptrend', 'downtrend', or 'ranging'
+ * @param {string} direction - 'mark-up', 'mark-down', or 'range'
  */
 function updatePhaseSparkline(direction) {
     const svg = document.getElementById('phaseSparkline');
     if (!svg) return;
-    
+
     // Hide all patterns first
     svg.querySelectorAll('.sparkline-area, .sparkline-line').forEach(el => {
         el.style.display = 'none';
     });
-    
-    // Show the appropriate pattern
-    if (direction === 'uptrend') {
+
+    // Show the appropriate pattern (use CSS class names for SVG elements)
+    if (direction === 'mark-up' || direction === 'uptrend') {
         svg.querySelectorAll('.uptrend').forEach(el => el.style.display = '');
-    } else if (direction === 'downtrend') {
+    } else if (direction === 'mark-down' || direction === 'downtrend') {
         svg.querySelectorAll('.downtrend').forEach(el => el.style.display = '');
-    } else if (direction === 'ranging') {
+    } else if (direction === 'range' || direction === 'ranging') {
         svg.querySelectorAll('.ranging').forEach(el => el.style.display = '');
     } else {
         // Default to uptrend if unknown
@@ -251,20 +229,20 @@ function updatePhaseSparkline(direction) {
 function updateEventSparkline(eventType, direction) {
     const svg = document.getElementById('eventSparkline');
     if (!svg) return;
-    
+
     // Hide all patterns first
     svg.querySelectorAll('.sparkline-area, .sparkline-line, .sparkline-level').forEach(el => {
         el.style.display = 'none';
     });
-    
+
     // Determine which pattern to show
     const patternClass = `${eventType}-${direction}`;
-    
+
     // Show the appropriate pattern
     svg.querySelectorAll(`.${patternClass}`).forEach(el => {
         el.style.display = '';
     });
-    
+
     // If no specific pattern found, show a default based on direction
     if (svg.querySelectorAll(`.${patternClass}`).length === 0) {
         if (direction === 'bullish') {
@@ -286,12 +264,12 @@ function updateEventSparkline(eventType, direction) {
 function updateSwingSparkline(swingType) {
     const svg = document.getElementById('swingSparkline');
     if (!svg) return;
-    
+
     // Hide all patterns first
     svg.querySelectorAll('.sparkline-area, .sparkline-line, .sparkline-point').forEach(el => {
         el.style.display = 'none';
     });
-    
+
     // Show the appropriate pattern
     const patternClass = `swing-${swingType}`;
     svg.querySelectorAll(`.${patternClass}`).forEach(el => {
@@ -318,15 +296,15 @@ let currentPriceLine = null; // Current price line element
  */
 function updateYAxisFromVisibleCandles(data) {
     if (!baseYScale || !baseXScale || !data || data.length === 0) return;
-    
+
     // Get the visible time range from the current x-axis domain
     const visibleTimeRange = baseXScale.domain();
-    
+
     // Filter data to only include candles within the visible x-axis range
-    const visibleData = data.filter(d => 
+    const visibleData = data.filter(d =>
         d.timestamp >= visibleTimeRange[0] && d.timestamp <= visibleTimeRange[1]
     );
-    
+
     if (visibleData.length === 0) {
         // Fallback to all data if no visible candles
         const minPrice = d3.min(data, d => d.low);
@@ -345,21 +323,21 @@ function updateYAxisFromVisibleCandles(data) {
         const minPrice = d3.min(visibleData, d => d.low);
         const maxPrice = d3.max(visibleData, d => d.high);
         const priceRange = maxPrice - minPrice;
-        
+
         // Calculate domain so visible price data occupies 90% of chart height
         const domainRange = priceRange / 0.9;
-        
+
         // Center the price data in the domain, leaving 5% space at top and bottom
         const priceCenter = (maxPrice + minPrice) / 2;
         const domainMin = priceCenter - domainRange / 2;
         const domainMax = priceCenter + domainRange / 2;
-        
+
         baseYScale.domain([
             Math.max(0, domainMin), // Don't go below 0 for price
             domainMax
         ]);
     }
-    
+
     // Update yScale reference
     yScale = baseYScale;
 }
@@ -372,27 +350,27 @@ function setDefaultChartView(data) {
     if (!baseYScale.range() || baseYScale.range().length === 0) {
         baseYScale.range([chartHeight, 0]);
     }
-    
+
     // For x-axis: zoom in 3x and leave 10% space on the right
     const fullTimeExtent = d3.extent(data, d => d.timestamp);
     const fullTimeRange = fullTimeExtent[1].getTime() - fullTimeExtent[0].getTime();
-    
+
     // Zoom in 3x (show 1/3 = 33.33% of full range)
     const zoomedTimeRange = fullTimeRange / 3;
-    
+
     // Position so last candle has 10% space on the right
     const rightEdge = fullTimeExtent[1].getTime(); // Last candle time
     const adjustedRightEdge = rightEdge + (zoomedTimeRange * 0.1);
     const adjustedLeftEdge = adjustedRightEdge - (zoomedTimeRange * 1.1);
-    
+
     baseXScale.domain([
         new Date(adjustedLeftEdge),
         new Date(adjustedRightEdge)
     ]);
-    
+
     // For y-axis: zoom to show price data of VISIBLE candles using 90% of available chart height
     updateYAxisFromVisibleCandles(data);
-    
+
     // Update scales
     xScale = baseXScale;
     yScale = baseYScale;
@@ -581,16 +559,16 @@ async function initMarketChart() {
         await initializeChart();
         await waitForIndicatorsAPI();
         setupEventListeners();
-        
+
         // Note: MarketNarrator is initialized from dashboard level, not here
         // The chart fragment just updates the narrator when data changes
-        
-            // Collect and export swings for multiple timeframes when chart loads
-            try {
-                collectAndExportSwings();
-            } catch (e) {
-                console.warn('collectAndExportSwings failed at init:', e);
-            }
+
+        // Collect and export swings for multiple timeframes when chart loads
+        try {
+            collectAndExportSwings();
+        } catch (e) {
+            console.warn('collectAndExportSwings failed at init:', e);
+        }
     } catch (error) {
         console.error('Failed to initialize market chart:', error);
         // Ensure loading overlay is not left hanging
@@ -599,7 +577,7 @@ async function initMarketChart() {
         } catch (_) {
             // ignore
         }
-        
+
         // Show error message to user
         const loading = document.getElementById('loadingOverlay');
         if (loading) {
@@ -658,48 +636,60 @@ async function initMarketChart() {
 function updateChartDimensions() {
     const container = d3.select('#candlestickChart').node();
     if (!container) return false;
-    
+
     const parentContainer = container.parentElement;
     if (!parentContainer) return false;
-    
+
     const newWidth = parentContainer.clientWidth;
     const newHeight = parentContainer.clientHeight;
-    
+
     // Skip if dimensions haven't changed or are invalid
     if (!newWidth || !newHeight || newWidth === 0 || newHeight === 0) return false;
     if (newWidth === width && newHeight === height) return false;
-    
+
     console.log(`📐 Updating chart dimensions: ${width}x${height} → ${newWidth}x${newHeight}`);
-    
+
     // Update global dimensions
     width = newWidth;
     height = newHeight;
     chartWidth = width - margin.left - margin.right;
     chartHeight = height - margin.top - margin.bottom;
-    
+
     // Update SVG size
     svg.attr('width', width).attr('height', height);
-    
+
     // Update clip path
     svg.select('#chart-clip rect')
         .attr('width', chartWidth)
         .attr('height', chartHeight);
-    
+
     // Update zoom-panel-area
     svg.select('.zoom-panel-area')
         .attr('width', chartWidth)
         .attr('height', chartHeight + 60);
-    
+
+    // Update y-axis zoom area position and size
+    svg.select('.y-axis-zoom-area')
+        .attr('x', chartWidth + margin.left)
+        .attr('y', margin.top)
+        .attr('height', chartHeight);
+
+    // Update x-axis zoom area position and size
+    svg.select('.x-axis-zoom-area')
+        .attr('x', margin.left)
+        .attr('y', chartHeight + margin.top - 10)
+        .attr('width', chartWidth);
+
     // Update scales ranges (preserve domains for current view)
     if (baseXScale) baseXScale.range([0, chartWidth]);
     if (baseYScale) baseYScale.range([chartHeight, 0]);
     if (xScale) xScale.range([0, chartWidth]);
     if (yScale) yScale.range([chartHeight, 0]);
-    
+
     // Update axis positions
     if (xAxis) xAxis.attr('transform', `translate(0,${chartHeight})`);
     if (yAxis) yAxis.attr('transform', `translate(${chartWidth + 8},0)`);
-    
+
     return true;
 }
 
@@ -708,37 +698,37 @@ function updateChartDimensions() {
  */
 async function initializeChart() {
     console.log('Starting chart initialization...');
-    
+
     // Initialize zoom transform now that D3 is available
     if (currentZoomTransform === null && typeof d3 !== 'undefined') {
         currentZoomTransform = d3.zoomIdentity;
     }
-    
+
     // Get container dimensions
     const container = d3.select('#candlestickChart').node();
     if (!container) {
         throw new Error('Chart container #candlestickChart not found');
     }
     console.log('Chart container found:', container);
-    
+
     const parentContainer = container.parentElement;
     if (!parentContainer) {
         throw new Error('Chart parent container not found');
     }
     console.log('Parent container found:', parentContainer);
-    
+
     width = parentContainer.clientWidth;
     height = parentContainer.clientHeight;
-    
+
     console.log(`Container dimensions: ${width}x${height}`);
-    
+
     if (!width || !height || width === 0 || height === 0) {
         throw new Error(`Invalid container dimensions: ${width}x${height}. Container may not be visible or properly sized.`);
     }
-    
+
     chartWidth = width - margin.left - margin.right;
     chartHeight = height - margin.top - margin.bottom;
-    
+
     console.log(`Chart dimensions: ${chartWidth}x${chartHeight}`);
 
     // Create SVG with crisp rendering
@@ -757,10 +747,10 @@ async function initializeChart() {
     // Create base scales (these never change - used for zoom rescaling)
     baseXScale = d3.scaleTime()
         .range([0, chartWidth]);
-    
+
     baseYScale = d3.scaleLinear()
         .range([chartHeight, 0]);
-    
+
     // Create working scales (these are the transformed versions)
     xScale = baseXScale.copy();
     yScale = baseYScale.copy();
@@ -776,12 +766,12 @@ async function initializeChart() {
         .attr('y', 0)
         .attr('width', chartWidth)
         .attr('height', chartHeight);
-    
+
     // Create axes
     xAxis = g.append('g')
         .attr('class', 'x-axis')
         .attr('transform', `translate(0,${chartHeight})`);
-    
+
     // Position y-axis on the right side
     yAxis = g.append('g')
         .attr('class', 'y-axis')
@@ -798,7 +788,7 @@ async function initializeChart() {
         .attr('fill', 'transparent')
         .style('pointer-events', 'all') // Enable interactions
         .style('cursor', 'grab') // Show grab cursor
-        .on('mousedown', function(event) {
+        .on('mousedown', function (event) {
             // Store initial state when drag starts
             // Get mouse position relative to the SVG
             const svgRect = svg.node().getBoundingClientRect();
@@ -808,12 +798,12 @@ async function initializeChart() {
             chartDragStartYDomain = baseYScale.domain().slice(); // Copy array
             zoomPanelArea.style('cursor', 'grabbing'); // Change cursor during drag
         })
-        .on('mousemove', function(event) {
+        .on('mousemove', function (event) {
             // Get mouse position relative to the SVG
             const svgRect = svg.node().getBoundingClientRect();
             const currentX = event.clientX - svgRect.left - margin.left;
             const currentY = event.clientY - svgRect.top - margin.top;
-            
+
             // Update crosshair position (always, even during panning)
             if (currentX >= 0 && currentX <= chartWidth && currentY >= 0 && currentY <= chartHeight) {
                 // Update vertical line (follows mouse X) with half-pixel alignment for crisp rendering
@@ -823,7 +813,7 @@ async function initializeChart() {
                     .attr('y1', 0)
                     .attr('y2', chartHeight)
                     .style('display', 'block');
-                
+
                 // Update horizontal line (follows mouse Y) with half-pixel alignment for crisp rendering
                 crosshairHorizontal
                     .attr('x1', 0)
@@ -836,36 +826,36 @@ async function initializeChart() {
                 crosshairVertical.style('display', 'none');
                 crosshairHorizontal.style('display', 'none');
             }
-            
+
             // Handle panning if mouse button is pressed
-            if (event.buttons === 1 && chartDragStartX !== null && chartDragStartY !== null && 
+            if (event.buttons === 1 && chartDragStartX !== null && chartDragStartY !== null &&
                 chartDragStartXDomain && chartDragStartYDomain) {
                 // Prevent default to avoid text selection
                 event.preventDefault();
-                
+
                 // Calculate drag distances in chart coordinates
                 const deltaX = currentX - chartDragStartX;
                 const deltaY = currentY - chartDragStartY;
-                
+
                 // === HORIZONTAL PANNING (X-axis) ===
                 // Convert pixel movement to time movement
                 // Maintain the same time range (zoom level) - only pan, don't zoom
                 const startXRange = chartDragStartXDomain[1].getTime() - chartDragStartXDomain[0].getTime();
                 const pixelsPerTime = chartWidth / startXRange;
                 const timeDelta = -deltaX / pixelsPerTime; // Negative because drag right should move left in time
-                
+
                 // Calculate new domain - maintain the same range (zoom level)
                 const newStartTime = chartDragStartXDomain[0].getTime() + timeDelta;
                 const newEndTime = chartDragStartXDomain[1].getTime() + timeDelta;
-                
+
                 // Get full data range to prevent panning beyond data bounds
                 let finalStartTime = newStartTime;
                 let finalEndTime = newEndTime;
-                
+
                 if (chartData && chartData.x && chartData.x.length > 0) {
                     const fullDataStart = chartData.x[0].getTime();
                     const fullDataEnd = chartData.x[chartData.x.length - 1].getTime();
-                    
+
                     // Only clamp if the entire visible range is outside the data bounds
                     // Allow partial overlap for flexible panning
                     if (finalEndTime < fullDataStart) {
@@ -879,58 +869,58 @@ async function initializeChart() {
                     }
                     // Otherwise allow partial overlap - user can pan to see edges
                 }
-                
+
                 // === VERTICAL PANNING (Y-axis) ===
                 // Convert pixel movement to price movement
                 // Maintain the same price range (zoom level) - only pan, don't zoom
                 const startYRange = chartDragStartYDomain[1] - chartDragStartYDomain[0];
                 const pixelsPerPrice = chartHeight / startYRange;
                 const priceDelta = deltaY / pixelsPerPrice; // Positive deltaY (drag down) should move price view up (show lower prices)
-                
+
                 // Calculate new domain - maintain the same range (zoom level)
                 // Drag down = move view up = show lower prices = increase min and max by same amount
                 // Drag up = move view down = show higher prices = decrease min and max by same amount
                 const newMinPrice = chartDragStartYDomain[0] + priceDelta;
                 const newMaxPrice = chartDragStartYDomain[1] + priceDelta;
-                
+
                 // Allow panning beyond data bounds for flexibility (no clamping)
                 // Users can pan to see extended price ranges
                 let finalMinPrice = newMinPrice;
                 let finalMaxPrice = newMaxPrice;
-                
+
                 // Update domains if ranges are maintained (same zoom levels)
                 // Check ranges separately so one axis can pan even if the other hits a boundary
                 let xUpdated = false;
                 let yUpdated = false;
-                
+
                 const newXRange = finalEndTime - finalStartTime;
                 const newYRange = finalMaxPrice - finalMinPrice;
-                
+
                 // Update X-axis if range is maintained
                 if (Math.abs(newXRange - startXRange) < 1 && finalStartTime < finalEndTime) {
                     baseXScale.domain([new Date(finalStartTime), new Date(finalEndTime)]);
                     xScale = baseXScale;
                     xUpdated = true;
                 }
-                
+
                 // Update Y-axis if range is maintained (allow any price range, no clamping)
                 if (Math.abs(newYRange - startYRange) < 0.01 && finalMinPrice < finalMaxPrice) {
                     baseYScale.domain([finalMinPrice, finalMaxPrice]);
                     yScale = baseYScale;
                     yUpdated = true;
                 }
-                
+
                 // Don't auto-update Y-axis during horizontal pan/zoom - keep current y-axis domain
                 // This prevents candlesticks from shifting when zooming horizontally
                 // Y-axis should only change when user explicitly zooms vertically or resets chart
-                
+
                 // Update chart if either axis changed
                 if (xUpdated || yUpdated) {
                     // Cancel any ongoing structure animations before updating
                     if (typeof window.cancelStructureAnimations === 'function') {
                         window.cancelStructureAnimations();
                     }
-                    
+
                     // Update chart
                     if (renderAnimationFrame) {
                         cancelAnimationFrame(renderAnimationFrame);
@@ -945,7 +935,7 @@ async function initializeChart() {
                         }
                         updateChartDisplayImmediate();
                         recordFrameForFps();
-                        
+
                         // Update narrator scales after pan
                         if (chartNarrator && xUpdated) {
                             chartNarrator.updateScales(xScale, yScale);
@@ -955,7 +945,7 @@ async function initializeChart() {
             }
             // Crosshair is updated at the beginning of this handler, so it moves with the chart during panning
         })
-        .on('mouseup', function(event) {
+        .on('mouseup', function (event) {
             // Reset drag state
             chartDragStartX = null;
             chartDragStartY = null;
@@ -963,7 +953,7 @@ async function initializeChart() {
             chartDragStartYDomain = null;
             zoomPanelArea.style('cursor', 'grab'); // Reset cursor
         })
-        .on('mouseleave', function(event) {
+        .on('mouseleave', function (event) {
             // Reset drag state if mouse leaves area
             chartDragStartX = null;
             chartDragStartY = null;
@@ -971,16 +961,16 @@ async function initializeChart() {
             chartDragStartYDomain = null;
             zoomPanelArea.style('cursor', 'grab'); // Reset cursor
         })
-        .on('wheel', function(event) {
+        .on('wheel', function (event) {
             // Prevent default scrolling
             event.preventDefault();
             event.stopPropagation();
-            
+
             // Calculate zoom factor from wheel delta
             const deltaY = event.deltaY;
             const baseZoomSpeed = 0.05; // Base sensitivity
             let zoomFactor = 1;
-            
+
             if (deltaY > 0) {
                 // Wheel down = zoom in (smaller time range) - INVERTED
                 zoomFactor = 1 - baseZoomSpeed;
@@ -990,14 +980,14 @@ async function initializeChart() {
             } else {
                 return; // No change
             }
-            
+
             // Apply zoom to x-domain - always zoom from the right edge (most recent time)
             const baseXDomain = baseXScale.domain();
             const xDomainRange = baseXDomain[1].getTime() - baseXDomain[0].getTime();
             // Keep the right edge (end time) fixed, adjust only the left edge
             const rightEdge = baseXDomain[1].getTime(); // Most recent time - keep this fixed
             let newXDomainRange = xDomainRange / zoomFactor;
-            
+
             // Apply zoom limits
             if (xAxisMinRange !== null && newXDomainRange < xAxisMinRange) {
                 newXDomainRange = xAxisMinRange;
@@ -1005,25 +995,25 @@ async function initializeChart() {
             if (xAxisMaxRange !== null && newXDomainRange > xAxisMaxRange) {
                 newXDomainRange = xAxisMaxRange;
             }
-            
+
             const newXDomain = [
                 new Date(rightEdge - newXDomainRange), // Adjust left edge
                 new Date(rightEdge) // Keep right edge fixed
             ];
-            
+
             if (newXDomainRange > 0 && newXDomain[0].getTime() < newXDomain[1].getTime()) {
                 baseXScale.domain(newXDomain);
-                
+
                 // Update scales
                 xScale = baseXScale;
-                
+
                 // Don't update Y-axis during horizontal zoom - keep current y-axis domain
-                
+
                 // Cancel any ongoing structure animations before updating
                 if (typeof window.cancelStructureAnimations === 'function') {
                     window.cancelStructureAnimations();
                 }
-                
+
                 // Update chart
                 if (renderAnimationFrame) {
                     cancelAnimationFrame(renderAnimationFrame);
@@ -1038,7 +1028,7 @@ async function initializeChart() {
                     }
                     updateChartDisplayImmediate();
                     recordFrameForFps();
-                    
+
                     // Update narrator scales after zoom
                     if (chartNarrator) {
                         chartNarrator.updateScales(xScale, yScale);
@@ -1066,27 +1056,27 @@ async function initializeChart() {
         .attr('fill', 'transparent')
         .attr('cursor', 'ns-resize')
         .style('pointer-events', 'all')
-        .on('wheel', function(event) {
+        .on('wheel', function (event) {
             // Prevent default behavior and handle wheel zoom
             event.preventDefault();
             event.stopPropagation();
-            
+
             // Calculate vertical position in y-axis label area (0 = bottom, 1 = top)
             const rect = this.getBoundingClientRect();
             const mouseY = event.clientY - rect.top;
             const positionFromBottom = 1 - (mouseY / rect.height); // 0 at top, 1 at bottom
-            
+
             // Calculate sensitivity multiplier based on vertical position
             // At bottom (positionFromBottom = 1): multiplier = 1.0 (100% sensitivity)
             // At top (positionFromBottom = 0): multiplier = 0.35 (35% sensitivity)
             const sensitivityMultiplier = 0.35 + (positionFromBottom * 0.65);
-            
+
             // Calculate zoom factor from wheel delta
             const deltaY = event.deltaY;
             const baseZoomSpeed = 0.05; // Base sensitivity
             const zoomSpeed = baseZoomSpeed * sensitivityMultiplier;
             let zoomFactor = 1;
-            
+
             if (deltaY > 0) {
                 // Scroll down = zoom in (smaller range) - INVERTED
                 zoomFactor = 1 - zoomSpeed;
@@ -1096,14 +1086,14 @@ async function initializeChart() {
             } else {
                 return; // No change
             }
-            
+
             // Apply zoom to y-domain - always zoom from vertical center
             const baseYDomain = baseYScale.domain();
             const yDomainRange = baseYDomain[1] - baseYDomain[0];
             // Always use the center of the current price domain as zoom center
             const priceCenterY = (baseYDomain[0] + baseYDomain[1]) / 2;
             let newYDomainRange = yDomainRange / zoomFactor;
-            
+
             // Apply zoom limits
             if (yAxisMinRange !== null && newYDomainRange < yAxisMinRange) {
                 newYDomainRange = yAxisMinRange;
@@ -1111,18 +1101,18 @@ async function initializeChart() {
             if (yAxisMaxRange !== null && newYDomainRange > yAxisMaxRange) {
                 newYDomainRange = yAxisMaxRange;
             }
-            
+
             const newYDomain = [
                 priceCenterY - newYDomainRange / 2,
                 priceCenterY + newYDomainRange / 2
             ];
-            
+
             if (newYDomainRange > 0 && newYDomain[0] < newYDomain[1]) {
                 baseYScale.domain(newYDomain);
-                
+
                 // Update working scale (no transform needed - we use baseYScale directly)
                 yScale = baseYScale;
-                
+
                 // Update chart
                 if (renderAnimationFrame) {
                     cancelAnimationFrame(renderAnimationFrame);
@@ -1155,51 +1145,39 @@ async function initializeChart() {
     xAxisZoomArea = svg.append('rect')
         .attr('class', 'x-axis-zoom-area')
         .attr('x', margin.left)
-        .attr('y', chartHeight + margin.top)
+        .attr('y', chartHeight + margin.top - 10) // Move up 10px so it's fully visible
         .attr('width', chartWidth)
-        .attr('height', 60)
+        .attr('height', 40) // Reduced height
         .attr('fill', 'transparent')
         .attr('cursor', 'ew-resize')
         .style('pointer-events', 'all')
-        .on('wheel', function(event) {
+        .on('wheel', function (event) {
             // Prevent default behavior and handle wheel zoom
             event.preventDefault();
             event.stopPropagation();
-            
-            // Calculate horizontal position in x-axis label area (0 = left, 1 = right)
-            const rect = this.getBoundingClientRect();
-            const mouseX = event.clientX - rect.left;
-            const positionFromLeft = mouseX / rect.width; // 0 at left, 1 at right
-            
-            // Calculate sensitivity multiplier based on horizontal position
-            // At center (positionFromLeft = 0.5): multiplier = 1.0 (100% sensitivity)
-            // At edges (positionFromLeft = 0 or 1): multiplier = 0.35 (35% sensitivity)
-            const distanceFromCenter = Math.abs(positionFromLeft - 0.5) * 2; // 0 at center, 1 at edges
-            const sensitivityMultiplier = 0.35 + ((1 - distanceFromCenter) * 0.65);
-            
-            // Calculate zoom factor from wheel delta
+
+            // Calculate zoom factor from wheel delta (same as zoom-panel-area)
             const deltaY = event.deltaY;
             const baseZoomSpeed = 0.05; // Base sensitivity
-            const zoomSpeed = baseZoomSpeed * sensitivityMultiplier;
             let zoomFactor = 1;
-            
+
             if (deltaY > 0) {
-                // Scroll down = zoom in (smaller range) - INVERTED
-                zoomFactor = 1 - zoomSpeed;
+                // Wheel down = zoom in (smaller time range) - INVERTED
+                zoomFactor = 1 - baseZoomSpeed;
             } else if (deltaY < 0) {
-                // Scroll up = zoom out (larger range) - INVERTED
-                zoomFactor = 1 + zoomSpeed;
+                // Wheel up = zoom out (larger time range) - INVERTED
+                zoomFactor = 1 + baseZoomSpeed;
             } else {
                 return; // No change
             }
-            
-            // Apply zoom to x-domain - always zoom from horizontal center
+
+            // Apply zoom to x-domain - always zoom from the right edge (most recent time)
             const baseXDomain = baseXScale.domain();
-            const xDomainRange = baseXDomain[1] - baseXDomain[0];
-            // Always use the center of the current time domain as zoom center
-            const timeCenterX = (baseXDomain[0] + baseXDomain[1]) / 2;
+            const xDomainRange = baseXDomain[1].getTime() - baseXDomain[0].getTime();
+            // Keep the right edge (end time) fixed, adjust only the left edge
+            const rightEdge = baseXDomain[1].getTime(); // Most recent time - keep this fixed
             let newXDomainRange = xDomainRange / zoomFactor;
-            
+
             // Apply zoom limits
             if (xAxisMinRange !== null && newXDomainRange < xAxisMinRange) {
                 newXDomainRange = xAxisMinRange;
@@ -1207,18 +1185,25 @@ async function initializeChart() {
             if (xAxisMaxRange !== null && newXDomainRange > xAxisMaxRange) {
                 newXDomainRange = xAxisMaxRange;
             }
-            
+
             const newXDomain = [
-                timeCenterX - newXDomainRange / 2,
-                timeCenterX + newXDomainRange / 2
+                new Date(rightEdge - newXDomainRange), // Adjust left edge
+                new Date(rightEdge) // Keep right edge fixed
             ];
-            
-            if (newXDomainRange > 0 && newXDomain[0] < newXDomain[1]) {
+
+            if (newXDomainRange > 0 && newXDomain[0].getTime() < newXDomain[1].getTime()) {
                 baseXScale.domain(newXDomain);
-                
-                // Update working scale (no transform needed - we use baseXScale directly)
+
+                // Update scales
                 xScale = baseXScale;
-                
+
+                // Don't update Y-axis during horizontal zoom - keep current y-axis domain
+
+                // Cancel any ongoing structure animations before updating
+                if (typeof window.cancelStructureAnimations === 'function') {
+                    window.cancelStructureAnimations();
+                }
+
                 // Update chart
                 if (renderAnimationFrame) {
                     cancelAnimationFrame(renderAnimationFrame);
@@ -1233,6 +1218,11 @@ async function initializeChart() {
                     }
                     updateChartDisplayImmediate();
                     recordFrameForFps();
+
+                    // Update narrator scales after zoom
+                    if (chartNarrator) {
+                        chartNarrator.updateScales(xScale, yScale);
+                    }
                 });
             }
         })
@@ -1241,7 +1231,7 @@ async function initializeChart() {
     // Create chart title as overlay on top-left of zoom-panel-area with glass effect background
     const titleMargin = { top: 15, left: 15 }; // Margin from top and left edges
     const titlePadding = { top: 6, right: 12, bottom: 6, left: 12 }; // Padding around text
-    
+
     // Create drop shadow filter for the title (reuse existing defs)
     const existingDefs = svg.select('defs');
     const filter = existingDefs.append('filter')
@@ -1250,39 +1240,39 @@ async function initializeChart() {
         .attr('y', '-50%')
         .attr('width', '200%')
         .attr('height', '200%');
-    
+
     filter.append('feGaussianBlur')
         .attr('in', 'SourceAlpha')
         .attr('stdDeviation', 3)
         .attr('result', 'blur');
-    
+
     filter.append('feOffset')
         .attr('in', 'blur')
         .attr('dx', 0)
         .attr('dy', 3)
         .attr('result', 'offsetBlur');
-    
+
     const feComponentTransfer = filter.append('feComponentTransfer')
         .attr('in', 'offsetBlur');
-    
+
     feComponentTransfer.append('feFuncA')
         .attr('type', 'linear')
         .attr('slope', 0.6); // Increased shadow opacity
-    
+
     filter.append('feMerge')
         .append('feMergeNode')
         .attr('in', 'ComponentTransfer');
-    
+
     filter.append('feMerge')
         .append('feMergeNode')
         .attr('in', 'SourceGraphic');
-    
+
     // Create a group for the title (background + text)
     const chartTitleGroup = svg.append('g')
         .attr('class', 'chart-title-group')
         .attr('transform', `translate(${titleMargin.left},${titleMargin.top})`)
         .style('pointer-events', 'none'); // Don't interfere with zoom/pan interactions
-    
+
     // Create glass effect background rectangle
     const titleText = `${currentSymbol} - ${currentTimeframe}`;
     const titleTextNode = svg.append('text')
@@ -1293,14 +1283,14 @@ async function initializeChart() {
         .style('font-weight', '600')
         .style('visibility', 'hidden')
         .text(titleText);
-    
+
     const textBBox = titleTextNode.node().getBBox();
     titleTextNode.remove();
-    
+
     // Calculate background dimensions
     const bgWidth = textBBox.width + titlePadding.left + titlePadding.right;
     const bgHeight = textBBox.height + titlePadding.top + titlePadding.bottom;
-    
+
     // Glass effect background with shadow applied to border
     chartTitleGroup.append('rect')
         .attr('class', 'chart-title-bg')
@@ -1316,7 +1306,7 @@ async function initializeChart() {
         .style('stroke', 'rgba(0, 0, 0, 0.1)') // Subtle border
         .style('stroke-width', '1px')
         .style('filter', 'url(#chart-title-shadow)'); // Drop shadow applied to border
-    
+
     // Title text - center vertically within the background
     const chartTitle = chartTitleGroup.append('text')
         .attr('class', 'chart-title')
@@ -1328,12 +1318,12 @@ async function initializeChart() {
         .style('font-weight', '600')
         .style('fill', '#1a1a1a')
         .text(titleText);
-    
+
     // Update title when symbol/timeframe changes
     const updateTitle = () => {
         const newText = `${currentSymbol} - ${currentTimeframe}`;
         chartTitleGroup.select('.chart-title').text(newText);
-        
+
         // Update background size to match new text
         const tempText = svg.append('text')
             .attr('class', 'chart-title-temp')
@@ -1343,22 +1333,22 @@ async function initializeChart() {
             .style('font-weight', '600')
             .style('visibility', 'hidden')
             .text(newText);
-        
+
         const newBBox = tempText.node().getBBox();
         tempText.remove();
-        
+
         const newBgWidth = newBBox.width + titlePadding.left + titlePadding.right;
         const newBgHeight = newBBox.height + titlePadding.top + titlePadding.bottom;
-        
+
         chartTitleGroup.select('.chart-title-bg')
             .attr('width', newBgWidth)
             .attr('height', newBgHeight);
-        
+
         // Update text position to stay centered
         chartTitleGroup.select('.chart-title')
             .attr('y', newBgHeight / 2);
     };
-    
+
     // Store update function for later use
     window.updateChartTitle = updateTitle;
 
@@ -1366,13 +1356,13 @@ async function initializeChart() {
     candlestickContainer = g.append('g')
         .attr('class', 'candlestick-container')
         .attr('clip-path', 'url(#chart-clip)');
-    
+
     // Create crosshair container for cursor tracking
     const crosshairContainer = g.append('g')
         .attr('class', 'crosshair-container')
         .attr('clip-path', 'url(#chart-clip)')
         .style('pointer-events', 'none'); // Don't interfere with interactions
-    
+
     // Create crosshair lines (initially hidden)
     const crosshairVertical = crosshairContainer.append('line')
         .attr('class', 'crosshair-vertical')
@@ -1381,7 +1371,7 @@ async function initializeChart() {
         .style('stroke-dasharray', '4,4') // Dotted line
         .style('shape-rendering', 'crispEdges') // Crisp lines
         .style('display', 'none');
-    
+
     const crosshairHorizontal = crosshairContainer.append('line')
         .attr('class', 'crosshair-horizontal')
         .style('stroke', 'rgba(0, 0, 0, 0.17)') // 17% opacity
@@ -1389,16 +1379,16 @@ async function initializeChart() {
         .style('stroke-dasharray', '4,4') // Dotted line
         .style('shape-rendering', 'crispEdges') // Crisp lines
         .style('display', 'none');
-    
+
     // Crosshair is handled within the main mousemove handler (see zoomPanelArea.on('mousemove'))
     // This avoids conflicts with panning functionality
-    
+
     // Create current price line container
     const currentPriceLineContainer = g.append('g')
         .attr('class', 'current-price-line-container')
         .attr('clip-path', 'url(#chart-clip)')
         .style('pointer-events', 'none'); // Don't interfere with interactions
-    
+
     // Create current price line (initially hidden)
     currentPriceLine = currentPriceLineContainer.append('line')
         .attr('class', 'current-price-line')
@@ -1407,7 +1397,7 @@ async function initializeChart() {
         .style('stroke-dasharray', '4,4') // Dashed line
         .style('shape-rendering', 'crispEdges') // Crisp lines
         .style('display', 'none');
-    
+
     // Create grid lines (will be updated in renderChart)
     // Grid lines are created dynamically in renderChart() to match current scale domains
 
@@ -1428,7 +1418,7 @@ async function initializeChart() {
             apiBaseUrl: 'http://localhost:8000'
         });
         console.log('🔧 chartNarrator created:', chartNarrator);
-        
+
         // Initialize narrator with D3 elements
         await chartNarrator.init(g, xScale, yScale, chartData);
         console.log('✅ Chart narrator initialized and ready');
@@ -1439,7 +1429,7 @@ async function initializeChart() {
 
     // Load initial data
     await loadHistoricalData();
-    
+
     // Automatically start real-time updates after chart is initialized
     await startUpdate();
 }
@@ -1450,7 +1440,7 @@ async function initializeChart() {
 async function loadHistoricalData() {
     // Show visual loading overlay while historical data is fetched
     showLoadingOverlay();
-    
+
     // Add safety timeout - if loading takes more than 30 seconds, show error
     const timeoutId = setTimeout(() => {
         hideLoadingOverlay();
@@ -1466,20 +1456,20 @@ async function loadHistoricalData() {
             loading.classList.remove('hidden');
         }
     }, 30000);
-    
+
     try {
         const interval = timeframeMap[currentTimeframe] || '1h';
         console.log(`Fetching historical data for ${currentSymbol} (${interval})...`);
         const candles = await fetchHistoricalData(currentSymbol, interval, 1000);
-        
+
         clearTimeout(timeoutId); // Clear timeout on success
-        
+
         if (!candles || candles.length === 0) {
             throw new Error('No candle data received from API');
         }
-        
+
         console.log(`Received ${candles.length} candles`);
-        
+
         // Convert to chart data format
         chartData = {
             x: candles.map(c => c.timestamp),
@@ -1495,15 +1485,15 @@ async function loadHistoricalData() {
             const minPrice = Math.min(...chartData.low);
             const maxPrice = Math.max(...chartData.high);
             fullDataPriceRange = maxPrice - minPrice;
-            
+
             const firstTime = chartData.x[0].getTime();
             const lastTime = chartData.x[chartData.x.length - 1].getTime();
             fullDataTimeRange = lastTime - firstTime;
-            
+
             // Set zoom limits using same rules for both axes: 0.1% min, 3x max
             yAxisMinRange = fullDataPriceRange * 0.001; // 0.1% of full price range
             yAxisMaxRange = fullDataPriceRange * 3; // 3x full price range
-            
+
             xAxisMinRange = fullDataTimeRange * 0.001; // 0.1% of full time range
             xAxisMaxRange = fullDataTimeRange * 3; // 3x full time range
         }
@@ -1514,7 +1504,7 @@ async function loadHistoricalData() {
             if (currentPriceEl) {
                 currentPriceEl.textContent = `$${lastPrice.toFixed(2)}`;
             }
-            
+
             if (chartData.close.length > 1) {
                 const prevPrice = chartData.close[chartData.close.length - 2];
                 const change = ((lastPrice - prevPrice) / prevPrice) * 100;
@@ -1523,33 +1513,33 @@ async function loadHistoricalData() {
                     priceChangeEl.className = change >= 0 ? 'change positive' : 'change negative';
                 }
             }
-            
+
             const lastVolume = chartData.volume[chartData.volume.length - 1];
             if (volumeEl) {
                 volumeEl.textContent = lastVolume.toFixed(2);
             }
-            
+
             // Update current price line
             updateCurrentPriceLine();
         }
 
         // Reset initialization flag before rendering to ensure default view is applied
         chartInitialized = false;
-        
+
         // Render chart (will apply default view on first render)
         renderChart();
-        
+
         // Hide loading overlay as soon as chart is rendered
         hideLoadingOverlay();
-        
+
         // Draw algorithm renders if enabled
         await updateChartDisplay();
-        
+
         // Run Universal Structure Pipeline automatically
         try {
             if (typeof runUniversalStructurePipeline === 'function') {
                 console.log(`🔧 Auto-running Universal Structure Pipeline for ${currentSymbol} @ ${currentTimeframe}...`);
-                
+
                 // Get visible range from current x-axis domain
                 let visibleStart = null;
                 let visibleEnd = null;
@@ -1561,7 +1551,7 @@ async function loadHistoricalData() {
                         console.log(`📍 Visible range: ${new Date(visibleStart).toISOString()} - ${new Date(visibleEnd).toISOString()}`);
                     }
                 }
-                
+
                 const result = await runUniversalStructurePipeline({
                     symbol: currentSymbol,
                     current_timeframe: currentTimeframe,
@@ -1570,7 +1560,7 @@ async function loadHistoricalData() {
                     visible_start_timestamp: visibleStart,
                     visible_end_timestamp: visibleEnd
                 });
-                
+
                 // Log phases received from backend
                 console.log('📊 PHASES RECEIVED FROM BACKEND:');
                 if (result.phases_by_timeframe) {
@@ -1585,7 +1575,7 @@ async function loadHistoricalData() {
                 } else {
                     console.log('  No phases_by_timeframe in result');
                 }
-                
+
                 console.log('📦 Full pipeline result:', result);
 
                 // ======================================================================
@@ -1640,10 +1630,10 @@ async function loadHistoricalData() {
                     // INTEGRATE WITH MARKET NARRATOR WARNINGS
                     // ======================================================================
                     window.proximityTrackingData = result.proximity_tracking;
-                    
+
                     // Convert proximity alerts to warnings format for narrator
                     const proximityWarnings = convertProximityAlertsToWarnings(result.proximity_tracking);
-                    
+
                     // Merge with existing warnings or create new
                     if (window.lastMarketWarnings && window.lastMarketWarnings.warnings) {
                         window.lastMarketWarnings.warnings = [
@@ -1653,12 +1643,12 @@ async function loadHistoricalData() {
                     } else {
                         window.lastMarketWarnings = {
                             warnings: proximityWarnings,
-                            overall_risk_level: proximityWarnings.length > 0 ? 
+                            overall_risk_level: proximityWarnings.length > 0 ?
                                 (proximityWarnings.some(w => w.severity === 'critical') ? 'critical' :
-                                 proximityWarnings.some(w => w.severity === 'high') ? 'high' : 'elevated') : 'normal'
+                                    proximityWarnings.some(w => w.severity === 'high') ? 'high' : 'elevated') : 'normal'
                         };
                     }
-                    
+
                     console.log(`📊 Merged ${proximityWarnings.length} proximity warnings into Market Narrator`);
                 }
 
@@ -1682,21 +1672,21 @@ async function loadHistoricalData() {
                             max_drill_depth: 2,  // Drill down 2 levels
                             include_history: true
                         });
-                        
+
                         // Pretty print to console
                         if (typeof logDeepPhaseAnalysis === 'function') {
                             logDeepPhaseAnalysis(deepAnalysis);
                         }
-                        
+
                         // Add all events from universalStructureData to analysis for narrator
                         if (result && result.events) {
                             deepAnalysis.all_events = result.events;
                         }
-                        
+
                         // Generate trader-friendly narrative
                         if (typeof narrateMarketAnalysis === 'function') {
                             narrateMarketAnalysis(deepAnalysis);
-                            
+
                             // Update bento cards with narrator data
                             if (typeof updateBentoCardsFromNarrator === 'function') {
                                 updateBentoCardsFromNarrator();
@@ -1710,7 +1700,7 @@ async function loadHistoricalData() {
                         if (window.MarketNarrator && typeof window.MarketNarrator.forceUpdate === 'function') {
                             window.MarketNarrator.forceUpdate();
                         }
-                        
+
                         // Update chart analysis card
                         if (typeof updateChartAnalysisCard === 'function') {
                             updateChartAnalysisCard();
@@ -1722,19 +1712,35 @@ async function loadHistoricalData() {
 
                 // Clear existing persistent structure layer so it gets re-rendered with new data
                 g.selectAll('.persistent-structure-layer').remove();
-                
+
+                // Create structure layer and set orchestrator context immediately
+                let structureLayer = g.select('.persistent-structure-layer');
+                if (structureLayer.empty()) {
+                    structureLayer = g.insert('g', ':first-child')
+                        .attr('class', 'persistent-structure-layer')
+                        .attr('clip-path', 'url(#chart-clip)');
+                }
+
+                // Set context for StructureOrchestrator with new data
+                if (typeof StructureOrchestrator !== 'undefined') {
+                    StructureOrchestrator.setContext(result, chartData, structureLayer, xScale, yScale, {
+                        selectedTimeframe: currentTimeframe
+                    });
+                    console.log('✅ StructureOrchestrator context set after initial pipeline run');
+                }
+
                 //console.log('\n' + '='.repeat(80));
                 //console.log('🎯 UNIVERSAL STRUCTURE PIPELINE RESULTS');
                 //console.log('='.repeat(80));
                 //console.log(`📊 Symbol: ${currentSymbol}`);
                 //console.log(`⏱️  Timeframes: ${result.timeframes_analyzed.join(', ')}`);
-                
+
                 // Stage 1: Swings
                 //console.log('\n[STAGE 1] SWING SCANNER');
                 Object.entries(result.swings_by_timeframe).forEach(([tf, count]) => {
                     //console.log(`  ${tf}: ${count} swings detected`);
                 });
-                
+
                 // Stage 1b: Internal/External Classification
                 if (result.swing_classification) {
                     //console.log('\n[STAGE 1b] INTERNAL/EXTERNAL CLASSIFICATION');
@@ -1742,14 +1748,14 @@ async function loadHistoricalData() {
                         //console.log(`  ${tf}: ${counts.external} external, ${counts.internal} internal`);
                     });
                 }
-                
+
                 // Stage 2: Events  
                 //console.log('\n[STAGE 2] EVENT SCANNER');
                 //console.log(`  Total events: ${result.events.length}`);
                 result.events.forEach((event, i) => {
                     //console.log(`  ${i + 1}. [${event.timeframe}] ${event.type} ${event.direction} @ ${event.price.toFixed(2)}`);
                 });
-                
+
                 // Stage 3: Phases
                 //console.log('\n[STAGE 3] PHASE ANALYZER');
                 Object.entries(result.phases_by_timeframe).forEach(([tf, phases]) => {
@@ -1758,21 +1764,21 @@ async function loadHistoricalData() {
                         //console.log(`    ${i + 1}. ${phase.phase} (conf: ${phase.confidence.toFixed(2)}) - Bull: ${phase.bullish_events} | Bear: ${phase.bearish_events}`);
                     });
                 });
-                
+
                 // Stage 4: Key Levels
                 if (result.key_levels_by_timeframe) {
                     //console.log('\n[STAGE 4] KEY LEVELS RESOLVER');
                     Object.entries(result.key_levels_by_timeframe).forEach(([tf, levels]) => {
                         //console.log(`  [${tf}] Processing levels...`);
                         //console.log(`    Raw levels type: ${typeof levels}, isArray: ${Array.isArray(levels)}`);
-                        
+
                         if (!Array.isArray(levels)) {
                             //console.log(`    ERROR: levels is not an array for ${tf}, got:`, levels);
                             return;
                         }
-                        
+
                         //console.log(`  [${tf}] ${levels.length} key levels`);
-                        
+
                         // Group by type for summary
                         const highs = levels.filter(l => l && (l.levelType === 'high' || l.levelType === 'structural_high'));
                         const lows = levels.filter(l => l && (l.levelType === 'low' || l.levelType === 'structural_low'));
@@ -1803,17 +1809,17 @@ async function loadHistoricalData() {
                         }
                     });
                 }
-                
+
                 // Log Market Analysis if available
                 if (result.market_structure) {
                     console.log('📊 MARKET STRUCTURE DATA:', result.market_structure);
-                    
+
                     const analysis = result.market_structure;
-                    
+
                     // Update quick overview cards with the data
                     console.log('🔄 Calling updateQuickOverviewCards with:', analysis);
                     updateQuickOverviewCards(analysis, result.volume_by_timeframe, result.volatility_by_timeframe);
-                    
+
                     // Show analysis results and hide loading spinner
                     const panel = document.getElementById('marketAnalysisPanel');
                     console.log('📋 Panel element:', panel);
@@ -1827,23 +1833,23 @@ async function loadHistoricalData() {
                     } else {
                         console.error('❌ marketAnalysisPanel not found in DOM!');
                     }
-                    
+
                     // Log Current TF Analysis
                     if (analysis.current_tf) {
                         console.log('\n📈 CURRENT TIMEFRAME ANALYSIS');
                         console.log('━'.repeat(60));
                         const ctf = analysis.current_tf;
-                        
+
                         if (ctf.summary) {
                             console.log('%c' + ctf.summary, 'color: #22c55e; font-size: 13px; font-weight: bold;');
                         }
-                        
+
                         console.log(`\n⏱️  Timeframe: ${ctf.timeframe?.current || 'N/A'}`);
                         console.log(`💰 Current Price: $${ctf.price?.current?.toFixed(2) || 'N/A'}`);
-                        
+
                         console.log(`\n📊 Phase: ${ctf.phase?.current || 'unknown'} (${((ctf.phase?.confidence || 0) * 100).toFixed(0)}% confidence)`);
                         console.log(`🧭 Direction: ${ctf.direction?.current || 'neutral'}`);
-                        
+
                         console.log(`\n🔄 Structure:`);
                         console.log(`   Pattern: ${ctf.structure?.recent_pattern || 'N/A'}`);
                         if (ctf.structure?.last_swing) {
@@ -1852,7 +1858,7 @@ async function loadHistoricalData() {
                         if (ctf.structure?.last_event) {
                             console.log(`   Last Event: ${ctf.structure.last_event.type} (${ctf.structure.last_event.direction})`);
                         }
-                        
+
                         console.log(`\n📍 Key Levels:`);
                         if (ctf.levels?.nearest_support) {
                             console.log(`   Support: $${ctf.levels.nearest_support.price?.toFixed(2)}`);
@@ -1862,23 +1868,23 @@ async function loadHistoricalData() {
                         }
                         console.log(`   Total Levels: ${ctf.levels?.all_levels?.length || 0}`);
                     }
-                    
+
                     // Log HTF Analysis
                     if (analysis.htf) {
                         console.log('\n\n📈 HIGHER TIMEFRAME ANALYSIS');
                         console.log('━'.repeat(60));
                         const htf = analysis.htf;
-                        
+
                         if (htf.summary) {
                             console.log('%c' + htf.summary, 'color: #3b82f6; font-size: 13px; font-weight: bold;');
                         }
-                        
+
                         console.log(`\n⏱️  Timeframe: ${htf.timeframe?.current || 'N/A'}`);
                         console.log(`💰 Current Price: $${htf.price?.current?.toFixed(2) || 'N/A'}`);
-                        
+
                         console.log(`\n📊 Phase: ${htf.phase?.current || 'unknown'} (${((htf.phase?.confidence || 0) * 100).toFixed(0)}% confidence)`);
                         console.log(`🧭 Direction: ${htf.direction?.current || 'neutral'}`);
-                        
+
                         console.log(`\n🔄 Structure:`);
                         console.log(`   Pattern: ${htf.structure?.recent_pattern || 'N/A'}`);
                         if (htf.structure?.last_swing) {
@@ -1887,7 +1893,7 @@ async function loadHistoricalData() {
                         if (htf.structure?.last_event) {
                             console.log(`   Last Event: ${htf.structure.last_event.type} (${htf.structure.last_event.direction})`);
                         }
-                        
+
                         console.log(`\n📍 Key Levels:`);
                         if (htf.levels?.nearest_support) {
                             console.log(`   Support: $${htf.levels.nearest_support.price?.toFixed(2)}`);
@@ -1899,7 +1905,7 @@ async function loadHistoricalData() {
                     } else {
                         console.log('\n\n📈 HIGHER TIMEFRAME: Not Available');
                     }
-                    
+
                     console.log('\n' + '🎯'.repeat(40) + '\n');
                     console.log('📦 Full Market Structure Object:', analysis);
                 }
@@ -1953,10 +1959,10 @@ async function loadHistoricalData() {
                     console.log('\n' + '🎯'.repeat(40) + '\n');
                 }
                     */
-                
+
                 //console.log('\n📦 Full pipeline result:', result);
                 //console.log('='.repeat(80) + '\n');
-                
+
                 // Store universal structure data globally for rendering
                 universalStructureData = result;
                 window.universalStructureData = result;
@@ -1968,20 +1974,30 @@ async function loadHistoricalData() {
 
                 // Clear existing persistent structure layer so it gets re-rendered with new data
                 g.selectAll('.persistent-structure-layer').remove();
-                
+
                 // Render visualization if enabled via structure-client.js STRUCTURE_DRAW_CONFIG
                 const structureConfigEnabled = typeof window.STRUCTURE_DRAW_CONFIG !== 'undefined' && window.STRUCTURE_DRAW_CONFIG.enabled;
+                
+                // Create persistent structure layer regardless of config (orchestrator needs it)
+                // Use existing structureLayer variable from earlier in this function
+                structureLayer = g.select('.persistent-structure-layer');
+                if (structureLayer.empty()) {
+                    structureLayer = g.insert('g', ':first-child')
+                        .attr('class', 'persistent-structure-layer')
+                        .attr('clip-path', 'url(#chart-clip)');
+                }
+
+                // ALWAYS set context for StructureOrchestrator when new data loads
+                // This ensures the orchestrator has correct references before user clicks play
+                if (typeof StructureOrchestrator !== 'undefined') {
+                    StructureOrchestrator.setContext(universalStructureData, chartData, structureLayer, xScale, yScale, {
+                        selectedTimeframe: currentTimeframe
+                    });
+                    console.log('✅ StructureOrchestrator context set with new data');
+                }
+
                 if (structureConfigEnabled && typeof renderUniversalStructureClient === 'function') {
                     console.log('🎨 Universal Structure data stored; rendering phases and events...');
-                    
-                    // Create persistent structure layer if it doesn't exist
-                    let structureLayer = g.select('.persistent-structure-layer');
-                    if (structureLayer.empty()) {
-                        structureLayer = g.insert('g', ':first-child')
-                            .attr('class', 'persistent-structure-layer')
-                            .attr('clip-path', 'url(#chart-clip)');
-                    }
-                    
                     // Structure rendering is now handled by the orchestrator play button
                     // Don't auto-render phases/events/swings on init - wait for user to click play
                     console.log('✅ Structure data ready - click play button to render');
@@ -1990,7 +2006,7 @@ async function loadHistoricalData() {
         } catch (error) {
             console.error('❌ Failed to auto-run Universal Structure Pipeline:', error);
         }
-        
+
         // Update narrator's references to latest chart data and scales
         if (chartNarrator) {
             chartNarrator.chartData = chartData;
@@ -1998,7 +2014,7 @@ async function loadHistoricalData() {
             chartNarrator.yScale = yScale;
             console.log('📊 Updated narrator chartData reference');
         }
-        
+
         // Count visible candles and log on reload
         try {
             const domain = xScale && xScale.domain ? xScale.domain() : null;
@@ -2028,13 +2044,13 @@ async function loadHistoricalData() {
                 console.error('❌ Failed to load narrator analysis:', error);
             }
         }
-        
+
         clearTimeout(timeoutId); // Clear timeout on success
         console.log('Chart loaded successfully');
     } catch (error) {
         clearTimeout(timeoutId); // Clear timeout on error
         console.error('Error loading historical data:', error);
-        
+
         // Show error in overlay
         const loading = document.getElementById('loadingOverlay');
         if (loading) {
@@ -2096,17 +2112,17 @@ function renderChart() {
             chartInitialized = true;
         }
     }
-    
+
     // Use base scales directly (no zoom transform applied)
     xScale = baseXScale;
     yScale = baseYScale;
 
     // Update axes and grid (separate function for performance)
     updateAxesAndGrid();
-    
+
     // Update candlesticks (separate function for performance)
     updateCandlesticks();
-    
+
     // Update structure renders with new scales
     updateStructureRenders();
 }
@@ -2117,10 +2133,10 @@ function renderChart() {
 function updateStructureRenders() {
     const persistentStructure = g.select('.persistent-structure-layer');
     const structureEnabled = typeof window.STRUCTURE_DRAW_CONFIG !== 'undefined' && window.STRUCTURE_DRAW_CONFIG.enabled;
-    
+
     if (!persistentStructure.empty() && structureEnabled && universalStructureData && typeof updateUniversalStructureClient === 'function') {
         const drawConfig = typeof window.getStructureDrawConfig === 'function' ? window.getStructureDrawConfig() : {};
-        
+
         updateUniversalStructureClient(universalStructureData, chartData, persistentStructure, xScale, yScale, {
             showSwings: drawConfig.swings || false,
             showEvents: drawConfig.events || false,
@@ -2137,7 +2153,7 @@ function updateStructureRenders() {
  */
 function resetChartToDefault() {
     if (!chartData || !chartData.x || chartData.x.length === 0) return;
-    
+
     // Prepare data
     const data = chartData.x.map((timestamp, i) => ({
         timestamp,
@@ -2147,31 +2163,31 @@ function resetChartToDefault() {
         close: chartData.close[i],
         volume: chartData.volume[i]
     }));
-    
+
     // Reset base scales to default view (1.5x zoom with 10% right margin)
     const fullTimeExtent = d3.extent(data, d => d.timestamp);
     const fullTimeRange = fullTimeExtent[1].getTime() - fullTimeExtent[0].getTime();
-    
+
     // Zoom in 3x (show 1/3 = 33.33% of full range)
     const zoomedTimeRange = fullTimeRange / 3;
-    
+
     // Position so last candle has 10% space on the right
     const rightEdge = fullTimeExtent[1].getTime(); // Last candle time
     const adjustedRightEdge = rightEdge + (zoomedTimeRange * 0.1);
     const adjustedLeftEdge = adjustedRightEdge - (zoomedTimeRange * 1.1);
-    
+
     baseXScale.domain([
         new Date(adjustedLeftEdge),
         new Date(adjustedRightEdge)
     ]);
-    
+
     // Update y-axis to show only visible candles (90% of chart height)
     updateYAxisFromVisibleCandles(data);
-    
+
     // Update scales
     xScale = baseXScale;
     yScale = baseYScale;
-    
+
     // Update chart
     if (renderAnimationFrame) {
         cancelAnimationFrame(renderAnimationFrame);
@@ -2193,13 +2209,13 @@ function resetChartToDefault() {
  */
 function updateAxesAndGrid() {
     if (!xScale || !yScale) return;
-    
+
     // Update axes with crisp rendering
     xAxis.call(d3.axisBottom(xScale)
         .tickFormat('') // Remove x-axis labels
         .tickSize(0)) // Remove tick marks
         .style('shape-rendering', 'crispEdges'); // Crisp axis lines
-    
+
     yAxis.call(d3.axisRight(yScale)
         .tickFormat(d => `$${d.toFixed(2)}`))
         .style('shape-rendering', 'crispEdges'); // Crisp axis lines
@@ -2211,7 +2227,7 @@ function updateAxesAndGrid() {
     const xTicks = xScale.ticks(xTickCount);
     const gridX = g.selectAll('.grid-x')
         .data(xTicks, d => d.getTime ? d.getTime() : d);
-    
+
     gridX.enter()
         .append('line')
         .attr('class', 'grid grid-x')
@@ -2220,22 +2236,22 @@ function updateAxesAndGrid() {
         .attr('x2', d => Math.round(xScale(d)) + 0.5) // Half-pixel alignment for crisp 1px lines
         .attr('y1', 0)
         .attr('y2', chartHeight)
-        .style('stroke', 'rgba(0, 0, 0, 0.05)') // Black with 5% opacity
+        .style('stroke', 'rgba(0, 0, 0, 0)') // Disabled - set to 0 opacity
         .style('stroke-width', '1px')
         .style('shape-rendering', 'crispEdges') // Crisp grid lines
         .style('pointer-events', 'none');
-    
+
     gridX.exit().remove();
-    
+
     // Add labels on each vertical grid line (only show if there's enough space)
     const gridXLabels = g.selectAll('.grid-x-label')
         .data(xTicks, d => d.getTime ? d.getTime() : d);
-    
+
     // Calculate minimum spacing needed between labels (approximate text width + padding)
     const minLabelSpacing = 50; // pixels
     const labelData = [];
     let lastLabelX = -Infinity;
-    
+
     // Filter labels to prevent overlap
     xTicks.forEach(tick => {
         const x = xScale(tick);
@@ -2244,10 +2260,10 @@ function updateAxesAndGrid() {
             lastLabelX = x;
         }
     });
-    
+
     const filteredLabels = g.selectAll('.grid-x-label')
         .data(labelData, d => d.getTime ? d.getTime() : d);
-    
+
     filteredLabels.enter()
         .append('text')
         .attr('class', 'grid-x-label')
@@ -2263,7 +2279,7 @@ function updateAxesAndGrid() {
             // Check if time is 00:00 (midnight)
             const hours = d.getHours();
             const minutes = d.getMinutes();
-            
+
             if (hours === 0 && minutes === 0) {
                 // Show day number and day of week for midnight
                 const dayOfMonth = d.getDate();
@@ -2274,16 +2290,16 @@ function updateAxesAndGrid() {
                 return d3.timeFormat('%H:%M')(d);
             }
         });
-    
+
     filteredLabels.exit().remove();
-    
+
     // Horizontal grid lines (from y-axis ticks) - doubled count (more grid lines)
     const defaultYTicks = yScale.ticks();
     const yTickCount = defaultYTicks.length * 2; // Double the default count
     const yTicks = yScale.ticks(yTickCount);
     const gridY = g.selectAll('.grid-y')
         .data(yTicks, d => d);
-    
+
     gridY.enter()
         .append('line')
         .attr('class', 'grid grid-y')
@@ -2292,13 +2308,13 @@ function updateAxesAndGrid() {
         .attr('x2', chartWidth)
         .attr('y1', d => Math.round(yScale(d)) + 0.5) // Half-pixel alignment for crisp 1px lines
         .attr('y2', d => Math.round(yScale(d)) + 0.5) // Half-pixel alignment for crisp 1px lines
-        .style('stroke', 'rgba(0, 0, 0, 0.05)') // Black with 5% opacity
+        .style('stroke', 'rgba(0, 0, 0, 0)') // Disabled - set to 0 opacity
         .style('stroke-width', '1px')
         .style('shape-rendering', 'crispEdges') // Crisp grid lines
         .style('pointer-events', 'none');
-    
+
     gridY.exit().remove();
-    
+
     // Update current price line
     updateCurrentPriceLine();
 }
@@ -2308,10 +2324,10 @@ function updateAxesAndGrid() {
  */
 function updateCurrentPriceLine() {
     if (!currentPriceLine || !yScale || !chartData.close || chartData.close.length === 0) return;
-    
+
     const currentPrice = chartData.close[chartData.close.length - 1];
     const yPosition = yScale(currentPrice);
-    
+
     // Update line position with half-pixel alignment for crisp rendering
     currentPriceLine
         .attr('x1', 0)
@@ -2331,7 +2347,7 @@ function updateCandlesticks() {
     const visibleDomain = xScale.domain();
     const visibleStart = visibleDomain[0].getTime();
     const visibleEnd = visibleDomain[1].getTime();
-    
+
     // Add buffer (10% on each side) for smooth scrolling
     const buffer = (visibleEnd - visibleStart) * 0.1;
     const cullStart = visibleStart - buffer;
@@ -2369,10 +2385,10 @@ function updateCandlesticks() {
     // Draw wicks for new candlesticks
     candlesticksEnter.append('line')
         .attr('class', 'wick wick-top');
-    
+
     candlesticksEnter.append('line')
         .attr('class', 'wick wick-bottom');
-    
+
     candlesticksEnter.append('rect')
         .attr('class', 'body');
 
@@ -2385,14 +2401,14 @@ function updateCandlesticks() {
         const sampleSize = Math.min(10, Math.floor(data.length / 2));
         let totalSpacing = 0;
         let spacingCount = 0;
-        
+
         for (let i = 0; i < sampleSize && i < data.length - 1; i++) {
             const x1 = xScale(data[i].timestamp);
             const x2 = xScale(data[i + 1].timestamp);
             totalSpacing += Math.abs(x2 - x1);
             spacingCount++;
         }
-        
+
         const avgSpacing = spacingCount > 0 ? totalSpacing / spacingCount : chartWidth / data.length;
         // No zoom scale applied (zoom removed)
         const widthPercentage = 0.6;
@@ -2463,40 +2479,40 @@ function handleYAxisZoom(event) {
         yAxisDragStartDomain = baseYScale.domain().slice(); // Copy array
         return;
     }
-    
+
     if (event.sourceEvent && event.sourceEvent.type === 'mousemove' && event.sourceEvent.buttons === 1 && yAxisDragStartY !== null) {
         // Calculate vertical drag distance
         const currentY = event.sourceEvent.clientY;
         const deltaY = currentY - yAxisDragStartY;
-        
+
         // Calculate vertical position in y-axis label area (0 = bottom, 1 = top)
         // Get the y-axis zoom area element
         const yAxisRect = yAxisZoomArea.node().getBoundingClientRect();
         const currentYRelative = currentY - yAxisRect.top;
         const positionFromBottom = 1 - (currentYRelative / yAxisRect.height); // 0 at top, 1 at bottom
-        
+
         // Calculate sensitivity multiplier based on vertical position
         // At bottom (positionFromBottom = 1): multiplier = 1.0 (100% sensitivity)
         // At top (positionFromBottom = 0): multiplier = 0.35 (35% sensitivity)
         const sensitivityMultiplier = 0.35 + (positionFromBottom * 0.65);
-        
+
         // Drag down (positive deltaY) = zoom in (decrease range) - INVERTED
         // Drag up (negative deltaY) = zoom out (increase range) - INVERTED
         const baseDragSensitivity = 0.001; // Base sensitivity
         const dragSensitivity = baseDragSensitivity * sensitivityMultiplier;
-        
+
         if (yAxisDragStartDomain) {
             const startRange = yAxisDragStartDomain[1] - yAxisDragStartDomain[0];
             // Always use the center of the initial price domain as zoom center
             const priceCenterY = (yAxisDragStartDomain[0] + yAxisDragStartDomain[1]) / 2;
-            
+
             // Calculate zoom factor from drag distance
             // Positive deltaY (drag down) decreases range (zoom in) - INVERTED
             // Negative deltaY (drag up) increases range (zoom out) - INVERTED
             const zoomFactor = 1 - (deltaY * dragSensitivity);
-            
+
             let newYDomainRange = startRange / zoomFactor;
-            
+
             // Apply zoom limits
             if (yAxisMinRange !== null && newYDomainRange < yAxisMinRange) {
                 newYDomainRange = yAxisMinRange;
@@ -2504,20 +2520,20 @@ function handleYAxisZoom(event) {
             if (yAxisMaxRange !== null && newYDomainRange > yAxisMaxRange) {
                 newYDomainRange = yAxisMaxRange;
             }
-            
+
             // Always zoom from the vertical center of the price range
             const newYDomain = [
                 priceCenterY - newYDomainRange / 2,
                 priceCenterY + newYDomainRange / 2
             ];
-            
+
             // Clamp domain to prevent invalid ranges
             if (newYDomainRange > 0 && newYDomain[0] < newYDomain[1]) {
                 baseYScale.domain(newYDomain);
-                
+
                 // Update working scale (no transform needed - we use baseYScale directly)
                 yScale = baseYScale;
-                
+
                 // Update chart
                 if (renderAnimationFrame) {
                     cancelAnimationFrame(renderAnimationFrame);
@@ -2536,7 +2552,7 @@ function handleYAxisZoom(event) {
         }
         return;
     }
-    
+
     if (event.sourceEvent && event.sourceEvent.type === 'mouseup') {
         // Reset drag state
         yAxisDragStartY = null;
@@ -2553,41 +2569,41 @@ function handleXAxisZoom(event) {
         xAxisDragStartDomain = baseXScale.domain().slice(); // Copy array
         return;
     }
-    
+
     if (event.sourceEvent && event.sourceEvent.type === 'mousemove' && event.sourceEvent.buttons === 1 && xAxisDragStartX !== null) {
         // Calculate horizontal drag distance
         const currentX = event.sourceEvent.clientX;
         const deltaX = currentX - xAxisDragStartX;
-        
+
         // Calculate horizontal position in x-axis label area (0 = left, 1 = right)
         // Get the x-axis zoom area element
         const xAxisRect = xAxisZoomArea.node().getBoundingClientRect();
         const currentXRelative = currentX - xAxisRect.left;
         const positionFromLeft = currentXRelative / xAxisRect.width; // 0 at left, 1 at right
-        
+
         // Calculate sensitivity multiplier based on horizontal position
         // At center (positionFromLeft = 0.5): multiplier = 1.0 (100% sensitivity)
         // At edges (positionFromLeft = 0 or 1): multiplier = 0.35 (35% sensitivity)
         const distanceFromCenter = Math.abs(positionFromLeft - 0.5) * 2; // 0 at center, 1 at edges
         const sensitivityMultiplier = 0.35 + ((1 - distanceFromCenter) * 0.65);
-        
+
         // Drag right (positive deltaX) = zoom in (decrease range) - INVERTED
         // Drag left (negative deltaX) = zoom out (increase range) - INVERTED
         const baseDragSensitivity = 0.001; // Base sensitivity
         const dragSensitivity = baseDragSensitivity * sensitivityMultiplier;
-        
+
         if (xAxisDragStartDomain) {
             const startRange = xAxisDragStartDomain[1] - xAxisDragStartDomain[0];
             // Always use the center of the initial time domain as zoom center
             const timeCenterX = (xAxisDragStartDomain[0] + xAxisDragStartDomain[1]) / 2;
-            
+
             // Calculate zoom factor from drag distance
             // Positive deltaX (drag right) decreases range (zoom in) - INVERTED
             // Negative deltaX (drag left) increases range (zoom out) - INVERTED
             const zoomFactor = 1 - (deltaX * dragSensitivity);
-            
+
             let newXDomainRange = startRange / zoomFactor;
-            
+
             // Apply zoom limits
             if (xAxisMinRange !== null && newXDomainRange < xAxisMinRange) {
                 newXDomainRange = xAxisMinRange;
@@ -2595,20 +2611,20 @@ function handleXAxisZoom(event) {
             if (xAxisMaxRange !== null && newXDomainRange > xAxisMaxRange) {
                 newXDomainRange = xAxisMaxRange;
             }
-            
+
             // Always zoom from the horizontal center of the time range
             const newXDomain = [
                 timeCenterX - newXDomainRange / 2,
                 timeCenterX + newXDomainRange / 2
             ];
-            
+
             // Clamp domain to prevent invalid ranges
             if (newXDomainRange > 0 && newXDomain[0] < newXDomain[1]) {
                 baseXScale.domain(newXDomain);
-                
+
                 // Update working scale (no transform needed - we use baseXScale directly)
                 xScale = baseXScale;
-                
+
                 // Update chart
                 if (renderAnimationFrame) {
                     cancelAnimationFrame(renderAnimationFrame);
@@ -2628,7 +2644,7 @@ function handleXAxisZoom(event) {
         }
         return;
     }
-    
+
     if (event.sourceEvent && event.sourceEvent.type === 'mouseup') {
         // Reset drag state
         xAxisDragStartX = null;
@@ -2648,7 +2664,7 @@ function formatTFKey(tf) {
 }
 
 async function collectAndExportSwings() {
-    const tfs = ['1m','5m','15m','30m','1h','4h','1d','1w','1M'];
+    const tfs = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'];
 
     const chartPayload = {
         x: chartData.x,
@@ -2704,7 +2720,7 @@ async function collectAndExportSwings() {
  */
 async function toggleRender(algoName) {
     renderStates[algoName] = !renderStates[algoName];
-    
+
     if (!renderStates[algoName]) {
         clearRender(algoName);
     } else {
@@ -2724,7 +2740,7 @@ function clearRender(algoName) {
         g.selectAll('.key-levels-group').remove();
         g.selectAll('.key-level-line').remove();
         g.selectAll('.key-level-label').remove();
-    } else if (algoName === 'swings' || algoName === 'macroSwings' || algoName === 'microSwings') {
+    } else if (algoName === 'swings') {
         g.selectAll('.swings-group').remove();
         g.selectAll('.swing-line').remove();
         g.selectAll('.swing-label').remove();
@@ -2764,7 +2780,7 @@ function clearRender(algoName) {
     } else {
         g.selectAll(`.${algoName}`).remove();
     }
-    
+
     // Don't call renderChart() here - it resets the user's pan/zoom position
     // Just removing the overlays is sufficient
 }
@@ -2787,26 +2803,6 @@ async function updateChartDisplayImmediate() {
     g.selectAll('.key-level-type').remove();
     g.selectAll('.key-level-type-bg').remove();
 
-    // Update persistent structure layer if it exists (don't recreate, just update positions)
-    const persistentStructure = g.select('.persistent-structure-layer');
-    
-    // Check if structure-client.js config is enabled
-    const structureEnabled = typeof window.STRUCTURE_DRAW_CONFIG !== 'undefined' && window.STRUCTURE_DRAW_CONFIG.enabled;
-    
-    if (!persistentStructure.empty() && structureEnabled && universalStructureData && typeof updateUniversalStructureClient === 'function') {
-        // Use update function to reposition existing elements without recreating
-        const drawConfig = typeof window.getStructureDrawConfig === 'function' ? window.getStructureDrawConfig() : {};
-        
-        updateUniversalStructureClient(universalStructureData, chartData, persistentStructure, xScale, yScale, {
-            showSwings: drawConfig.swings || false,
-            showEvents: drawConfig.events || false,
-            showPhases: drawConfig.phases || false,
-            showHTFSwings: false,  // Handled by orchestrator
-            showKeyLevels: drawConfig.keyLevels || false,
-            selectedTimeframe: currentTimeframe
-        });
-    }
-
     // Create overlay group for algorithm renders
     const overlay = g.append('g')
         .attr('class', 'algorithm-overlay')
@@ -2814,62 +2810,32 @@ async function updateChartDisplayImmediate() {
 
     // Call detection functions based on render states (in parallel where possible)
     const promises = [];
-    
-    if (renderStates.swings || renderStates.macroSwings || renderStates.microSwings) {
+
+    if (renderStates.swings) {
         promises.push(detectAndDrawSwings(overlay));
     }
-    
-    // Universal structure - set context for orchestrator (does NOT render automatically)
-    // User must click play/step buttons to render structure elements
-    if (structureEnabled && universalStructureData) {
-        // Create persistent structure layer behind candlesticks if it doesn't exist
-        let structureLayer = g.select('.persistent-structure-layer');
-        if (structureLayer.empty()) {
-            structureLayer = g.insert('g', ':first-child')
-                .attr('class', 'persistent-structure-layer')
-                .attr('clip-path', 'url(#chart-clip)');
-        }
-        
-        // Get drawing config
-        const drawConfig = typeof window.getStructureDrawConfig === 'function' ? window.getStructureDrawConfig() : {};
-        
-        // Check if structure has already been rendered (we're just panning/zooming)
-        const structureGroup = structureLayer.select('.client-structure-group');
-        if (!structureGroup.empty() && typeof updateUniversalStructureClient === 'function') {
-            // Pan/zoom - update positions without re-rendering
-            updateUniversalStructureClient(universalStructureData, chartData, structureLayer, xScale, yScale, {
-                showSwings: drawConfig.swings || false,
-                showEvents: drawConfig.events !== undefined ? drawConfig.events : true,
-                showPhases: drawConfig.phases !== undefined ? drawConfig.phases : true,
-                showHTFSwings: drawConfig.htfSwings || false,
-                showKeyLevels: drawConfig.keyLevels || false,
-                selectedTimeframe: currentTimeframe
-            });
-        }
-    }
-    
-    // ALWAYS set context for StructureOrchestrator when universalStructureData is available
-    // This allows orchestrator controls to work regardless of structureEnabled
+
+    // Handle structure updates - orchestrator takes priority if it has rendered
     if (typeof StructureOrchestrator !== 'undefined' && universalStructureData) {
-        // Create structure layer if needed for orchestrator
+        // Create structure layer if needed
         let structureLayer = g.select('.persistent-structure-layer');
         if (structureLayer.empty()) {
             structureLayer = g.insert('g', ':first-child')
                 .attr('class', 'persistent-structure-layer')
                 .attr('clip-path', 'url(#chart-clip)');
         }
-        
-        // Always update context with current scales and data
+
+        // Update context with current scales (this does NOT trigger redraws)
         StructureOrchestrator.setContext(universalStructureData, chartData, structureLayer, xScale, yScale, {
             selectedTimeframe: currentTimeframe
         });
-        
-        // If user has already rendered via play button, update positions on pan/zoom
+
+        // If user has already rendered via play button, let orchestrator handle updates
         if (StructureOrchestrator.isRendered) {
             StructureOrchestrator.updateScales(xScale, yScale);
         }
     }
-    
+
     // Key levels rendering disabled - now handled by orchestrator
     // if (universalStructureData && universalStructureData.key_levels_by_timeframe) {
     //     const currentTfKeyLevels = universalStructureData.key_levels_by_timeframe[currentTimeframe];
@@ -2877,30 +2843,30 @@ async function updateChartDisplayImmediate() {
     //         renderKeyLevels(overlay, currentTfKeyLevels, xScale, yScale);
     //     }
     // }
-    
+
     if (renderStates.volatility) {
         promises.push(detectAndDrawVolatility(overlay));
     }
-    
+
     if (renderStates.momentum) {
         promises.push(detectAndDrawMomentum(overlay));
     }
-    
+
     if (renderStates.volume) {
         promises.push(detectAndDrawVolume(overlay));
     }
-    
+
     if (renderStates.emas) {
         promises.push(detectAndDrawEMAs(overlay));
     }
-    
+
     if (renderStates.consolidation) {
         promises.push(detectAndDrawConsolidation(overlay));
     }
-    
+
     // Wait for all renders to complete
     await Promise.all(promises);
-    
+
     // Update Market Narrator panel with latest data
     if (typeof MarketNarrator !== 'undefined' && MarketNarrator.update) {
         MarketNarrator.update(currentSymbol, currentTimeframe, chartData, universalStructureData);
@@ -3006,10 +2972,10 @@ function renderKeyLevels(overlay, keyLevels, xScale, yScale) {
 
         // Determine line color and style based on level type
         const baseColor = LEVEL_COLORS[levelType] || LEVEL_COLORS.unknown;
-        
+
         // Adjust opacity based on strength (0.3 to 0.8)
         const opacity = Math.max(0.3, Math.min(0.8, 0.3 + strength * 0.5));
-        
+
         // Adjust line width based on touches (1 to 3 pixels)
         const lineWidth = Math.max(1, Math.min(3, 1 + touches * 0.5));
 
@@ -3033,7 +2999,7 @@ function renderKeyLevels(overlay, keyLevels, xScale, yScale) {
         // Background rectangle for label
         const labelText = `$${price.toFixed(2)}`;
         const textWidth = labelText.length * 7;  // Rough estimate
-        
+
         overlay.append('rect')
             .attr('class', 'key-level-label-bg')
             .attr('x', labelX - textWidth - 4)
@@ -3101,7 +3067,7 @@ async function updateChartDisplay() {
     if (updateThrottleTimer) {
         clearTimeout(updateThrottleTimer);
     }
-    
+
     updateThrottleTimer = setTimeout(async () => {
         await updateChartDisplayImmediate();
     }, 50); // 50ms throttle
@@ -3112,42 +3078,42 @@ async function updateChartDisplay() {
  */
 function setupEventListeners() {
     console.log('🔧 setupEventListeners called');
-    
+
     // Get fresh references to DOM elements (in case they weren't available at module load time)
     const symbolSelectEl = document.getElementById('symbolSelect');
     const timeframeSelectEl = document.getElementById('timeframeSelect');
-    
+
     console.log('🔧 symbolSelectEl:', symbolSelectEl);
     console.log('🔧 timeframeSelectEl:', timeframeSelectEl);
-    
+
     if (!symbolSelectEl || !timeframeSelectEl) {
         console.error('❌ Could not find symbolSelect or timeframeSelect elements');
         return;
     }
-    
+
     console.log('✅ Setting up event listeners for selects');
-    
+
     symbolSelectEl.addEventListener('change', async (e) => {
         console.log('📊 Symbol changed to:', e.target.value);
         const wasRunning = isRunning;
         if (wasRunning) stopUpdate();
         currentSymbol = e.target.value;
-        
+
         // Show loading state on bento cards and narrator panel
         showPanelsLoading();
-        
+
         // Clear pipeline cache to ensure fresh data for new symbol
         if (window.pipelineCache) {
             window.pipelineCache.clear();
             console.log('🗑️ Cleared pipeline cache for symbol change');
         }
-        
+
         // Clear stored analysis data
         window.deepPhaseAnalysisData = null;
         window.lastMarketAnalysisData = null;
         window.lastMarketNarrative = null;
         window.lastMarketWarnings = null;
-        
+
         if (window.updateChartTitle) window.updateChartTitle();
         try {
             await resetChart();
@@ -3162,44 +3128,44 @@ function setupEventListeners() {
     let timeframeSwitchTimeout = null;
     timeframeSelectEl.addEventListener('change', async (e) => {
         console.log('⏱️ Timeframe change event fired:', e.target.value);
-        
+
         // Clear any pending timeframe switch
         if (timeframeSwitchTimeout) {
             clearTimeout(timeframeSwitchTimeout);
         }
-        
+
         const wasRunning = isRunning;
         if (wasRunning) stopUpdate();
         currentTimeframe = e.target.value;
-        
+
         // Save selected timeframe to localStorage
         localStorage.setItem('selectedTimeframe', currentTimeframe);
-        
+
         // Show loading state on bento cards and narrator panel
         showPanelsLoading();
-        
+
         // Clear pipeline cache to ensure fresh data for new timeframe
         if (window.pipelineCache) {
             window.pipelineCache.clear();
             console.log('🗑️ Cleared pipeline cache for timeframe change');
         }
-        
+
         // Clear stored analysis data
         window.deepPhaseAnalysisData = null;
         window.lastMarketAnalysisData = null;
         window.lastMarketNarrative = null;
         window.lastMarketWarnings = null;
-        
+
         // Reset orchestrator to Ready state when timeframe changes
         if (typeof StructureOrchestrator !== 'undefined' && StructureOrchestrator.clearAll) {
             StructureOrchestrator.clearAll();
         }
-        
+
         if (window.updateChartTitle) window.updateChartTitle();
-        
+
         // Update HTF badges when timeframe changes
         updateHTFBadges();
-        
+
         // Reset chart with new timeframe data
         console.log(`⏱️ Switching timeframe to ${currentTimeframe}...`);
         timeframeSwitchTimeout = setTimeout(async () => {
@@ -3261,13 +3227,13 @@ function setupEventListeners() {
                         current_timeframe: tf,
                         periods: UMA_LOOKBACK_PERIODS
                     });
-                    
+
                     console.log('\n' + '='.repeat(80));
                     console.log('✅ UNIVERSAL MARKET ANALYSIS COMPLETE');
                     console.log('='.repeat(80));
                     console.log(`📊 Symbol: ${symbol} | Timeframe: ${tf}`);
                     console.log(`📈 Analyzed Timeframes: ${Object.keys(analysis.timeframes || {}).join(', ')}`);
-                    
+
                     // Log each timeframe's analysis
                     if (analysis.timeframes) {
                         Object.entries(analysis.timeframes).forEach(([timeframe, tfData]) => {
@@ -3277,10 +3243,10 @@ function setupEventListeners() {
                             console.log(`  Micro: ${tfData.micro_trend_direction || 'UNKNOWN'} (${tfData.micro_trend_strength || 0})`);
                         });
                     }
-                    
+
                     console.log('\n📊 Complete analysis object:', analysis);
                     console.log('='.repeat(80) + '\n');
-                    
+
                     // Optional: later we can surface this in a dedicated UI panel
                 } catch (error) {
                     console.error('❌ Failed to run Universal Market Analyzer:', error);
@@ -3293,7 +3259,7 @@ function setupEventListeners() {
             runAnalyzerBtn.title = 'Waiting for indicators-api.js to load...';
         }
     }
-    
+
     // Universal Structure Pipeline - Now runs automatically on chart load
     // Button listener disabled - pipeline runs after chart data is fetched
     const runPipelineBtn = document.getElementById('runPipelineBtn');
@@ -3312,35 +3278,11 @@ function setupEventListeners() {
  * Listen for narrator events to highlight swings
  */
 window.addEventListener('narrator-highlight-swings', (event) => {
-    const { indices, timestamps, step, stepIndex } = event.detail;
-    console.log(`📍 Narrator event received for step ${stepIndex}:`, step.title);
-    console.log('  Indices to highlight:', indices);
-    console.log('  Timestamps to highlight (ms):', timestamps);
-    console.log('  macroSwings enabled:', renderStates.macroSwings);
-    console.log('  detectedMacroSwings available:', !!detectedMacroSwings, 'count:', detectedMacroSwings?.length);
-    
-    // Make sure macro swings are visible
-    if (!renderStates.macroSwings) {
-        console.log('  ⚠️ Macro swings not enabled, skipping highlight');
-        return;
-    }
-    
-    // Get current macro swings from detected data
-    if (!detectedMacroSwings || detectedMacroSwings.length === 0) {
-        console.log('  ⚠️ No macro swings available');
-        return;
-    }
-    
-    // Ensure g is a d3 selection
+    const { indices, timestamps } = event.detail;
+    // Highlight regular swings only
     const gSelection = g.select ? g : d3.select(g);
-    console.log('  Using d3 selection:', gSelection);
-    
-    // Call highlight function
     if (typeof window.highlightSwingPoints === 'function') {
-        console.log('  ✅ Calling highlightSwingPoints with', detectedMacroSwings.length, 'macro swings...');
-        window.highlightSwingPoints(indices, timestamps || [], gSelection, xScale, yScale, chartData, detectedMacroSwings);
-    } else {
-        console.error('  ❌ highlightSwingPoints function not found on window object');
+        window.highlightSwingPoints(indices, timestamps || [], gSelection, xScale, yScale, chartData, detectedSwings);
     }
 });
 
@@ -3362,27 +3304,27 @@ async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = n
         if (startTimeMs) {
             url += `&startTime=${startTimeMs}`;
         }
-        
+
         console.log(`Fetching from: ${url}`);
-        
+
         const response = await fetch(url, {
             method: 'GET',
             headers: {
                 'Accept': 'application/json'
             }
         });
-        
+
         if (!response.ok) {
             const errorText = await response.text();
             throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
         }
-        
+
         const data = await response.json();
-        
+
         if (!Array.isArray(data) || data.length === 0) {
             throw new Error(`No data returned from Binance API for ${symbol}`);
         }
-        
+
         let candles = data.map(kline => ({
             timestamp: new Date(kline[0]),
             open: parseFloat(kline[1]),
@@ -3391,7 +3333,7 @@ async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = n
             close: parseFloat(kline[4]),
             volume: parseFloat(kline[5])
         }));
-        
+
         return candles;
     } catch (error) {
         console.error('Error fetching historical data:', error);
@@ -3408,28 +3350,28 @@ function initializeWebSocket() {
         websocket.close();
         websocket = null;
     }
-    
+
     const symbol = currentSymbol.toLowerCase();
     const interval = timeframeMap[currentTimeframe] || '1h';
     const stream = `${symbol}@kline_${interval}`;
     const wsUrl = `${BINANCE_WS_BASE}/${stream}`;
-    
+
     console.log(`Connecting to Binance WebSocket: ${wsUrl}`);
-    
+
     // Clear any existing reconnect timeout
     if (reconnectTimeout) {
         clearTimeout(reconnectTimeout);
         reconnectTimeout = null;
     }
-    
+
     let reconnectAttempts = 0;
     const maxReconnectAttempts = 5;
     const reconnectDelay = 3000;
-    
+
     const connect = () => {
         try {
             websocket = new WebSocket(wsUrl);
-            
+
             websocket.onopen = () => {
                 console.log('WebSocket connected to Binance');
                 reconnectAttempts = 0;
@@ -3437,17 +3379,17 @@ function initializeWebSocket() {
                     statusEl.textContent = 'Connected';
                     statusEl.className = 'status running';
                 }
-                
+
                 if (reconnectTimeout) {
                     clearTimeout(reconnectTimeout);
                     reconnectTimeout = null;
                 }
             };
-            
+
             websocket.onmessage = async (event) => {
                 try {
                     const data = JSON.parse(event.data);
-                    
+
                     if (data.k) {
                         const kline = data.k;
                         const candle = {
@@ -3458,7 +3400,7 @@ function initializeWebSocket() {
                             close: parseFloat(kline.c),
                             volume: parseFloat(kline.v)
                         };
-                        
+
                         if (kline.x) {
                             // Candle is closed - add or update it
                             await addCandleToChart(candle);
@@ -3471,24 +3413,24 @@ function initializeWebSocket() {
                     console.error('Error parsing WebSocket message:', error);
                 }
             };
-            
+
             websocket.onerror = (error) => {
                 console.error('WebSocket error:', error);
             };
-            
+
             websocket.onclose = (event) => {
                 console.log('WebSocket disconnected', event.code, event.reason);
-                
+
                 if (isRunning) {
                     if (event.code !== 1000 && reconnectAttempts < maxReconnectAttempts) {
                         reconnectAttempts++;
                         const delay = reconnectDelay * reconnectAttempts;
-                        
+
                         if (statusEl) {
                             statusEl.textContent = `Reconnecting... (${reconnectAttempts}/${maxReconnectAttempts})`;
                             statusEl.className = 'status stopped';
                         }
-                        
+
                         reconnectTimeout = setTimeout(() => {
                             if (isRunning) {
                                 connect();
@@ -3506,7 +3448,7 @@ function initializeWebSocket() {
             console.error('Error creating WebSocket:', error);
         }
     };
-    
+
     connect();
 }
 
@@ -3516,7 +3458,7 @@ function initializeWebSocket() {
 async function addCandleToChart(candle) {
     // Check if candle already exists (by timestamp)
     const existingIndex = chartData.x.findIndex(t => t.getTime() === candle.timestamp.getTime());
-    
+
     if (existingIndex >= 0) {
         // Update existing candle
         chartData.open[existingIndex] = candle.open;
@@ -3533,13 +3475,13 @@ async function addCandleToChart(candle) {
         chartData.close.push(candle.close);
         chartData.volume.push(candle.volume);
     }
-    
+
     // Update price display
     const lastPrice = chartData.close[chartData.close.length - 1];
     if (currentPriceEl) {
         currentPriceEl.textContent = `$${lastPrice.toFixed(2)}`;
     }
-    
+
     if (chartData.close.length > 1) {
         const prevPrice = chartData.close[chartData.close.length - 2];
         const change = ((lastPrice - prevPrice) / prevPrice) * 100;
@@ -3548,15 +3490,15 @@ async function addCandleToChart(candle) {
             priceChangeEl.className = change >= 0 ? 'change positive' : 'change negative';
         }
     }
-    
+
     const lastVolume = chartData.volume[chartData.volume.length - 1];
     if (volumeEl) {
         volumeEl.textContent = lastVolume.toFixed(2);
     }
-    
+
     // Reset initialization flag when changing symbol/timeframe so chart reinitializes
     chartInitialized = false;
-    
+
     // Re-render chart
     renderChart();
     await updateChartDisplay();
@@ -3568,7 +3510,7 @@ async function addCandleToChart(candle) {
  */
 async function updateCurrentCandle(candle) {
     const lastIndex = chartData.x.length - 1;
-    
+
     if (lastIndex < 0) {
         // No candles yet, add this one
         chartData.x.push(candle.timestamp);
@@ -3577,17 +3519,17 @@ async function updateCurrentCandle(candle) {
         chartData.low.push(candle.low);
         chartData.close.push(candle.close);
         chartData.volume.push(candle.volume);
-        
+
         // Full render for first candle
         renderChart();
         await updateChartDisplay();
         return;
     }
-    
+
     const lastTimestamp = chartData.x[lastIndex];
     const candleTime = candle.timestamp.getTime();
     const lastTime = lastTimestamp.getTime();
-    
+
     // Check if this is a new candle (timestamp is different/newer)
     if (candleTime > lastTime) {
         // New candle has started - add it
@@ -3597,22 +3539,22 @@ async function updateCurrentCandle(candle) {
         chartData.low.push(candle.low);
         chartData.close.push(candle.close);
         chartData.volume.push(candle.volume);
-        
+
         // Update price display
         if (currentPriceEl) {
             const lastPrice = chartData.close[chartData.close.length - 1];
             currentPriceEl.textContent = `$${lastPrice.toFixed(2)}`;
         }
-        
+
         // Update current price line
         updateCurrentPriceLine();
-        
+
         // Re-render chart to show new candle
         renderChart();
         await updateChartDisplay();
         return;
     }
-    
+
     // Check if this is the current candle (same timestamp)
     if (candleTime === lastTime) {
         // Update existing candle data
@@ -3620,32 +3562,32 @@ async function updateCurrentCandle(candle) {
         chartData.low[lastIndex] = Math.min(chartData.low[lastIndex], candle.low);
         chartData.close[lastIndex] = candle.close;
         chartData.volume[lastIndex] = candle.volume;
-        
+
         // Update price display
         if (currentPriceEl) {
             const lastPrice = chartData.close[lastIndex];
             currentPriceEl.textContent = `$${lastPrice.toFixed(2)}`;
         }
-        
+
         // Update current price line
         updateCurrentPriceLine();
-        
+
         // Ensure we're using the current scales (they should be set in renderChart)
         // Use baseXScale and baseYScale directly since we're not using zoom transforms
         if (!baseXScale || !baseYScale) {
             console.warn('Scales not initialized, skipping candlestick update');
             return;
         }
-        
+
         // Update only the last candlestick (much faster than full render)
         if (candlestickContainer) {
             // Find the candlestick by timestamp match, not by index
             const targetTimestamp = chartData.x[lastIndex].getTime();
             const lastCandle = candlestickContainer.selectAll('.candlestick')
-                .filter(function(d) { 
-                    return d && d.timestamp && d.timestamp.getTime() === targetTimestamp; 
+                .filter(function (d) {
+                    return d && d.timestamp && d.timestamp.getTime() === targetTimestamp;
                 });
-            
+
             if (!lastCandle.empty()) {
                 const d = {
                     timestamp: chartData.x[lastIndex],
@@ -3654,14 +3596,14 @@ async function updateCurrentCandle(candle) {
                     low: chartData.low[lastIndex],
                     close: chartData.close[lastIndex]
                 };
-                
+
                 // Use baseXScale and baseYScale directly (they are the current working scales)
                 const xPos = baseXScale(d.timestamp);
                 const openY = baseYScale(d.open);
                 const closeY = baseYScale(d.close);
                 const highY = baseYScale(d.high);
                 const lowY = baseYScale(d.low);
-                
+
                 lastCandle.attr('transform', `translate(${xPos},0)`);
                 lastCandle.select('.wick-top')
                     .attr('y1', baseYScale(Math.max(d.open, d.close)))
@@ -3686,7 +3628,7 @@ async function updateCurrentCandle(candle) {
                 }
             }
         }
-        
+
         // Update y-scale if price moved outside current domain
         const currentYDomain = baseYScale.domain();
         if (candle.high > currentYDomain[1] || candle.low < currentYDomain[0]) {
@@ -3699,28 +3641,28 @@ async function updateCurrentCandle(candle) {
             const maxPrice = d3.max(data, d => d.high);
             const priceRange = maxPrice - minPrice;
             const padding = priceRange * 0.02;
-            
+
             baseYScale.domain([
                 Math.max(0, minPrice - padding),
                 maxPrice + padding
             ]);
-            
+
             // Update working scales
             xScale = baseXScale;
             yScale = baseYScale;
-            
+
             // Update axes and grid
             updateAxesAndGrid();
-            
+
             // Re-render the last candlestick with new scale
             if (candlestickContainer) {
                 // Find the candlestick by timestamp match, not by index
                 const targetTimestamp = chartData.x[lastIndex].getTime();
                 const lastCandle = candlestickContainer.selectAll('.candlestick')
-                    .filter(function(d) { 
-                        return d && d.timestamp && d.timestamp.getTime() === targetTimestamp; 
+                    .filter(function (d) {
+                        return d && d.timestamp && d.timestamp.getTime() === targetTimestamp;
                     });
-                
+
                 if (!lastCandle.empty()) {
                     const d = {
                         timestamp: chartData.x[lastIndex],
@@ -3729,13 +3671,13 @@ async function updateCurrentCandle(candle) {
                         low: chartData.low[lastIndex],
                         close: chartData.close[lastIndex]
                     };
-                    
+
                     const xPos = baseXScale(d.timestamp);
                     const openY = baseYScale(d.open);
                     const closeY = baseYScale(d.close);
                     const highY = baseYScale(d.high);
                     const lowY = baseYScale(d.low);
-                    
+
                     lastCandle.attr('transform', `translate(${xPos},0)`);
                     lastCandle.select('.wick-top')
                         .attr('y1', baseYScale(Math.max(d.open, d.close)))
@@ -3771,7 +3713,7 @@ async function toggleUpdate() {
  */
 async function startUpdate() {
     if (isRunning) return;
-    
+
     isRunning = true;
     if (statusEl) {
         if (statusEl) {
@@ -3779,7 +3721,7 @@ async function startUpdate() {
             statusEl.className = 'status running';
         }
     }
-    
+
     initializeWebSocket();
 }
 
@@ -3788,26 +3730,26 @@ async function startUpdate() {
  */
 function stopUpdate() {
     if (!isRunning) return;
-    
+
     isRunning = false;
     if (statusEl) {
         statusEl.textContent = 'Stopped';
         statusEl.className = 'status stopped';
     }
-    
+
     // Clear any pending reconnection attempts
     if (reconnectTimeout) {
         clearTimeout(reconnectTimeout);
         reconnectTimeout = null;
     }
-    
+
     if (websocket) {
         // Remove all event handlers to prevent errors during close
         websocket.onopen = null;
         websocket.onmessage = null;
         websocket.onerror = null;
         websocket.onclose = null;
-        
+
         // Only close if WebSocket is in a state that can be closed
         // 0 = CONNECTING, 1 = OPEN, 2 = CLOSING, 3 = CLOSED
         if (websocket.readyState === WebSocket.CONNECTING || websocket.readyState === WebSocket.OPEN) {
@@ -3818,10 +3760,10 @@ function stopUpdate() {
                 console.log('WebSocket close error (ignored):', error);
             }
         }
-        
+
         websocket = null;
     }
-    
+
     if (updateInterval) {
         clearInterval(updateInterval);
         updateInterval = null;
@@ -3843,9 +3785,9 @@ async function resetChart() {
     };
     detectedSwings = [];
     detectedPhases = [];
-    
+
     // Main chart zoom reset removed - zoom functionality disabled
-    
+
     await loadHistoricalData();
 }
 
@@ -3860,21 +3802,21 @@ async function detectAndDrawSwings(overlay) {
             try {
                 // Get the higher timeframe for macro swings
                 const macroTimeframe = getMacroSwingTimeframe(currentTimeframe);
-                
+
                 if (!macroTimeframe) {
                     console.warn(`No higher timeframe available for macro swings on ${currentTimeframe}`);
                     return;
                 }
-                
+
                 // Fetch data for the higher timeframe
                 const macroInterval = timeframeMap[macroTimeframe] || macroTimeframe;
                 const higherTFCandles = await fetchHistoricalData(currentSymbol, macroInterval, 5000);
-                
+
                 if (!higherTFCandles || higherTFCandles.length === 0) {
                     console.warn(`No data available for higher timeframe ${macroTimeframe}`);
                     return;
                 }
-                
+
                 // Convert to chart data format
                 const macroChartData = {
                     x: higherTFCandles.map(c => c.timestamp),
@@ -3884,7 +3826,7 @@ async function detectAndDrawSwings(overlay) {
                     close: higherTFCandles.map(c => c.close),
                     volume: higherTFCandles.map(c => c.volume)
                 };
-                
+
                 // Detect macro swings using universal structure on higher timeframe data
                 const macroSwings = await detectSwingStructure(
                     macroChartData,
@@ -3892,51 +3834,17 @@ async function detectAndDrawSwings(overlay) {
                     false, // Not a higher TF from the macro TF's perspective
                     swingSensitivity
                 );
-                
-                // Store macro swings for narrator to access
-                detectedMacroSwings = macroSwings;
-                console.log(`📊 Stored ${detectedMacroSwings.length} macro swings for narrator`);
-                
-                // Log external/internal classification
-                const macroExternal = macroSwings.filter(s => s.swing_class === 'external');
-                const macroInternal = macroSwings.filter(s => s.swing_class === 'internal');
-                const macroExternalHighs = macroExternal.filter(s => s.type === 'high').length;
-                const macroExternalLows = macroExternal.filter(s => s.type === 'low').length;
-                const macroInternalHighs = macroInternal.filter(s => s.type === 'high').length;
-                const macroInternalLows = macroInternal.filter(s => s.type === 'low').length;
-                console.log(`   🔵 External: ${macroExternalHighs} highs, ${macroExternalLows} lows`);
-                console.log(`   🟢 Internal: ${macroInternalHighs} highs, ${macroInternalLows} lows`);
-                
+
+                // Render macro swings using standard swing renderer if available
                 if (macroSwings.length > 0) {
-                    // Use new modular render architecture with orchestrators
-                    const orchestrator = isUserRenderMode ? userOrchestrator : adminOrchestrator;
-
-                    if (orchestrator) {
-                        console.log(`Rendering macro swings in ${isUserRenderMode ? 'User' : 'Admin'} mode...`);
-
-                        // Render using orchestrator
-                        await orchestrator.renderAll({
-                            'macro-swings': macroSwings
-                        }, {
-                            overlay: overlay,
-                            xScale: xScale,
-                            yScale: yScale,
+                    if (typeof renderSwingsD3 === 'function') {
+                        renderSwingsD3(macroSwings, overlay, xScale, yScale, {
+                            showLabels: true,
+                            showBOS: true,
+                            showCHOCH: true,
+                            showLines: true,
                             chartData: chartData
                         });
-
-                        console.log(`✅ Macro swings rendered (${macroSwings.length} swings)`);
-                    } else {
-                        // Fallback to legacy renderers if orchestrators not initialized
-                        // This is normal when structure-orchestrator.js isn't loaded
-                        if (typeof renderMacroSwingsD3 === 'function') {
-                            renderMacroSwingsD3(macroSwings, overlay, xScale, yScale, {
-                                showLabels: true,
-                                showBOS: true,
-                                showCHOCH: true,
-                                showLines: true,
-                                chartData: chartData
-                            });
-                        }
                     }
                 }
             } catch (error) {
@@ -3944,56 +3852,9 @@ async function detectAndDrawSwings(overlay) {
             }
         }
     }
-    
-    // Handle micro swings using universal structure swing scanner
-    if (renderStates.microSwings) {
-        if (typeof detectSwingStructure !== 'function') {
-            //console.error('Universal swing detection API not loaded.');
-        } else {
-            try {
-                // Detect micro swings using universal structure on current timeframe data
-                const microSwings = await detectSwingStructure(
-                    chartData,
-                    currentTimeframe,
-                    false, // Not a higher TF
-                    swingSensitivity
-                );
-                
-                // Log external/internal classification
-                const microExternal = microSwings.filter(s => s.swing_class === 'external');
-                const microInternal = microSwings.filter(s => s.swing_class === 'internal');
-                const microExternalHighs = microExternal.filter(s => s.type === 'high').length;
-                const microExternalLows = microExternal.filter(s => s.type === 'low').length;
-                const microInternalHighs = microInternal.filter(s => s.type === 'high').length;
-                const microInternalLows = microInternal.filter(s => s.type === 'low').length;
 
-                if (microSwings.length > 0) {
-                    // Use micro swing renderer if available, otherwise fall back to regular renderer
-                    if (typeof renderMicroSwingsD3 === 'function') {
-                        renderMicroSwingsD3(microSwings, overlay, xScale, yScale, {
-                            showLabels: true,
-                            showBOS: true,
-                            showCHOCH: true,
-                            showLines: true,
-                            chartData: chartData // Pass current chart data for rendering alignment
-                        });
-                    } else if (typeof renderSwingsD3 === 'function') {
-                        // Fallback to regular renderer
-                        renderSwingsD3(microSwings, overlay, xScale, yScale, {
-                            showLabels: true,
-                            showBOS: true,
-                            showCHOCH: true,
-                            showLines: true,
-                            chartData: chartData
-                        });
-                    }
-                }
-            } catch (error) {
-                //console.error('Error in micro swing detection:', error);
-            }
-        }
-    }
-    
+    // Micro swing detection removed (no longer used)
+
     // Handle regular swings using original scanner
     if (renderStates.swings) {
         if (typeof detectSwingStructure !== 'function' && typeof evaluateSwingsWithQuality !== 'function') {
@@ -4002,7 +3863,7 @@ async function detectAndDrawSwings(overlay) {
         }
 
         const isHigherTF = currentTimeframe === '4h' || currentTimeframe === '1d';
-        
+
         try {
             if (typeof evaluateSwingsWithQuality === 'function') {
                 detectedSwings = await evaluateSwingsWithQuality(
@@ -4023,9 +3884,9 @@ async function detectAndDrawSwings(overlay) {
             //console.error('Error in swing detection:', error);
             return;
         }
-        
+
         if (detectedSwings.length === 0) return;
-        
+
         // Log external/internal classification
         const external = detectedSwings.filter(s => s.swing_class === 'external');
         const internal = detectedSwings.filter(s => s.swing_class === 'internal');
@@ -4052,7 +3913,7 @@ async function detectAndDrawSwings(overlay) {
 
 async function detectAndDrawVolatility(overlay) {
     if (!renderStates.volatility) return;
-    
+
     if (typeof calculateVolatility !== 'function') {
         console.error('Volatility calculation function not loaded.');
         return;
@@ -4065,9 +3926,9 @@ async function detectAndDrawVolatility(overlay) {
             vol_window: 20, atr_window: 14, regime_window: 100,
             compression_threshold: 0.6, expansion_threshold: 1.4, annualization_factor: 252.0
         });
-        
+
         if (!volatilityResults || volatilityResults.length === 0) return;
-        
+
         if (typeof renderVolatilityD3 === 'function') {
             renderVolatilityD3(volatilityResults, chartData, overlay, xScale, yScale);
         }
@@ -4078,7 +3939,7 @@ async function detectAndDrawVolatility(overlay) {
 
 async function detectAndDrawMomentum(overlay) {
     if (!renderStates.momentum) return;
-    
+
     if (typeof calculateMomentum !== 'function') {
         console.error('Momentum calculation function not loaded.');
         return;
@@ -4091,9 +3952,9 @@ async function detectAndDrawMomentum(overlay) {
             timeframe: currentTimeframe,
             lookback: null  // null = use adaptive lookback based on timeframe
         });
-        
+
         if (!momentumData || momentumData.length === 0) return;
-        
+
         if (typeof renderMomentumD3 === 'function') {
             renderMomentumD3(momentumData, chartData, overlay, xScale, yScale);
         }
@@ -4122,7 +3983,7 @@ async function detectAndDrawVolume(overlay) {
 
 async function detectAndDrawEMAs(overlay) {
     if (!renderStates.emas) return;
-    
+
     if (typeof calculateEMA !== 'function') {
         console.error('EMA calculation function not loaded.');
         return;
@@ -4135,13 +3996,13 @@ async function detectAndDrawEMAs(overlay) {
         const emaBLength = parseInt(document.getElementById('emaBLength')?.value || 15);
         const showEMA_A = document.getElementById('showEMA_A')?.checked !== false;
         const showEMA_B = document.getElementById('showEMA_B')?.checked !== false;
-        
+
         const emaData = await calculateEMA(chartData, {
             length1: emaALength, length2: emaBLength, source: "close", offset1: 0, offset2: 0
         });
-        
+
         if (!emaData || (!emaData.ema1 && !emaData.ema2)) return;
-        
+
         if (typeof renderEMAsD3 === 'function') {
             renderEMAsD3(emaData, chartData, overlay, xScale, yScale, {
                 showEMA_A, showEMA_B
@@ -4184,7 +4045,7 @@ function initializeRenderOrchestrators() {
     // No-op: render orchestrators removed from repository.
     adminOrchestrator = null;
     userOrchestrator = null;
-    
+
     // Initialize Structure Orchestrator for animated structure renders
     if (typeof StructureOrchestrator !== 'undefined') {
         try {
@@ -4245,22 +4106,22 @@ function initializeRenderModeToggle() {
 function initializePhaseConfigToolbar() {
     // Load saved config first
     loadPhaseConfigFromStorage();
-    
+
     const toolbar = document.getElementById('phaseConfigToolbar');
     const toggleBtn = document.getElementById('phaseConfigToggle'); // Header toggle button
     const closeBtn = document.getElementById('closePhaseConfig'); // Close button in toolbar
     const content = document.getElementById('configToolbarContent');
     const applyBtn = document.getElementById('applyConfigBtn');
     const resetBtn = document.getElementById('resetConfigBtn');
-    
+
     if (!toolbar) {
         console.warn('Phase config toolbar not found');
         return;
     }
-    
+
     // Populate inputs with current config values
     populatePhaseConfigInputs();
-    
+
     // Toggle button in header - show/hide toolbar
     if (toggleBtn) {
         toggleBtn.addEventListener('click', () => {
@@ -4269,31 +4130,31 @@ function initializePhaseConfigToolbar() {
             console.log('Phase config toolbar:', isVisible ? 'hidden' : 'visible');
         });
     }
-    
+
     // Close button in toolbar header
     if (closeBtn) {
         closeBtn.addEventListener('click', () => {
             toolbar.style.display = 'none';
         });
     }
-    
+
     // Apply button - update config and refresh chart
     if (applyBtn) {
         applyBtn.addEventListener('click', async () => {
             readPhaseConfigFromInputs();
             savePhaseConfigToStorage();
             console.log('⚙️ Phase config updated:', phaseAnalyzerConfig);
-            
+
             // Reset orchestrator and refresh data
             if (typeof window.resetUniversalStructureOrchestrator === 'function') {
                 window.resetUniversalStructureOrchestrator();
             }
-            
+
             // Re-fetch data with new config
             await refreshChartWithNewConfig();
         });
     }
-    
+
     // Reset button - restore defaults
     if (resetBtn) {
         resetBtn.addEventListener('click', () => {
@@ -4340,10 +4201,10 @@ function initializePhaseConfigToolbar() {
             console.log('🔄 Phase config reset to defaults');
         });
     }
-    
+
     // Start hidden by default
     toolbar.style.display = 'none';
-    
+
     console.log('✅ Phase config toolbar initialized');
 }
 
@@ -4361,7 +4222,7 @@ function populatePhaseConfigInputs() {
             }
         }
     };
-    
+
     setVal('cfg_lookback_window', phaseAnalyzerConfig.lookback_window);
     setVal('cfg_swing_lookback_window', phaseAnalyzerConfig.swing_lookback_window);
     setVal('cfg_min_events_for_primary', phaseAnalyzerConfig.min_events_for_primary);
@@ -4403,7 +4264,7 @@ function readPhaseConfigFromInputs() {
         if (isCheck) return el.checked;
         return isFloat ? parseFloat(el.value) : parseInt(el.value);
     };
-    
+
     phaseAnalyzerConfig.lookback_window = getVal('cfg_lookback_window') || 15;
     phaseAnalyzerConfig.swing_lookback_window = getVal('cfg_swing_lookback_window') || 20;
     phaseAnalyzerConfig.min_events_for_primary = getVal('cfg_min_events_for_primary') || 3;
@@ -4440,12 +4301,12 @@ function readPhaseConfigFromInputs() {
  */
 async function refreshChartWithNewConfig() {
     console.log('🔄 Refreshing chart with new phase config...');
-    
+
     // Clear any existing cached data so we get fresh results
     if (typeof pipelineCache !== 'undefined' && pipelineCache.clear) {
         pipelineCache.clear();
     }
-    
+
     // Get visible range from current x-axis domain
     let visibleStart = null;
     let visibleEnd = null;
@@ -4456,7 +4317,7 @@ async function refreshChartWithNewConfig() {
             visibleEnd = domain[1] instanceof Date ? domain[1].getTime() : domain[1];
         }
     }
-    
+
     // Re-run the universal structure pipeline with new config
     if (typeof runUniversalStructurePipeline === 'function') {
         try {
@@ -4469,24 +4330,32 @@ async function refreshChartWithNewConfig() {
                 visible_start_timestamp: visibleStart,
                 visible_end_timestamp: visibleEnd
             });
-            
+
             // Store pipeline data globally
             universalStructureData = result;
             window.universalStructureData = result;
-            
+
             // Clear and re-render structure layer
             if (g) {
                 g.selectAll('.persistent-structure-layer').remove();
             }
-            
+
             // Create the persistent structure layer
             let structureLayer = g.insert('g', ':first-child')
                 .attr('class', 'persistent-structure-layer')
                 .attr('clip-path', 'url(#chart-clip)');
-            
+
+            // Set context for StructureOrchestrator with refreshed data
+            if (typeof StructureOrchestrator !== 'undefined') {
+                StructureOrchestrator.setContext(result, chartData, structureLayer, xScale, yScale, {
+                    selectedTimeframe: currentTimeframe
+                });
+                console.log('✅ StructureOrchestrator context set after config refresh');
+            }
+
             // Get drawing config
             const drawConfig = typeof window.getStructureDrawConfig === 'function' ? window.getStructureDrawConfig() : {};
-            
+
             // Render using renderUniversalStructureClient (correct height calculation)
             if (typeof renderUniversalStructureClient === 'function') {
                 renderUniversalStructureClient(result, chartData, structureLayer, xScale, yScale, {
@@ -4499,10 +4368,10 @@ async function refreshChartWithNewConfig() {
                     clearExisting: true
                 });
             }
-            
+
             // Also re-render the chart
             renderChart();
-            
+
             console.log('✅ Chart refreshed with new phase config');
         } catch (error) {
             console.error('❌ Failed to refresh chart:', error);
@@ -4527,7 +4396,7 @@ function initializeProfileDropdown() {
     const profileDropdownContainer = profileToggleChart ? profileToggleChart.closest('.profile-dropdown') : null;
 
     if (profileToggleChart && profileDropdownChart) {
-        profileToggleChart.addEventListener('click', function(e) {
+        profileToggleChart.addEventListener('click', function (e) {
             e.stopPropagation();
             if (profileDropdownContainer) {
                 profileDropdownContainer.classList.toggle('active');
@@ -4535,7 +4404,7 @@ function initializeProfileDropdown() {
         });
 
         // Close dropdown when clicking outside
-        document.addEventListener('click', function(event) {
+        document.addEventListener('click', function (event) {
             if (profileDropdownContainer && !profileDropdownContainer.contains(event.target)) {
                 profileDropdownContainer.classList.remove('active');
             }
@@ -4669,23 +4538,23 @@ function convertProximityAlertsToWarnings(proximityTracking) {
     return proximityTracking.alerts.map((alert, idx) => {
         const icon = structureTypeIcons[alert.structure_type] || '⚠️';
         const distanceClass = alert.distance_pct < 0.5 ? 'CRITICAL' :
-                              alert.distance_pct < 1.0 ? 'CLOSE' :
-                              alert.distance_pct < 2.0 ? 'NEAR' : 'APPROACHING';
-        
+            alert.distance_pct < 1.0 ? 'CLOSE' :
+                alert.distance_pct < 2.0 ? 'NEAR' : 'APPROACHING';
+
         // Format the title with structure info
         const structureLabel = alert.structure_label || alert.structure_type.replace(/_/g, ' ').toUpperCase();
-        
+
         // Determine direction
         const isAbove = alert.structure_price > proximityTracking.stats?.current_price;
         const direction = isAbove ? 'above' : 'below';
-        
+
         return {
             id: `proximity_${alert.id || idx}`,
             warning_type: 'proximity_alert',
             severity: priorityToSeverity[alert.priority] || 'medium',
             priority_score: alert.priority === 'critical' ? 100 :
-                           alert.priority === 'high' ? 80 :
-                           alert.priority === 'medium' ? 60 : 40,
+                alert.priority === 'high' ? 80 :
+                    alert.priority === 'medium' ? 60 : 40,
             title: `${icon} ${distanceClass}: ${structureLabel}`,
             description: alert.message,
             price_level: alert.structure_price,
@@ -4693,9 +4562,9 @@ function convertProximityAlertsToWarnings(proximityTracking) {
             direction: direction,
             timeframe: alert.structure_timeframe,
             action_suggested: alert.action,
-            implication: alert.implications && alert.implications.length > 0 ? 
-                        alert.implications.join(' ') : 
-                        `Price is ${alert.distance_pct.toFixed(2)}% ${direction} from ${structureLabel}`,
+            implication: alert.implications && alert.implications.length > 0 ?
+                alert.implications.join(' ') :
+                `Price is ${alert.distance_pct.toFixed(2)}% ${direction} from ${structureLabel}`,
             recency_score: 1.0, // Always current since these are real-time
             is_current: true,
             source: 'proximity_tracker',
@@ -4904,25 +4773,25 @@ function testMarketAnalysisSummary() {
 function renderPatternLineChart(svgId, pattern, direction) {
     const svg = document.getElementById(svgId);
     if (!svg || !pattern || pattern === '--') return;
-    
+
     // Parse the pattern
     const points = pattern.split('→').map(p => p.trim());
     if (points.length < 2) return;
-    
+
     // Map pattern labels to y-values (HH=high, HL=mid-high, LH=mid-low, LL=low)
     const valueMap = {
         'HH': 10, 'H': 10,
-        'HL': 30, 
+        'HL': 30,
         'LH': 35,
         'LL': 55, 'L': 55
     };
-    
+
     // Generate coordinates
     const width = 200;
     const height = 60;
     const padding = 10;
     const stepX = (width - padding * 2) / (points.length - 1);
-    
+
     const coords = points.map((label, i) => {
         const cleanLabel = label.replace(/[^A-Za-z]/g, '').toUpperCase();
         return {
@@ -4933,7 +4802,7 @@ function renderPatternLineChart(svgId, pattern, direction) {
             isLow: cleanLabel.includes('L') && cleanLabel !== 'HL'
         };
     });
-    
+
     // Determine colors based on direction
     const colors = {
         bullish: { line: '#22c55e', area: 'rgba(34, 197, 94, 0.2)', pointHigh: '#16a34a', pointLow: '#86efac' },
@@ -4941,20 +4810,20 @@ function renderPatternLineChart(svgId, pattern, direction) {
         neutral: { line: '#64748b', area: 'rgba(100, 116, 139, 0.2)', pointHigh: '#94a3b8', pointLow: '#475569' }
     };
     const color = colors[direction] || colors.neutral;
-    
+
     // Build line path
     let linePath = `M ${coords[0].x} ${coords[0].y}`;
     for (let i = 1; i < coords.length; i++) {
         linePath += ` L ${coords[i].x} ${coords[i].y}`;
     }
-    
+
     // Build area path (fill under line)
     let areaPath = linePath + ` L ${coords[coords.length - 1].x} ${height} L ${coords[0].x} ${height} Z`;
-    
+
     // Update gradients based on direction
     const lineGradient = svg.querySelector(`#${svgId.replace('Chart', 'LineGradient')}`);
     const areaGradient = svg.querySelector(`#${svgId.replace('Chart', 'AreaGradient')}`);
-    
+
     if (lineGradient) {
         lineGradient.innerHTML = `
             <stop offset="0%" stop-color="${color.line}" />
@@ -4962,18 +4831,18 @@ function renderPatternLineChart(svgId, pattern, direction) {
             <stop offset="100%" stop-color="${color.line}" />
         `;
     }
-    
+
     if (areaGradient) {
         areaGradient.innerHTML = `
             <stop offset="0%" stop-color="${color.area}" />
             <stop offset="100%" stop-color="transparent" />
         `;
     }
-    
+
     // Update paths
     const linePathEl = svg.querySelector('.line-path');
     const areaPathEl = svg.querySelector('.area-fill');
-    
+
     if (linePathEl) {
         linePathEl.setAttribute('d', linePath);
         linePathEl.style.stroke = color.line;
@@ -4988,7 +4857,7 @@ function renderPatternLineChart(svgId, pattern, direction) {
         linePathEl.style.animation = `lineDrawAnimation 1.5s ease-out forwards, lineGlow 2s ease-in-out infinite 1.5s`;
         linePathEl.classList.add('animated');
     }
-    
+
     if (areaPathEl) {
         areaPathEl.setAttribute('d', areaPath);
         areaPathEl.style.fill = color.area;
@@ -4997,7 +4866,7 @@ function renderPatternLineChart(svgId, pattern, direction) {
         areaPathEl.offsetHeight;
         areaPathEl.style.animation = 'areaFadeIn 1s ease-out 0.3s forwards';
     }
-    
+
     // Add swing point markers
     const pointsGroup = svg.querySelector('.swing-points');
     if (pointsGroup) {
@@ -5037,33 +4906,33 @@ function mapStructureLabel(label) {
 function renderVolumeBarChart(svgId, volumeData, summaryId) {
     const svg = document.getElementById(svgId);
     const summary = document.getElementById(summaryId);
-    
+
     if (!svg || !volumeData || volumeData.length === 0) {
         if (summary) summary.textContent = 'No volume data';
         return;
     }
-    
+
     // Use last 20 volume data points from indicator
     const recentVolume = volumeData.slice(-20);
     const volumes = recentVolume.map(v => v.volume || 0);
     const maxVolume = Math.max(...volumes);
     const avgVolume = recentVolume[0]?.averageVolume || (volumes.reduce((sum, v) => sum + v, 0) / volumes.length);
-    
+
     const width = 200;
     const height = 60;
     const barWidth = width / recentVolume.length;
     const padding = 2;
-    
+
     // Clear existing bars
     svg.innerHTML = '';
-    
+
     // Create bars
     recentVolume.forEach((data, i) => {
         const volume = data.volume || 0;
         const barHeight = maxVolume > 0 ? (volume / maxVolume) * (height - 5) : 0;
         const x = i * barWidth;
         const y = height - barHeight;
-        
+
         // Color based on direction from indicator
         const direction = data.direction || 'neutral';
         let color;
@@ -5074,9 +4943,9 @@ function renderVolumeBarChart(svgId, volumeData, summaryId) {
         } else {
             color = '#64748b'; // Gray for neutral
         }
-        
+
         const opacity = volume > avgVolume ? 1 : 0.5;
-        
+
         const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         rect.setAttribute('class', 'volume-bar');
         rect.setAttribute('x', x + padding / 2);
@@ -5086,10 +4955,10 @@ function renderVolumeBarChart(svgId, volumeData, summaryId) {
         rect.setAttribute('fill', color);
         rect.setAttribute('opacity', opacity);
         rect.style.animationDelay = `${i * 0.02}s`;
-        
+
         svg.appendChild(rect);
     });
-    
+
     // Update summary
     if (summary) {
         const lastVolume = recentVolume[recentVolume.length - 1]?.volume || 0;
@@ -5104,32 +4973,32 @@ function renderVolumeBarChart(svgId, volumeData, summaryId) {
 function renderVolatilityBarChart(svgId, volatilityData, summaryId) {
     const svg = document.getElementById(svgId);
     const summary = document.getElementById(summaryId);
-    
+
     if (!svg || !volatilityData || volatilityData.length === 0) {
         if (summary) summary.textContent = 'No volatility data';
         return;
     }
-    
+
     // Use last 20 volatility data points from indicator
     const recentVolatility = volatilityData.slice(-20);
     const volRatios = recentVolatility.map(v => v.volRatio || 0);
     const maxRatio = Math.max(...volRatios, 2.0); // At least 2.0 for scaling
-    
+
     const width = 200;
     const height = 60;
     const barWidth = width / recentVolatility.length;
     const padding = 2;
-    
+
     // Clear existing bars
     svg.innerHTML = '';
-    
+
     // Create bars
     recentVolatility.forEach((data, i) => {
         const volRatio = data.volRatio || 0;
         const barHeight = (volRatio / maxRatio) * (height - 5);
         const x = i * barWidth;
         const y = height - barHeight;
-        
+
         // Color based on volatility regime from indicator
         const regime = data.volRegime || 'NORMAL_VOL';
         let color;
@@ -5144,7 +5013,7 @@ function renderVolatilityBarChart(svgId, volatilityData, summaryId) {
             else if (volRatio > 0.8) color = '#3b82f6'; // Normal - blue
             else color = '#64748b'; // Low - gray
         }
-        
+
         const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
         rect.setAttribute('class', 'volatility-bar');
         rect.setAttribute('x', x + padding / 2);
@@ -5153,20 +5022,20 @@ function renderVolatilityBarChart(svgId, volatilityData, summaryId) {
         rect.setAttribute('height', barHeight);
         rect.setAttribute('fill', color);
         rect.style.animationDelay = `${i * 0.02}s`;
-        
+
         svg.appendChild(rect);
     });
-    
+
     // Update summary
     if (summary) {
         const lastData = recentVolatility[recentVolatility.length - 1];
         const volRatio = lastData?.volRatio || 0;
         const regime = lastData?.volRegime || 'NORMAL_VOL';
-        
+
         let volatilityLabel = 'Normal';
         if (regime === 'HIGH_VOL') volatilityLabel = 'High';
         else if (regime === 'LOW_VOL') volatilityLabel = 'Low';
-        
+
         summary.textContent = `${volatilityLabel} (${volRatio.toFixed(2)}x avg)`;
     }
 }
@@ -5187,7 +5056,7 @@ function formatVolume(volume) {
 function updateHTFBadges() {
     const htfOptions = getHTFOptions(currentTimeframe);
     const badges = document.querySelectorAll('.htf-toggle');
-    
+
     badges.forEach((badge, index) => {
         badge.textContent = htfOptions[index];
         badge.classList.toggle('active', index === selectedHtfIndex);
@@ -5200,7 +5069,7 @@ function updateHTFBadges() {
 async function loadHTFPanelData() {
     const selectedHTF = getSelectedHTF();
     console.log(`Loading HTF panel data for ${selectedHTF}...`);
-    
+
     try {
         // Fetch market structure data for HTF using fast endpoint
         const response = await fetch(`${BACKEND_API_BASE}/api/indicators/fast-structure-pipeline`, {
@@ -5219,12 +5088,12 @@ async function loadHTFPanelData() {
         }
 
         const data = await response.json();
-        
+
         // Update only HTF panel with the fetched data
         if (data.market_structure && data.market_structure.htf) {
             updateHTFPanelOnly(data.market_structure.htf, selectedHTF);
         }
-        
+
         console.log(`✅ HTF panel data loaded for ${selectedHTF}`);
     } catch (error) {
         console.error(`❌ Failed to load HTF panel data:`, error);
@@ -5245,7 +5114,7 @@ function updateHTFPanelOnly(htfData, timeframe) {
         if (htfPhaseConf) htfPhaseConf.textContent = `${confidence.toFixed(0)}%`;
         if (htfPhaseBar) htfPhaseBar.style.width = `${confidence}%`;
     }
-    
+
     // Update HTF direction card
     const htfDirectionValue = document.getElementById('htfDirectionValue');
     if (htfDirectionValue && htfData.direction) {
@@ -5255,7 +5124,7 @@ function updateHTFPanelOnly(htfData, timeframe) {
         else if (htfData.direction.current === 'bearish') htfDirectionValue.classList.add('bearish');
         else htfDirectionValue.classList.add('neutral');
     }
-    
+
     // Update HTF structure pattern
     const htfPattern = document.getElementById('htfPattern');
     if (htfPattern && htfData.structure) {
@@ -5263,25 +5132,25 @@ function updateHTFPanelOnly(htfData, timeframe) {
         htfPattern.textContent = pattern;
         renderPatternLineChart('htfPatternChart', pattern, htfData.direction?.current || 'neutral');
     }
-    
+
     // Update HTF last swing
     const htfLastSwing = document.getElementById('htfLastSwing');
     if (htfLastSwing && htfData.swings) {
         htfLastSwing.textContent = htfData.swings.last_swing || '--';
     }
-    
+
     // Update HTF support/resistance levels
     const htfSupport = document.getElementById('htfSupport');
     const htfResistance = document.getElementById('htfResistance');
     if (htfData.levels) {
         if (htfSupport) {
-            htfSupport.textContent = htfData.levels.nearest_support 
-                ? `$${htfData.levels.nearest_support.price?.toFixed(2)}` 
+            htfSupport.textContent = htfData.levels.nearest_support
+                ? `$${htfData.levels.nearest_support.price?.toFixed(2)}`
                 : '--';
         }
         if (htfResistance) {
-            htfResistance.textContent = htfData.levels.nearest_resistance 
-                ? `$${htfData.levels.nearest_resistance.price?.toFixed(2)}` 
+            htfResistance.textContent = htfData.levels.nearest_resistance
+                ? `$${htfData.levels.nearest_resistance.price?.toFixed(2)}`
                 : '--';
         }
     }
@@ -5296,7 +5165,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
     console.log('  marketStructure:', marketStructure);
     console.log('  volumeByTF:', volumeByTF);
     console.log('  volatilityByTF:', volatilityByTF);
-    
+
     if (!marketStructure) {
         console.warn('❌ No market structure data to display');
         return;
@@ -5305,19 +5174,19 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
     // Update HTF Panel
     console.log('📊 HTF data:', marketStructure.htf);
     console.log('📊 Current TF data:', marketStructure.current_tf);
-    
+
     if (marketStructure.htf) {
         const htf = marketStructure.htf;
         console.log('  HTF phase:', htf.phase);
         console.log('  HTF direction:', htf.direction);
         console.log('  HTF structure:', htf.structure);
-        
+
         // Update timeframe badge
         const htfBadge = document.getElementById('htfBadge');
         if (htfBadge && htf.timeframe?.current) {
             htfBadge.textContent = htf.timeframe.current;
         }
-        
+
         // Update phase card
         const htfPhaseValue = document.getElementById('htfPhaseValue');
         const htfPhaseConf = document.getElementById('htfPhaseConf');
@@ -5328,7 +5197,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             if (htfPhaseConf) htfPhaseConf.textContent = `${confidence.toFixed(0)}%`;
             if (htfPhaseBar) htfPhaseBar.style.width = `${confidence}%`;
         }
-        
+
         // Update direction card
         const htfDirectionValue = document.getElementById('htfDirectionValue');
         if (htfDirectionValue && htf.direction) {
@@ -5338,7 +5207,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             else if (htf.direction.current === 'bearish') htfDirectionValue.classList.add('bearish');
             else htfDirectionValue.classList.add('neutral');
         }
-        
+
         // Update structure pattern card with line chart
         const htfPattern = document.getElementById('htfPattern');
         if (htfPattern && htf.structure) {
@@ -5346,7 +5215,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             htfPattern.textContent = pattern;
             renderPatternLineChart('htfPatternChart', pattern, htf.direction?.current || 'neutral');
         }
-        
+
         // Update last swing card with enhanced styling
         const htfLastSwing = document.getElementById('htfLastSwing');
         if (htfLastSwing && htf.structure?.last_swing) {
@@ -5358,7 +5227,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
                 <span class="swing-price">$${swing.price?.toFixed(2) || 'N/A'}</span>
             `;
         }
-        
+
         // Update last event card with enhanced styling
         const htfLastEvent = document.getElementById('htfLastEvent');
         if (htfLastEvent && htf.structure?.last_event) {
@@ -5372,19 +5241,19 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
                 <div class="event-direction ${directionClass}"><span class="event-arrow">${arrow}</span>${event.direction || ''}</div>
             `;
         }
-        
+
         // Update key levels card
         const htfSupport = document.getElementById('htfSupport');
         const htfResistance = document.getElementById('htfResistance');
         if (htf.levels) {
             if (htfSupport) {
-                htfSupport.textContent = htf.levels.nearest_support 
-                    ? `$${htf.levels.nearest_support.price?.toFixed(2)}` 
+                htfSupport.textContent = htf.levels.nearest_support
+                    ? `$${htf.levels.nearest_support.price?.toFixed(2)}`
                     : '--';
             }
             if (htfResistance) {
-                htfResistance.textContent = htf.levels.nearest_resistance 
-                    ? `$${htf.levels.nearest_resistance.price?.toFixed(2)}` 
+                htfResistance.textContent = htf.levels.nearest_resistance
+                    ? `$${htf.levels.nearest_resistance.price?.toFixed(2)}`
                     : '--';
             }
         }
@@ -5396,7 +5265,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
     if (marketStructure.current_tf) {
         const ctf = marketStructure.current_tf;
         console.log('📈 Updating Current TF Panel with:', ctf);
-        
+
         // Update timeframe badge
         const currentTfBadge = document.getElementById('currentTfBadge');
         console.log('  currentTfBadge element:', currentTfBadge);
@@ -5404,7 +5273,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             currentTfBadge.textContent = ctf.timeframe.current;
             console.log('  Set TF badge to:', ctf.timeframe.current);
         }
-        
+
         // Update phase card (round loader)
         const currentPhaseValue = document.getElementById('currentPhaseValue');
         const currentPhaseLabel = document.getElementById('currentPhaseLabel');
@@ -5417,32 +5286,32 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             const phaseName = ctf.phase.current || '--';
             // update text label(s)
             currentPhaseValue.textContent = phaseName;
-            
+
             // Determine phase direction class
             let phaseDirectionClass = '';
             const phaseLC = phaseName.toLowerCase();
-            if (phaseLC.includes('uptrend') || phaseLC.includes('bullish') || phaseLC.includes('up')) {
+            if (phaseLC.includes('mark-up') || phaseLC.includes('uptrend') || phaseLC.includes('bullish') || phaseLC.includes('up')) {
                 phaseDirectionClass = 'uptrend';
-            } else if (phaseLC.includes('downtrend') || phaseLC.includes('bearish') || phaseLC.includes('down')) {
+            } else if (phaseLC.includes('mark-down') || phaseLC.includes('downtrend') || phaseLC.includes('bearish') || phaseLC.includes('down')) {
                 phaseDirectionClass = 'downtrend';
-            } else if (phaseLC.includes('ranging') || phaseLC.includes('consolidat') || phaseLC.includes('range') || phaseLC.includes('sideways')) {
+            } else if (phaseLC.includes('range') || phaseLC.includes('ranging') || phaseLC.includes('consolidat') || phaseLC.includes('sideways')) {
                 phaseDirectionClass = 'ranging';
             }
-            
+
             if (currentPhaseLabel) {
                 currentPhaseLabel.textContent = phaseName;
                 // Add direction class for color styling
                 currentPhaseLabel.classList.remove('uptrend', 'downtrend', 'ranging');
                 if (phaseDirectionClass) currentPhaseLabel.classList.add(phaseDirectionClass);
             }
-            
+
             // Add class to phase card for background coloring
             const phaseCard = currentPhaseLabel?.closest('.bento-card.phase-card');
             if (phaseCard && phaseDirectionClass) {
                 phaseCard.classList.remove('uptrend', 'downtrend', 'ranging');
                 phaseCard.classList.add(phaseDirectionClass);
             }
-            
+
             // Update phase sparkline SVG based on direction
             updatePhaseSparkline(phaseDirectionClass);
 
@@ -5469,14 +5338,14 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
                 // choose color by phase type
                 let strokeColor = '#6b7280'; // neutral fallback gray
                 const phaseKey = (phaseName || '').toLowerCase();
-                if (phaseKey.includes('up') || phaseKey.includes('bull') || phaseKey.includes('buy') || phaseKey === 'uptrend') strokeColor = '#16a34a';
-                else if (phaseKey.includes('down') || phaseKey.includes('bear') || phaseKey.includes('sell') || phaseKey === 'downtrend') strokeColor = '#dc2626';
-                else if (phaseKey.includes('rang') || phaseKey === 'ranging') strokeColor = '#3b82f6';
+                if (phaseKey.includes('mark-up') || phaseKey.includes('up') || phaseKey.includes('bull') || phaseKey.includes('buy') || phaseKey === 'uptrend') strokeColor = '#16a34a';
+                else if (phaseKey.includes('mark-down') || phaseKey.includes('down') || phaseKey.includes('bear') || phaseKey.includes('sell') || phaseKey === 'downtrend') strokeColor = '#dc2626';
+                else if (phaseKey.includes('range') || phaseKey.includes('rang')) strokeColor = '#3b82f6';
 
                 currentPhaseProgress.setAttribute('stroke', strokeColor);
             }
         }
-        
+
         // Update bias card
         const currentBiasDirection = document.getElementById('currentBiasDirection');
         const currentBiasConf = document.getElementById('currentBiasConf');
@@ -5487,12 +5356,12 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             if (biasDirection === 'bullish') currentBiasDirection.classList.add('bullish');
             else if (biasDirection === 'bearish') currentBiasDirection.classList.add('bearish');
             else currentBiasDirection.classList.add('neutral');
-            
+
             // Bias confidence
             const biasConfidence = Math.max(0, Math.min(100, Math.round((ctf.direction.confidence || 0) * 100)));
             if (currentBiasConf) currentBiasConf.textContent = `${biasConfidence}%`;
         }
-        
+
         // Update direction card
         const currentDirectionValue = document.getElementById('currentDirectionValue');
         if (currentDirectionValue && ctf.direction) {
@@ -5502,7 +5371,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             else if (ctf.direction.current === 'bearish') currentDirectionValue.classList.add('bearish');
             else currentDirectionValue.classList.add('neutral');
         }
-        
+
         // Update structure pattern card with line chart
         const currentPattern = document.getElementById('currentPattern');
         if (currentPattern && ctf.structure) {
@@ -5510,7 +5379,7 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
             currentPattern.textContent = pattern;
             renderPatternLineChart('currentPatternChart', pattern, ctf.direction?.current || 'neutral');
         }
-        
+
         // Update last swing card with enhanced styling
         const currentLastSwing = document.getElementById('currentLastSwing');
         if (currentLastSwing && ctf.structure?.last_swing) {
@@ -5527,11 +5396,11 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
                 swingCard.classList.remove('high', 'low');
                 swingCard.classList.add(swingClass);
             }
-            
+
             // Update swing sparkline SVG based on type
             updateSwingSparkline(swingClass);
         }
-        
+
         // Update last event card with enhanced styling
         const currentLastEvent = document.getElementById('currentLastEvent');
         if (currentLastEvent && ctf.structure?.last_event) {
@@ -5550,39 +5419,39 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
                 eventCard.classList.remove('bullish', 'bearish', 'neutral');
                 eventCard.classList.add(directionClass);
             }
-            
+
             // Update event sparkline SVG based on type and direction
             updateEventSparkline(eventClass, directionClass);
         }
-        
+
         // Update key levels card
         const currentSupport = document.getElementById('currentSupport');
         const currentResistance = document.getElementById('currentResistance');
         if (ctf.levels) {
             if (currentSupport) {
-                currentSupport.textContent = ctf.levels.nearest_support 
-                    ? `$${ctf.levels.nearest_support.price?.toFixed(2)}` 
+                currentSupport.textContent = ctf.levels.nearest_support
+                    ? `$${ctf.levels.nearest_support.price?.toFixed(2)}`
                     : '--';
             }
             if (currentResistance) {
-                currentResistance.textContent = ctf.levels.nearest_resistance 
-                    ? `$${ctf.levels.nearest_resistance.price?.toFixed(2)}` 
+                currentResistance.textContent = ctf.levels.nearest_resistance
+                    ? `$${ctf.levels.nearest_resistance.price?.toFixed(2)}`
                     : '--';
             }
         }
-        
+
         // Update volume card with indicator data
         const currentTF = ctf.timeframe?.current || currentTimeframe;
         if (volumeByTF && volumeByTF[currentTF]) {
             renderVolumeBarChart('currentVolumeChart', volumeByTF[currentTF], 'currentVolumeSummary');
         }
-        
+
         // Update volatility card with indicator data
         if (volatilityByTF && volatilityByTF[currentTF]) {
             renderVolatilityBarChart('currentVolatilityChart', volatilityByTF[currentTF], 'currentVolatilitySummary');
         }
     }
-    
+
     console.log('✅ Dual-panel cards updated with market structure data');
 }
 
@@ -5596,15 +5465,15 @@ function updateBentoCardsFromNarrator() {
         console.warn('❌ No narrator data available for bento cards');
         return;
     }
-    
+
     console.log('🔄 Updating bento cards from narrator data:', data);
-    
+
     // Update Phase Card
     const currentPhaseLabel = document.getElementById('currentPhaseLabel');
     const currentPhaseConf = document.getElementById('currentPhaseConf');
     if (data.phase) {
         const phaseName = data.phase.type || '--';
-        
+
         // Determine phase direction class
         let phaseDirectionClass = '';
         const phaseLC = phaseName.toLowerCase();
@@ -5615,25 +5484,25 @@ function updateBentoCardsFromNarrator() {
         } else if (phaseLC.includes('ranging') || phaseLC.includes('consolidat') || phaseLC.includes('range') || phaseLC.includes('sideways')) {
             phaseDirectionClass = 'ranging';
         }
-        
+
         if (currentPhaseLabel) {
             currentPhaseLabel.textContent = phaseName;
             // Add direction class for color styling
             currentPhaseLabel.classList.remove('uptrend', 'downtrend', 'ranging');
             if (phaseDirectionClass) currentPhaseLabel.classList.add(phaseDirectionClass);
         }
-        
+
         // Add class to phase card for background coloring
         const phaseCard = document.querySelector('.bento-card.phase-card');
         if (phaseCard && phaseDirectionClass) {
             phaseCard.classList.remove('uptrend', 'downtrend', 'ranging');
             phaseCard.classList.add(phaseDirectionClass);
         }
-        
+
         const confidence = Math.max(0, Math.min(100, Math.round((data.phase.confidence || 0) * 100)));
         if (currentPhaseConf) currentPhaseConf.textContent = `${confidence}%`;
     }
-    
+
     // Update Bias Card with full narrative
     const currentBiasHeadline = document.getElementById('currentBiasHeadline');
     const currentBiasDescription = document.getElementById('currentBiasDescription');
@@ -5641,7 +5510,7 @@ function updateBentoCardsFromNarrator() {
     if (data.bias) {
         const biasRaw = data.bias.direction || 'neutral';
         const biasConfidence = Math.max(0, Math.min(100, Math.round((data.bias.confidence || 0) * 100)));
-        
+
         // Determine base direction (bullish, bearish, neutral)
         let baseDirection = 'neutral';
         if (biasRaw.includes('bull') || biasRaw === 'bullish' || biasRaw === 'strongly_bullish') {
@@ -5649,14 +5518,14 @@ function updateBentoCardsFromNarrator() {
         } else if (biasRaw.includes('bear') || biasRaw === 'bearish' || biasRaw === 'strongly_bearish') {
             baseDirection = 'bearish';
         }
-        
+
         // Determine strength and build headline/description based on confidence (matching narrator logic)
         let emoji = '⚪';
         let headlineText = 'Neutral Bias';
         let description = 'No clear directional edge. Consider range-trading strategies or wait for a breakout.';
         let headlineClass = 'neutral';
         let cardClass = 'neutral';
-        
+
         if (baseDirection === 'bullish') {
             if (biasConfidence >= 70) {
                 emoji = '🟢';
@@ -5698,24 +5567,24 @@ function updateBentoCardsFromNarrator() {
                 cardClass = 'weak-bearish';
             }
         }
-        
+
         if (currentBiasHeadline) {
             currentBiasHeadline.innerHTML = `${emoji} ${headlineText}`;
             currentBiasHeadline.className = 'bias-headline';
             currentBiasHeadline.classList.add(headlineClass);
         }
-        
+
         if (currentBiasDescription) {
             currentBiasDescription.textContent = description;
         }
-        
+
         // Add class to bias card for background coloring
         if (biasCard) {
             biasCard.classList.remove('bullish', 'bearish', 'neutral', 'weak-bullish', 'weak-bearish');
             biasCard.classList.add(cardClass);
         }
     }
-    
+
     // Update Last Event Card
     const currentLastEvent = document.getElementById('currentLastEvent');
     const eventCard = document.querySelector('.bento-card.event-card');
@@ -5723,26 +5592,26 @@ function updateBentoCardsFromNarrator() {
         // Get the most recent event (highest priority or last in array)
         const sortedEvents = [...data.events].sort((a, b) => (b.priority_score || 0) - (a.priority_score || 0));
         const event = sortedEvents[0];
-        
+
         const eventClass = event.event_type === 'BOS' ? 'bos' : 'choch';
         const directionClass = event.direction || 'neutral';
         const arrow = event.direction === 'bullish' ? '↑' : event.direction === 'bearish' ? '↓' : '→';
         const eventTypeDisplay = (event.event_type === 'CHoCH' || event.event_type === 'CHOCH') ? 'Change of Direction' : event.event_type || 'N/A';
-        
+
         if (currentLastEvent) {
             currentLastEvent.innerHTML = `
                 <div class="event-type-large ${directionClass}">${eventTypeDisplay}</div>
                 <div class="event-direction ${directionClass}"><span class="event-arrow">${arrow}</span>${event.direction || ''}</div>
             `;
         }
-        
+
         // Add class to event card for background coloring
         if (eventCard) {
             eventCard.classList.remove('bullish', 'bearish', 'neutral');
             eventCard.classList.add(directionClass);
         }
     }
-    
+
     // Update Last Swing Card
     const currentLastSwing = document.getElementById('currentLastSwing');
     const swingCard = document.querySelector('.bento-card.swing-card');
@@ -5750,47 +5619,47 @@ function updateBentoCardsFromNarrator() {
         // Get the most recent swing (highest priority or last in array)
         const sortedSwings = [...data.swings].sort((a, b) => (b.priority_score || 0) - (a.priority_score || 0));
         const swing = sortedSwings[0];
-        
+
         const isHigh = swing.swing_type?.includes('H') || swing.type === 'high';
         const swingClass = isHigh ? 'high' : 'low';
         const swingLabel = swing.swing_type || swing.type?.toUpperCase() || 'N/A';
         const swingPrice = swing.price ? `$${swing.price.toFixed(2)}` : 'N/A';
-        
+
         if (currentLastSwing) {
             currentLastSwing.innerHTML = `
                 <span class="swing-type ${swingClass}">${swingLabel}</span>
                 <span class="swing-price">${swingPrice}</span>
             `;
         }
-        
+
         // Add class to swing card for background coloring
         if (swingCard) {
             swingCard.classList.remove('high', 'low');
             swingCard.classList.add(swingClass);
         }
     }
-    
+
     // Update Key Levels Card
     const currentSupport = document.getElementById('currentSupport');
     const currentResistance = document.getElementById('currentResistance');
     if (data.key_levels) {
         if (currentSupport && data.key_levels.support && data.key_levels.support.length > 0) {
             // Get nearest support (smallest distance)
-            const nearestSupport = data.key_levels.support.reduce((nearest, level) => 
+            const nearestSupport = data.key_levels.support.reduce((nearest, level) =>
                 (level.distance < nearest.distance) ? level : nearest
-            , data.key_levels.support[0]);
+                , data.key_levels.support[0]);
             currentSupport.textContent = `$${nearestSupport.price.toFixed(2)}`;
         }
-        
+
         if (currentResistance && data.key_levels.resistance && data.key_levels.resistance.length > 0) {
             // Get nearest resistance (smallest distance)
-            const nearestResistance = data.key_levels.resistance.reduce((nearest, level) => 
+            const nearestResistance = data.key_levels.resistance.reduce((nearest, level) =>
                 (level.distance < nearest.distance) ? level : nearest
-            , data.key_levels.resistance[0]);
+                , data.key_levels.resistance[0]);
             currentResistance.textContent = `$${nearestResistance.price.toFixed(2)}`;
         }
     }
-    
+
     console.log('✅ Bento cards updated from narrator data');
 }
 
@@ -5812,7 +5681,7 @@ if (typeof window !== 'undefined') {
 function initializeChartAnalysisCard() {
     const toggleBtn = document.getElementById('chartAnalysisToggle');
     const card = document.getElementById('chartAnalysisCard');
-    
+
     if (toggleBtn && card) {
         toggleBtn.addEventListener('click', () => {
             const isCollapsed = card.classList.toggle('collapsed');
@@ -5821,7 +5690,7 @@ function initializeChartAnalysisCard() {
         // Set initial text
         toggleBtn.textContent = '−';
     }
-    
+
     // Initial update
     updateChartAnalysisCard();
 }
@@ -5832,13 +5701,13 @@ function initializeChartAnalysisCard() {
 function updateChartAnalysisCard() {
     const cardContent = document.getElementById('chartAnalysisContent');
     if (!cardContent) return;
-    
+
     // Get orchestrator state
     let orchestratorState = 'idle';
     if (typeof StructureOrchestrator !== 'undefined') {
         orchestratorState = StructureOrchestrator.currentState || 'idle';
     }
-    
+
     // When state is idle (Ready), show empty/clean card
     if (orchestratorState === 'idle') {
         cardContent.innerHTML = '';
@@ -5846,15 +5715,15 @@ function updateChartAnalysisCard() {
         removePhaseHighlight();
         return;
     }
-    
+
     let text = '';
-    
+
     // Special handling for 'phases' state - show Current Market State
     if (orchestratorState === 'phases') {
         // Get Market Narrator data to extract Current Market State
         const narrative = window.lastMarketNarrative || '';
         const deepAnalysis = window.deepPhaseAnalysisData || null;
-        
+
         // Extract "Current Market State" from narrative or generate from deep analysis
         if (narrative) {
             // Try to extract "Current Market State:" line from narrative
@@ -5868,7 +5737,7 @@ function updateChartAnalysisCard() {
                 }
             }
         }
-        
+
         // Fallback: generate from deep analysis
         if (!text && deepAnalysis && deepAnalysis.current_phase) {
             const phase = deepAnalysis.current_phase;
@@ -5882,27 +5751,27 @@ function updateChartAnalysisCard() {
             const confidence = ((phase.confidence || 0) * 100).toFixed(0);
             text = `The market is ${phaseDesc} with ${confidence}% confidence.`;
         }
-        
+
         // Highlight the current phase
         highlightCurrentPhase();
     } else {
         // Remove phase highlight for other states
         removePhaseHighlight();
-        
+
         // Format text based on orchestrator state
         const stateDescriptions = {
             'htf_swings': 'Displaying Higher Timeframe (HTF) swing points. These provide context from larger timeframes to understand the broader market direction.',
             'support_resistance': 'Showing Support and Resistance levels. These key price zones are where price is likely to react or reverse.',
             'complete': 'All structure elements are visible: phases, HTF swings, support/resistance levels, and market structure events.'
         };
-        
+
         text = stateDescriptions[orchestratorState] || '';
-        
+
         // Add Market Narrator context if available (for states other than phases)
         const analysisData = window.lastMarketAnalysisData || null;
         const deepAnalysis = window.deepPhaseAnalysisData || null;
         const narrative = window.lastMarketNarrative || '';
-        
+
         if (analysisData || deepAnalysis) {
             if (text) {
                 text += '\n\n';
@@ -5910,7 +5779,7 @@ function updateChartAnalysisCard() {
             text += '═══════════════════════════════════════════════\n';
             text += '📊 MARKET ANALYSIS\n';
             text += '═══════════════════════════════════════════════\n\n';
-            
+
             // Use narrative if available (already formatted text)
             if (narrative) {
                 // Clean up markdown-style formatting for plain text display
@@ -5927,14 +5796,14 @@ function updateChartAnalysisCard() {
                 const symbol = deepAnalysis.symbol || 'BTCUSDT';
                 const tf = deepAnalysis.base_timeframe || '1h';
                 const price = deepAnalysis.current_price?.toFixed(2) || '--';
-                
+
                 if (phase) {
                     const phaseType = phase.phase_type || 'unknown';
                     const confidence = ((phase.confidence || 0) * 100).toFixed(0);
                     text += `${symbol} Market Analysis (${tf} timeframe)\n`;
                     text += `Current Price: $${price}\n\n`;
                     text += `Current Market State: ${phaseType.charAt(0).toUpperCase() + phaseType.slice(1)} phase with ${confidence}% confidence.\n\n`;
-                    
+
                     if (phase.summary) {
                         text += `${phase.summary}\n`;
                     }
@@ -5942,7 +5811,7 @@ function updateChartAnalysisCard() {
             }
         }
     }
-    
+
     // Update the card content
     if (text) {
         const textElement = cardContent.querySelector('.chart-analysis-text');
@@ -5961,17 +5830,17 @@ function updateChartAnalysisCard() {
  */
 function highlightCurrentPhase() {
     if (typeof d3 === 'undefined' || !g) return;
-    
+
     // Ensure g is a d3 selection
     const gSelection = g.select ? g : d3.select(g);
-    
+
     // Phases are in: .persistent-structure-layer > .client-structure-group > .client-phases-layer > .client-phase-group > .client-phase-rect
     const persistentStructure = gSelection.select('.persistent-structure-layer');
     if (persistentStructure.empty()) return;
-    
+
     // Find the active phase rectangle (last phase with data-is-active="true")
     const activePhaseRect = persistentStructure.select('.client-phase-rect[data-is-active="true"]');
-    
+
     if (!activePhaseRect.empty()) {
         activePhaseRect.classed('phase-highlight', true);
     } else {
@@ -5989,10 +5858,10 @@ function highlightCurrentPhase() {
  */
 function removePhaseHighlight() {
     if (typeof d3 === 'undefined' || !g) return;
-    
+
     // Ensure g is a d3 selection
     const gSelection = g.select ? g : d3.select(g);
-    
+
     // Remove highlight class from all phase rects
     const persistentStructure = gSelection.select('.persistent-structure-layer');
     if (!persistentStructure.empty()) {
@@ -6014,13 +5883,13 @@ if (document.readyState === 'loading') {
         if (timeframeSelect) {
             timeframeSelect.value = currentTimeframe;
         }
-    initializeProfileDropdown();
-    initializeRenderOrchestrators();
-    initializeRenderModeToggle();
-    initializePhaseConfigToolbar();
-    updateHTFBadges(); // Initialize HTF badges on load
-    initializeChartAnalysisCard(); // Initialize chart analysis card
-    // initializeMarketAnalysis(); // Disabled - container not in DOM
+        initializeProfileDropdown();
+        initializeRenderOrchestrators();
+        initializeRenderModeToggle();
+        initializePhaseConfigToolbar();
+        updateHTFBadges(); // Initialize HTF badges on load
+        initializeChartAnalysisCard(); // Initialize chart analysis card
+        // initializeMarketAnalysis(); // Disabled - container not in DOM
     });
 } else {
     // DOM already loaded

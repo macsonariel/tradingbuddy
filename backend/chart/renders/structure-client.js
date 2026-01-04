@@ -115,19 +115,29 @@ const CLIENT_COLORS = {
         bearish: '#f59e0b'       // Orange for reversal
     },
     phases: {
-        uptrend: 'rgba(16, 185, 129, 0.45)',      // More visible green
-        pre_uptrend: 'rgba(16, 185, 129, 0.25)',  // Lower opacity green
-        downtrend: 'rgba(239, 68, 68, 0.45)',     // More visible red
-        pre_downtrend: 'rgba(239, 68, 68, 0.25)', // Lower opacity red
-        ranging: 'rgba(147, 197, 253, 0.40)',     // More visible blue
-        neutral: 'rgba(251, 191, 36, 0.35)',      // Yellow/amber for decision pending
-        transition: 'rgba(156, 163, 175, 0.35)'   // More visible gray
+        'mark-up': 'rgba(16, 185, 129, 0.45)',      // More visible green
+        uptrend: 'rgba(16, 185, 129, 0.45)',        // Alias for backward compatibility
+        'pre_mark-up': 'rgba(16, 185, 129, 0.25)',  // Lower opacity green
+        pre_uptrend: 'rgba(16, 185, 129, 0.25)',    // Alias
+        'mark-down': 'rgba(239, 68, 68, 0.45)',     // More visible red
+        downtrend: 'rgba(239, 68, 68, 0.45)',       // Alias
+        'pre_mark-down': 'rgba(239, 68, 68, 0.25)', // Lower opacity red
+        pre_downtrend: 'rgba(239, 68, 68, 0.25)',   // Alias
+        range: 'rgba(147, 197, 253, 0.40)',         // More visible blue
+        ranging: 'rgba(147, 197, 253, 0.40)',       // Alias
+        neutral: 'rgba(251, 191, 36, 0.35)',        // Yellow/amber for decision pending
+        transition: 'rgba(156, 163, 175, 0.35)'     // More visible gray
     },
     phaseBorders: {
+        'mark-up': 'rgba(16, 185, 129, 0.8)',
         uptrend: 'rgba(16, 185, 129, 0.8)',
+        'pre_mark-up': 'rgba(16, 185, 129, 0.5)',
         pre_uptrend: 'rgba(16, 185, 129, 0.5)',
+        'mark-down': 'rgba(239, 68, 68, 0.8)',
         downtrend: 'rgba(239, 68, 68, 0.8)',
+        'pre_mark-down': 'rgba(239, 68, 68, 0.5)',
         pre_downtrend: 'rgba(239, 68, 68, 0.5)',
+        range: 'rgba(147, 197, 253, 0.7)',
         ranging: 'rgba(147, 197, 253, 0.7)',
         neutral: 'rgba(251, 191, 36, 0.7)',       // Yellow/amber border
         transition: 'rgba(156, 163, 175, 0.6)'
@@ -153,19 +163,32 @@ function normalizeTimestampClient(ts) {
 
 /**
  * Apply enter animation to D3 selection
+ * Includes fallback to ensure elements are visible even if animation fails
  */
 function animateEnter(selection, delay = 0) {
+    // Store reference to ensure visibility after animation
+    const node = selection.node();
+    
     return selection
         .attr('opacity', 0)
         .transition()
         .duration(CLIENT_ANIMATION.duration)
         .delay(delay)
         .ease(d3.easeQuadOut)
-        .attr('opacity', 1);
+        .attr('opacity', 1)
+        .on('end', function() {
+            // Ensure opacity is set after transition completes
+            d3.select(this).attr('opacity', 1);
+        })
+        .on('interrupt', function() {
+            // If transition is interrupted, still show the element
+            d3.select(this).attr('opacity', 1);
+        });
 }
 
 /**
  * Apply staggered enter animation to group of elements
+ * Includes fallback to ensure elements are visible even if animation fails
  */
 function animateStaggered(selection, baseDelay = 0) {
     return selection
@@ -174,7 +197,13 @@ function animateStaggered(selection, baseDelay = 0) {
         .duration(CLIENT_ANIMATION.duration)
         .delay((d, i) => baseDelay + i * CLIENT_ANIMATION.stagger)
         .ease(d3.easeQuadOut)
-        .attr('opacity', 1);
+        .attr('opacity', 1)
+        .on('end', function() {
+            d3.select(this).attr('opacity', 1);
+        })
+        .on('interrupt', function() {
+            d3.select(this).attr('opacity', 1);
+        });
 }
 
 /**
@@ -278,6 +307,34 @@ function getPriceRangeForPhase(chartData, startMs, endMs) {
 }
 
 /**
+ * Normalize phase name to match color keys
+ */
+function normalizePhaseNameClient(phaseName) {
+    const normalized = (phaseName || '').toLowerCase().replace(/^phase\./, '');
+    // Map variations to canonical keys
+    const phaseMap = {
+        'mark-up': 'mark-up',
+        'markup': 'mark-up',
+        'uptrend': 'mark-up',
+        'mark-down': 'mark-down',
+        'markdown': 'mark-down',
+        'downtrend': 'mark-down',
+        'range': 'range',
+        'ranging': 'range',
+        'neutral': 'neutral',
+        'transition': 'transition',
+        'pre_mark-up': 'pre_mark-up',
+        'pre_uptrend': 'pre_mark-up',
+        'pre_markup': 'pre_mark-up',
+        'pre_mark-down': 'pre_mark-down',
+        'pre_downtrend': 'pre_mark-down',
+        'pre_markdown': 'pre_mark-down',
+        'unknown': 'transition'
+    };
+    return phaseMap[normalized] || 'transition';
+}
+
+/**
  * Render phase rectangles for the current timeframe
  * Unified function that works for any timeframe's phases
  */
@@ -293,7 +350,7 @@ function renderPhasesClient(group, phases, timeframe, xScale, yScale, chartData)
 
     phases.forEach((phase, index) => {
         const rawPhase = (phase.label || phase.phase || '').toString();
-        const phaseName = rawPhase.replace(/^Phase\./, '').toLowerCase();
+        const phaseName = normalizePhaseNameClient(rawPhase);
 
         const startMs = normalizeTimestampClient(phase.start_timestamp);
         if (isNaN(startMs)) {
@@ -824,6 +881,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
 
         htfGroup.append('line')
             .attr('class', 'client-htf-line')
+            .attr('data-index', i)
             .attr('x1', p1.x)
             .attr('y1', p1.y)
             .attr('x2', p2.x)
@@ -878,6 +936,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
         // Create a group for the swing point (circle + label)
         const swingGroup = htfGroup.append('g')
             .attr('class', 'client-htf-swing-group')
+            .attr('data-index', index)
             .attr('data-price', swing.price)
             .attr('data-label', swingLabel)
             .attr('data-abbrev', abbreviation)
@@ -1247,7 +1306,7 @@ function updateUniversalStructureClient(pipelineData, chartData, overlay, xScale
 
     const structureGroup = overlay.select('.client-structure-group');
     if (structureGroup.empty()) {
-        console.warn('[Client] No structure group found to update');
+        // Structure not yet rendered - this is normal during initial zoom/pan before data loads
         return;
     }
 
@@ -1496,6 +1555,9 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
     const htfGroup = group.select('.client-htf-zigzag-group');
     if (htfGroup.empty() || !htfSwings || htfSwings.length === 0) return;
 
+    // Interrupt any ongoing animations
+    htfGroup.selectAll('*').interrupt();
+
     const sortedSwings = [...htfSwings].sort((a, b) => {
         return normalizeTimestampClient(a.timestamp) - normalizeTimestampClient(b.timestamp);
     });
@@ -1520,25 +1582,71 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
         }
     });
 
-    // Update HTF line segments
-    htfGroup.selectAll('.client-htf-line').each(function(d, i) {
-        if (i < pathPoints.length - 1) {
-            d3.select(this)
-                .attr('x1', pathPoints[i].x)
-                .attr('y1', pathPoints[i].y)
-                .attr('x2', pathPoints[i + 1].x)
-                .attr('y2', pathPoints[i + 1].y);
+    // Update HTF line segments by data-index attribute
+    htfGroup.selectAll('.client-htf-line').each(function() {
+        const line = d3.select(this);
+        const index = parseInt(line.attr('data-index'), 10);
+        
+        if (!isNaN(index) && index < pathPoints.length - 1) {
+            line.attr('x1', pathPoints[index].x)
+                .attr('y1', pathPoints[index].y)
+                .attr('x2', pathPoints[index + 1].x)
+                .attr('y2', pathPoints[index + 1].y);
         }
     });
 
-    // Update HTF swing point circles
-    htfGroup.selectAll('.client-htf-circle').each(function(d, i) {
-        if (pathPoints[i]) {
-            d3.select(this)
-                .attr('cx', pathPoints[i].x)
-                .attr('cy', pathPoints[i].y);
+    // Update HTF swing groups (circle + label) by data-index attribute
+    htfGroup.selectAll('.client-htf-swing-group').each(function() {
+        const swingGroup = d3.select(this);
+        const index = parseInt(swingGroup.attr('data-index'), 10);
+        
+        if (!isNaN(index) && pathPoints[index]) {
+            const point = pathPoints[index];
+            const isHigh = point.swing.type === 'high' || point.swing.type === 'HH' || point.swing.type === 'LH';
+            
+            // Update circle position
+            swingGroup.select('.client-htf-circle')
+                .attr('cx', point.x)
+                .attr('cy', point.y);
+            
+            // Update label position (use same offset as render: -12 for high, +18 for low)
+            const labelY = isHigh ? point.y - 12 : point.y + 18;
+            swingGroup.select('.client-htf-label')
+                .attr('x', point.x)
+                .attr('y', labelY);
         }
     });
+
+    // Update extension line from last swing to current price
+    const extensionLine = htfGroup.select('.client-htf-extension-line');
+    if (!extensionLine.empty() && pathPoints.length > 0 && chartData && chartData.x && chartData.x.length > 0) {
+        const lastPoint = pathPoints[pathPoints.length - 1];
+        
+        // Get current candle position
+        const currentCandleIndex = chartData.x.length - 1;
+        const currentTime = normalizeTimestampClient(chartData.x[currentCandleIndex]);
+        const currentPrice = chartData.close[currentCandleIndex];
+        const currentX = xScale(new Date(currentTime));
+        const currentY = yScale(currentPrice);
+        
+        if (!isNaN(currentX) && !isNaN(currentY)) {
+            extensionLine
+                .attr('x1', lastPoint.x)
+                .attr('y1', lastPoint.y)
+                .attr('x2', currentX)
+                .attr('y2', currentY);
+            
+            // Update current price marker
+            htfGroup.select('.client-htf-current-marker')
+                .attr('cx', currentX)
+                .attr('cy', currentY);
+            
+            // Update "NOW" label
+            htfGroup.select('.client-htf-current-label')
+                .attr('x', currentX)
+                .attr('y', currentY - 12);
+        }
+    }
 }
 
 /**
@@ -1697,8 +1805,11 @@ if (typeof window !== 'undefined') {
     window.updatePhaseRectanglesClient = updatePhaseRectanglesClient;
     window.renderPhasesClient = renderPhasesClient;
     window.renderStructureEventLabelsClient = renderStructureEventLabelsClient;
+    window.updateStructureEventLabelsClient = updateStructureEventLabelsClient;
     window.renderSwingZigZagClient = renderSwingZigZagClient;
+    window.updateSwingZigZagClient = updateSwingZigZagClient;
     window.renderHTFZigZagClient = renderHTFZigZagClient;
+    window.updateHTFZigZagClient = updateHTFZigZagClient;
     window.renderKeyLevelsClient = renderKeyLevelsClient;
     window.updateKeyLevelsClient = updateKeyLevelsClient;
     window.getHTFForTimeframeClient = getHTFForTimeframeClient;

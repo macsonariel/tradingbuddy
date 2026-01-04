@@ -84,7 +84,7 @@ const routes = {
     },
     'learning-hub': {
         title: 'Learning Hub',
-        fragment: '/html/fragments/learning-hub/learning-hub-dashboard.html',
+        fragment: '/html/fragments/learning-hub/learning-hub.html',
         onLoad: () => {
             console.log('Learning Hub fragment loaded');
         }
@@ -301,7 +301,7 @@ function updateActiveMenu(routeName) {
     const activeLink = document.querySelector(`[data-route="${routeName}"]`);
     if (activeLink) {
         activeLink.classList.add('active');
-        
+
         // If it's a submenu item, open the parent submenu
         const submenuItem = activeLink.closest('.menu-item.has-submenu');
         if (submenuItem) {
@@ -311,16 +311,16 @@ function updateActiveMenu(routeName) {
 }
 
 // Initialize App
-document.addEventListener('DOMContentLoaded', function() {
+document.addEventListener('DOMContentLoaded', function () {
     // Initialize Market Narrator panel
     if (typeof MarketNarrator !== 'undefined' && MarketNarrator.init) {
         MarketNarrator.init();
         console.log('📊 Market Narrator initialized from dashboard');
     }
-    
+
     // Load last visited route or default to home
     const lastRoute = localStorage.getItem('lastRoute') || 'home';
-    
+
     // Set initial top-navbar visibility
     const topNavbar = document.querySelector('.top-navbar');
     if (topNavbar) {
@@ -330,7 +330,7 @@ document.addEventListener('DOMContentLoaded', function() {
             topNavbar.style.display = 'block';
         }
     }
-    
+
     // Set initial main-container margin
     const mainContainer = document.querySelector('.main-container');
     if (mainContainer) {
@@ -340,7 +340,7 @@ document.addEventListener('DOMContentLoaded', function() {
             mainContainer.style.marginTop = '';
         }
     }
-    
+
     // Set initial nav-right visibility
     const navRight = document.querySelector('.nav-right');
     if (navRight) {
@@ -365,15 +365,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Set up route click handlers
     document.querySelectorAll('[data-route]').forEach(link => {
-        link.addEventListener('click', function(e) {
+        link.addEventListener('click', function (e) {
             e.preventDefault();
             const route = this.getAttribute('data-route');
-            
+
             // Don't load if it's a parent menu with submenu
             if (this.closest('.has-submenu') && !this.closest('.submenu')) {
                 return;
             }
-            
+
             loadView(route);
         });
     });
@@ -393,13 +393,13 @@ function initPriceCard() {
         addHomeLogMessage('Price card element not found', 'error');
         return;
     }
-    
+
     console.log('Price card found, initializing...');
     addHomeLogMessage('Initializing price card...');
-    
+
     // Initialize price card with default values
     updatePriceCard(priceCardSymbol, priceCardTimeframe);
-    
+
     // Start periodic updates
     startPriceCardUpdates();
 }
@@ -409,18 +409,18 @@ function updatePriceCard(symbol, timeframe) {
     const cleanSymbol = symbol.replace(/^[A-Z]+:/, '').toUpperCase();
     priceCardSymbol = cleanSymbol;
     priceCardTimeframe = timeframe.toString();
-    
+
     console.log('Updating price card:', cleanSymbol, timeframe);
     addHomeLogMessage(`Price card: ${cleanSymbol} ${timeframe}`);
-    
+
     // Update display
     const symbolEl = document.getElementById('priceSymbol');
     const timeframeEl = document.getElementById('priceTimeframe');
-    
+
     if (symbolEl) {
         symbolEl.textContent = cleanSymbol;
     }
-    
+
     if (timeframeEl) {
         // Convert interval to readable format
         const timeframeMap = {
@@ -429,10 +429,10 @@ function updatePriceCard(symbol, timeframe) {
         };
         timeframeEl.textContent = timeframeMap[timeframe] || timeframe;
     }
-    
+
     // Restart updates with new interval
     startPriceCardUpdates();
-    
+
     // Fetch current candle data immediately
     fetchCurrentCandle(cleanSymbol, timeframe);
 }
@@ -445,21 +445,21 @@ async function fetchCurrentCandle(symbol, timeframe) {
             "60": "1h", "240": "4h", "D": "1d", "1d": "1d"
         };
         const apiTimeframe = timeframeMap[timeframe.toString()] || "1h";
-        
+
         // Clean symbol (remove any exchange prefixes)
         const cleanSymbol = symbol.replace(/^[A-Z]+:/, '').toUpperCase();
-        
+
         const url = `http://localhost:8000/api/chart/current-candle?symbol=${encodeURIComponent(cleanSymbol)}&timeframe=${encodeURIComponent(apiTimeframe)}`;
-        
+
         const response = await fetch(url);
-        
+
         if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
-        
+
         const data = await response.json();
         updatePriceCardDisplay(data);
-        
+
         // Update status to live
         const statusIndicator = document.getElementById('statusIndicator');
         const statusText = document.getElementById('statusText');
@@ -469,11 +469,11 @@ async function fetchCurrentCandle(symbol, timeframe) {
         if (statusText) {
             statusText.textContent = 'Live';
         }
-        
+
     } catch (error) {
         console.error('Error fetching current candle:', error);
         addHomeLogMessage(`Price update error: ${error.message}`, 'error');
-        
+
         // Update status to offline
         const statusIndicator = document.getElementById('statusIndicator');
         const statusText = document.getElementById('statusText');
@@ -496,33 +496,33 @@ function updatePriceCardDisplay(data) {
     if (statusText) {
         statusText.textContent = 'Live';
     }
-    
+
     // Update price
     const priceClose = document.getElementById('priceClose');
     if (priceClose) {
         priceClose.textContent = data.close.toFixed(5);
     }
-    
+
     // Update change
     const changeValue = document.getElementById('changeValue');
     const changePercent = document.getElementById('changePercent');
-    
+
     if (changeValue) {
         changeValue.textContent = data.change >= 0 ? `+${data.change.toFixed(5)}` : data.change.toFixed(5);
         changeValue.className = `change-value ${data.isBullish ? 'positive' : 'negative'}`;
     }
-    
+
     if (changePercent) {
         changePercent.textContent = data.changePercent >= 0 ? `+${data.changePercent.toFixed(2)}%` : `${data.changePercent.toFixed(2)}%`;
         changePercent.className = `change-percent ${data.isBullish ? 'positive' : 'negative'}`;
     }
-    
+
     // Update OHLC
     const priceOpen = document.getElementById('priceOpen');
     const priceHigh = document.getElementById('priceHigh');
     const priceLow = document.getElementById('priceLow');
     const priceVolume = document.getElementById('priceVolume');
-    
+
     if (priceOpen) priceOpen.textContent = data.open.toFixed(5);
     if (priceHigh) priceHigh.textContent = data.high.toFixed(5);
     if (priceLow) priceLow.textContent = data.low.toFixed(5);
@@ -534,7 +534,7 @@ function startPriceCardUpdates() {
     if (priceCardInterval) {
         clearInterval(priceCardInterval);
     }
-    
+
     // Determine update interval based on timeframe
     // Use shorter intervals for more real-time updates
     const updateIntervals = {
@@ -546,12 +546,12 @@ function startPriceCardUpdates() {
         "240": 60000, // 1 minute for 4h
         "D": 300000   // 5 minutes for 1d
     };
-    
+
     const updateMs = updateIntervals[priceCardTimeframe] || 30000;
-    
+
     // Update immediately
     fetchCurrentCandle(priceCardSymbol, priceCardTimeframe);
-    
+
     // Then update periodically
     priceCardInterval = setInterval(() => {
         fetchCurrentCandle(priceCardSymbol, priceCardTimeframe);

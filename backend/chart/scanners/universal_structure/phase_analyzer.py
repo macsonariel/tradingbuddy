@@ -35,9 +35,9 @@ logger = logging.getLogger(__name__)
 
 class Phase(Enum):
     """Market phase types - includes NEUTRAL for insufficient data"""
-    UPTREND = "uptrend"
-    DOWNTREND = "downtrend"
-    RANGING = "ranging"
+    UPTREND = "mark-up"
+    DOWNTREND = "mark-down"
+    RANGING = "range"
     NEUTRAL = "neutral"  # Insufficient data to determine phase
     UNKNOWN = "unknown"
 
@@ -2220,10 +2220,30 @@ class PhaseAnalyzer:
         # Start new phase if none exists
         if current is None:
             if confidence >= self.config.confidence_threshold:
-                # Use origin_price if provided, otherwise fall back to price
-                # For UPTREND: origin_low is the swing low that started the trend
-                # For DOWNTREND: origin_high is the swing high that started the trend
-                effective_origin = origin_price if origin_price is not None else price
+                # Determine origin prices for invalidation based on phase type:
+                # - UPTREND: origin_low is where we'd invalidate if price drops below
+                # - DOWNTREND: origin_high is where we'd invalidate if price rises above
+                # 
+                # The origin_price passed in is the broken_price from the event:
+                # - For bullish events: broken_price is a swing HIGH (we broke above it)
+                # - For bearish events: broken_price is a swing LOW (we broke below it)
+                #
+                # So for proper invalidation:
+                # - UPTREND (from bullish event): use price as origin_low (the current low)
+                # - DOWNTREND (from bearish event): use price as origin_high (the current high)
+                
+                if new_phase == Phase.UPTREND:
+                    # Uptrend invalidates if price drops below the starting point
+                    origin_low_val = origin_price if origin_price is not None else price
+                    origin_high_val = price  # Not used for uptrend invalidation
+                elif new_phase == Phase.DOWNTREND:
+                    # Downtrend invalidates if price rises above the starting point
+                    origin_high_val = price  # Use current trigger price as the high
+                    origin_low_val = origin_price if origin_price is not None else price  # Not used for downtrend invalidation
+                else:
+                    # Ranging/Neutral - use current price for both
+                    origin_high_val = price
+                    origin_low_val = price
                 
                 segment = PhaseSegment(
                     phase=new_phase,
@@ -2232,8 +2252,8 @@ class PhaseAnalyzer:
                     confidence=confidence,
                     highest_price=price,
                     lowest_price=price,
-                    origin_high=effective_origin,  # Fixed at phase start - invalidation level for downtrend
-                    origin_low=effective_origin,   # Fixed at phase start - invalidation level for uptrend
+                    origin_high=origin_high_val,  # Fixed at phase start - invalidation level for downtrend
+                    origin_low=origin_low_val,    # Fixed at phase start - invalidation level for uptrend
                     detection_method=detection_method,
                     bos_count=1 if event_type == "BOS" else 0,
                     choch_count=1 if event_type == "CHoCH" else 0,
@@ -2243,7 +2263,7 @@ class PhaseAnalyzer:
                 self.current_phases[tf] = segment
                 self.phases[tf].append(segment)
                 
-                origin_str = f"{effective_origin:.2f}" if effective_origin is not None else "N/A"
+                origin_str = f"high={origin_high_val:.2f}, low={origin_low_val:.2f}" if origin_high_val is not None else "N/A"
                 print(f"  [{tf}] Started {new_phase.value} phase @ {timestamp} with origin={origin_str}")
                 
                 if self.config.verbose:
@@ -2368,12 +2388,27 @@ class PhaseAnalyzer:
                 self.phases[tf].pop()
                 print(f"  [{tf}] [NEUTRAL_ABSORBED] Removed temporary NEUTRAL phase")
             
-            # Use origin_price if provided, otherwise use NEUTRAL's bounds
-            # For UPTREND: origin_low should be the swing low (neutral_low or origin_price)
-            # For DOWNTREND: origin_high should be the swing high (neutral_high or origin_price)
-            effective_origin = origin_price if origin_price is not None else (
-                neutral_low if new_phase == Phase.UPTREND else neutral_high
-            )
+            # Determine origin prices for invalidation based on phase type:
+            # - UPTREND: origin_low is the low where we'd invalidate if price drops below
+            # - DOWNTREND: origin_high is the high where we'd invalidate if price rises above
+            #
+            # Note: origin_price from event is broken_price which is:
+            # - For bullish events: a swing HIGH (we broke above it)
+            # - For bearish events: a swing LOW (we broke below it)
+            #
+            # So we need different logic per phase type:
+            if new_phase == Phase.UPTREND:
+                # Use origin_price (broken swing high) or neutral_low for origin_low
+                origin_low_val = origin_price if origin_price is not None else neutral_low
+                origin_high_val = neutral_high  # Not used for uptrend invalidation
+            elif new_phase == Phase.DOWNTREND:
+                # For downtrend invalidation, use neutral_high or current price (NOT broken_price which is a low)
+                origin_high_val = neutral_high if neutral_high is not None else price
+                origin_low_val = neutral_low  # Not used for downtrend invalidation
+            else:
+                # Ranging - use neutral bounds
+                origin_high_val = neutral_high
+                origin_low_val = neutral_low
             
             # Create the actual phase starting from when NEUTRAL started
             segment = PhaseSegment(
@@ -2383,8 +2418,8 @@ class PhaseAnalyzer:
                 confidence=confidence,
                 highest_price=max(neutral_high, price) if neutral_high and price else (neutral_high or price),
                 lowest_price=min(neutral_low, price) if neutral_low and price else (neutral_low or price),
-                origin_high=effective_origin if new_phase == Phase.DOWNTREND else neutral_high,  # Fixed for invalidation
-                origin_low=effective_origin if new_phase == Phase.UPTREND else neutral_low,  # Fixed for invalidation
+                origin_high=origin_high_val,  # Fixed at phase start - invalidation level for downtrend
+                origin_low=origin_low_val,    # Fixed at phase start - invalidation level for uptrend
                 detection_method=detection_method,
                 bos_count=current.bos_count + (1 if event_type == "BOS" else 0),
                 choch_count=current.choch_count + (1 if event_type == "CHoCH" else 0),
@@ -2397,7 +2432,7 @@ class PhaseAnalyzer:
             # Reset neutral counter
             self.neutral_event_count[tf] = 0
             
-            origin_info = f"origin_low={segment.origin_low:.2f}" if new_phase == Phase.UPTREND else f"origin_high={segment.origin_high:.2f}"
+            origin_info = f"origin_high={origin_high_val:.2f}" if origin_high_val else "N/A"
             print(f"  [{tf}] [NEUTRAL_ABSORBED] Created {new_phase.value} phase from {neutral_start} ({origin_info})")
             return  # Exit early - we've handled the transition
 
@@ -2460,8 +2495,16 @@ class PhaseAnalyzer:
                         f"(duration: {duration}s, events: {total_events}, method: {current.detection_method})"
                     )
 
-                # Use origin_price if provided, otherwise use current price
-                effective_origin = origin_price if origin_price is not None else price
+                # Determine origin prices for invalidation based on phase type
+                if new_phase == Phase.UPTREND:
+                    origin_low_val = origin_price if origin_price is not None else price
+                    origin_high_val = price
+                elif new_phase == Phase.DOWNTREND:
+                    origin_high_val = price  # Use current trigger price as the high
+                    origin_low_val = origin_price if origin_price is not None else price
+                else:
+                    origin_high_val = price
+                    origin_low_val = price
 
                 # Start new phase
                 segment = PhaseSegment(
@@ -2471,8 +2514,8 @@ class PhaseAnalyzer:
                     confidence=confidence,
                     highest_price=price,
                     lowest_price=price,
-                    origin_high=effective_origin,  # Fixed at phase start - invalidation level
-                    origin_low=effective_origin,   # Fixed at phase start - invalidation level
+                    origin_high=origin_high_val,  # Fixed at phase start - invalidation level for downtrend
+                    origin_low=origin_low_val,    # Fixed at phase start - invalidation level for uptrend
                     detection_method=detection_method,
                     bos_count=1 if event_type == "BOS" else 0,
                     choch_count=1 if event_type == "CHoCH" else 0,
@@ -2482,7 +2525,7 @@ class PhaseAnalyzer:
                 self.current_phases[tf] = segment
                 self.phases[tf].append(segment)
 
-                origin_info = f"origin={effective_origin:.2f}" if effective_origin else "origin=N/A"
+                origin_info = f"origin_high={origin_high_val:.2f}, origin_low={origin_low_val:.2f}" if origin_high_val else "origin=N/A"
                 print(f"  [{tf}] Created new {new_phase.value} phase at {timestamp} ({origin_info})")
 
                 if self.config.verbose:

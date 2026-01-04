@@ -24,10 +24,6 @@ except ImportError:
     REQUESTS_AVAILABLE = False
     requests = None
 
-# Import dummy data generator as fallback
-from backend import dummy_analysis
-
-
 async def fetch_ohlcv_data(
     symbol: str,
     timeframe: str = "1h",
@@ -53,8 +49,7 @@ async def fetch_ohlcv_data(
     elif source == "yahoo":
         return await fetch_from_yahoo(symbol, timeframe, lookback)
     else:
-        # Use dummy data as fallback
-        return dummy_analysis.generate_dummy_ohlcv(symbol, periods=lookback, timeframe=timeframe)
+        raise ValueError(f"Unknown data source: {source}. Supported sources: binance, yahoo")
 
 
 async def fetch_from_binance(symbol: str, timeframe: str, lookback: int) -> List[Dict]:
@@ -127,8 +122,7 @@ async def fetch_from_binance(symbol: str, timeframe: str, lookback: int) -> List
         
     except Exception as e:
         print(f"Error fetching from Binance: {e}")
-        # Fallback to dummy data
-        return dummy_analysis.generate_dummy_ohlcv(symbol, periods=lookback, timeframe=timeframe)
+        raise RuntimeError(f"Failed to fetch data from Binance for {symbol}: {e}")
 
 
 async def fetch_from_yahoo(symbol: str, timeframe: str, lookback: int) -> List[Dict]:
@@ -182,8 +176,7 @@ async def fetch_from_yahoo(symbol: str, timeframe: str, lookback: int) -> List[D
         
     except Exception as e:
         print(f"Error fetching from Yahoo Finance: {e}")
-        # Fallback to dummy data
-        return dummy_analysis.generate_dummy_ohlcv(symbol, periods=lookback, timeframe=timeframe)
+        raise RuntimeError(f"Failed to fetch data from Yahoo Finance for {symbol}: {e}")
 
 
 

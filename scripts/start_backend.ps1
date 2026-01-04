@@ -12,11 +12,11 @@ if (Test-Path "venv\Scripts\Activate.ps1") {
 }
 
 # Start the server
-Write-Host "Starting server on http://localhost:8001..." -ForegroundColor Cyan
+Write-Host "Starting server on http://localhost:8000..." -ForegroundColor Cyan
 Write-Host "Press Ctrl+C to stop the server" -ForegroundColor Yellow
 Write-Host ""
 
-uvicorn backend.main:app --reload --host 0.0.0.0 --port 8001
+uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
 
 
 

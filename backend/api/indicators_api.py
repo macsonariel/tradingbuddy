@@ -48,7 +48,7 @@ class SwingDetectionRequest(BaseModel):
     timeframe: str
     isHigherTF: bool = False  # Deprecated, auto-detected now
     sensitivityFactor: float = 1.0
-    detectMicro: bool = False
+    # detectMicro flag removed; micro swing detection deprecated
 
 
 class MomentumDetectionRequest(BaseModel):
@@ -793,7 +793,7 @@ async def universal_market_analysis_endpoint(request: UniversalMarketAnalysisReq
     - Returns the complete MarketAnalysis as JSON
     """
     try:
-        from backend import data_fetcher
+        from backend.chart import chart_data_fetcher
 
         # Always analyze all timeframes for consistent display in the timeframes table
         # User wants to see: 1W, 1D, 4h, 1h, 30m, 15m, 5m
@@ -812,7 +812,7 @@ async def universal_market_analysis_endpoint(request: UniversalMarketAnalysisReq
 
         # Fetch OHLCV data for each timeframe
         for tf in timeframes:
-            ohlcv = await data_fetcher.fetch_ohlcv_data(
+            ohlcv = await chart_data_fetcher.fetch_ohlcv_data(
                 symbol=request.symbol,
                 timeframe=tf,
                 lookback=request.periods,
@@ -874,9 +874,7 @@ async def smc_market_analysis(request: UniversalMarketAnalysisRequest):
     """
     try:
         from backend.chart.analyzer.concept.smc_analyzer import SMCAnalyzer
-        from backend.api.data_fetcher import DataFetcher
-
-        data_fetcher = DataFetcher()
+        from backend.chart import chart_data_fetcher
 
         # Use adaptive timeframe selection
         timeframe_selector = AdaptiveTimeframeSelector()
@@ -891,7 +889,7 @@ async def smc_market_analysis(request: UniversalMarketAnalysisRequest):
 
         # Fetch OHLCV data for each timeframe
         for tf in timeframes:
-            ohlcv = await data_fetcher.fetch_ohlcv_data(
+            ohlcv = await chart_data_fetcher.fetch_ohlcv_data(
                 symbol=request.symbol,
                 timeframe=tf,
                 lookback=request.periods,
@@ -936,7 +934,7 @@ async def fast_structure_pipeline_endpoint(request: UniversalMarketAnalysisReque
     Use this for initial chart load and timeframe switching.
     """
     try:
-        from backend import data_fetcher
+        from backend.chart import chart_data_fetcher
         from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
         from backend.chart.scanners.universal_structure.swing_resolver import SwingResolver, SwingResolverConfig, classify_swings_internal_external
         from backend.chart.scanners.universal_structure.phase_analyzer import PhaseAnalyzer, PhaseAnalyzerConfig
@@ -981,7 +979,7 @@ async def fast_structure_pipeline_endpoint(request: UniversalMarketAnalysisReque
         import asyncio
         
         async def fetch_tf_data(tf, lookback):
-            ohlcv = await data_fetcher.fetch_ohlcv_data(
+            ohlcv = await chart_data_fetcher.fetch_ohlcv_data(
                 symbol=request.symbol,
                 timeframe=tf,
                 lookback=lookback,
@@ -1271,7 +1269,7 @@ async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysis
     3. phase_analyzer.py - Classifies market phases from events
     """
     try:
-        from backend import data_fetcher
+        from backend.chart import chart_data_fetcher
         from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
         from backend.chart.scanners.universal_structure.swing_resolver import SwingResolver, SwingResolverConfig, classify_swings_internal_external
         from backend.chart.scanners.universal_structure.phase_analyzer import PhaseAnalyzer, PhaseAnalyzerConfig
@@ -1302,7 +1300,7 @@ async def universal_structure_pipeline_endpoint(request: UniversalMarketAnalysis
         chart_data_by_tf = {}
         
         for tf, lookback in timeframe_config.items():
-            ohlcv = await data_fetcher.fetch_ohlcv_data(
+            ohlcv = await chart_data_fetcher.fetch_ohlcv_data(
                 symbol=request.symbol,
                 timeframe=tf,
                 lookback=lookback,
@@ -1822,7 +1820,7 @@ async def deep_phase_analysis_endpoint(request: DeepPhaseAnalysisRequest):
     market structure across timeframes.
     """
     try:
-        from backend import data_fetcher
+        from backend.chart import chart_data_fetcher
         from backend.chart.scanners.universal_structure.swing_scanner import detect_swing_structure
         from backend.chart.scanners.universal_structure.swing_resolver import (
             SwingResolver, SwingResolverConfig, classify_swings_internal_external
@@ -1855,7 +1853,7 @@ async def deep_phase_analysis_endpoint(request: DeepPhaseAnalysisRequest):
         import asyncio
         
         async def fetch_tf_data(tf, lookback):
-            ohlcv = await data_fetcher.fetch_ohlcv_data(
+            ohlcv = await chart_data_fetcher.fetch_ohlcv_data(
                 symbol=request.symbol,
                 timeframe=tf,
                 lookback=lookback,

@@ -25,11 +25,11 @@ from datetime import datetime
 
 class MarketPhase(Enum):
     """Market phase classification"""
-    UPTREND = "uptrend"
-    DOWNTREND = "downtrend"
-    PRE_UPTREND = "pre_uptrend"      # Early uptrend signal
-    PRE_DOWNTREND = "pre_downtrend"  # Early downtrend signal
-    RANGING = "ranging"
+    UPTREND = "mark-up"
+    DOWNTREND = "mark-down"
+    PRE_UPTREND = "pre_mark-up"      # Early uptrend signal
+    PRE_DOWNTREND = "pre_mark-down"  # Early downtrend signal
+    RANGING = "range"
     TRANSITION = "transition"
     NEUTRAL = "neutral"              # Insufficient data for phase decision
     UNKNOWN = "unknown"
@@ -916,11 +916,11 @@ class UniversalMarketStructure:
     def _describe_phase(self, phase: MarketPhase, confidence: float) -> str:
         """Generate phase description"""
         phase_names = {
-            MarketPhase.UPTREND: "an **Uptrend**",
-            MarketPhase.DOWNTREND: "a **Downtrend**",
-            MarketPhase.PRE_UPTREND: "an **Early Uptrend Phase**",
-            MarketPhase.PRE_DOWNTREND: "an **Early Downtrend Phase**",
-            MarketPhase.RANGING: "a **Ranging Phase**",
+            MarketPhase.UPTREND: "a **Mark-Up Phase**",
+            MarketPhase.DOWNTREND: "a **Mark-Down Phase**",
+            MarketPhase.PRE_UPTREND: "an **Early Mark-Up Phase**",
+            MarketPhase.PRE_DOWNTREND: "an **Early Mark-Down Phase**",
+            MarketPhase.RANGING: "a **Range Phase**",
             MarketPhase.TRANSITION: "a **Transition Phase**",
             MarketPhase.UNKNOWN: "an **Unclear Phase**"
         }

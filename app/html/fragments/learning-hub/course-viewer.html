@@ -1,0 +1,723 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Course Viewer - TradingBuddy</title>
+    <link rel="stylesheet" href="course-viewer.css">
+</head>
+
+<body>
+    <div class="course-viewer-container">
+        <!-- Course Sidebar - Navigation & Progress -->
+        <aside class="course-sidebar" id="courseSidebar">
+            <div class="sidebar-header">
+                <button class="back-btn" id="backBtn" title="Back to Learning Hub">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="15 18 9 12 15 6"/>
+                    </svg>
+                </button>
+                <div class="course-info-mini">
+                    <span class="course-category-pill smc">SMC</span>
+                    <span class="course-level-pill intermediate">Intermediate</span>
+                </div>
+                <button class="sidebar-collapse-btn" id="sidebarCollapseBtn" title="Collapse sidebar">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                        <line x1="9" y1="3" x2="9" y2="21"/>
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Course Title & Progress -->
+            <div class="course-progress-section">
+                <h2 class="course-title-sidebar">Smart Money Concepts Fundamentals</h2>
+                <div class="overall-progress">
+                    <div class="progress-circle" data-progress="35">
+                        <svg viewBox="0 0 36 36">
+                            <path class="progress-circle-bg"
+                                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                            <path class="progress-circle-fill"
+                                d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                                stroke-dasharray="35, 100"/>
+                        </svg>
+                        <span class="progress-percent">35%</span>
+                    </div>
+                    <div class="progress-details">
+                        <span class="progress-text">5 of 15 lessons completed</span>
+                        <span class="time-remaining">~1h 15m remaining</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Module Navigation -->
+            <nav class="course-nav">
+                <div class="module-group">
+                    <div class="module-header" data-module="1">
+                        <div class="module-info">
+                            <span class="module-number">Module 1</span>
+                            <span class="module-title">Introduction to SMC</span>
+                        </div>
+                        <div class="module-meta">
+                            <span class="module-progress">3/3</span>
+                            <svg class="module-check completed" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <ul class="lesson-list expanded">
+                        <li class="lesson-item completed" data-lesson="1">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">What is Smart Money?</span>
+                            <span class="lesson-duration">8 min</span>
+                        </li>
+                        <li class="lesson-item completed" data-lesson="2">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">Market Participants</span>
+                            <span class="lesson-duration">12 min</span>
+                        </li>
+                        <li class="lesson-item completed" data-lesson="3">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">How Institutions Trade</span>
+                            <span class="lesson-duration">15 min</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="module-group">
+                    <div class="module-header" data-module="2">
+                        <div class="module-info">
+                            <span class="module-number">Module 2</span>
+                            <span class="module-title">Market Structure</span>
+                        </div>
+                        <div class="module-meta">
+                            <span class="module-progress">2/4</span>
+                            <svg class="module-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <ul class="lesson-list expanded">
+                        <li class="lesson-item completed" data-lesson="4">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">Understanding Swing Points</span>
+                            <span class="lesson-duration">10 min</span>
+                        </li>
+                        <li class="lesson-item completed" data-lesson="5">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">Higher Highs & Lower Lows</span>
+                            <span class="lesson-duration">8 min</span>
+                        </li>
+                        <li class="lesson-item active" data-lesson="6">
+                            <span class="lesson-status current">
+                                <span class="current-dot"></span>
+                            </span>
+                            <span class="lesson-title">Break of Structure (BOS)</span>
+                            <span class="lesson-duration">12 min</span>
+                        </li>
+                        <li class="lesson-item locked" data-lesson="7">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">Change of Character (CHoCH)</span>
+                            <span class="lesson-duration">15 min</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="module-group">
+                    <div class="module-header collapsed" data-module="3">
+                        <div class="module-info">
+                            <span class="module-number">Module 3</span>
+                            <span class="module-title">Order Blocks</span>
+                        </div>
+                        <div class="module-meta">
+                            <span class="module-progress">0/4</span>
+                            <svg class="module-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <ul class="lesson-list">
+                        <li class="lesson-item locked" data-lesson="8">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">What are Order Blocks?</span>
+                            <span class="lesson-duration">10 min</span>
+                        </li>
+                        <li class="lesson-item locked" data-lesson="9">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">Identifying Valid OBs</span>
+                            <span class="lesson-duration">12 min</span>
+                        </li>
+                        <li class="lesson-item locked" data-lesson="10">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">Trading Order Blocks</span>
+                            <span class="lesson-duration">15 min</span>
+                        </li>
+                        <li class="lesson-item locked" data-lesson="11">
+                            <span class="lesson-status">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"/>
+                                </svg>
+                            </span>
+                            <span class="lesson-title">Breaker Blocks</span>
+                            <span class="lesson-duration">10 min</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <div class="module-group">
+                    <div class="module-header collapsed" data-module="4">
+                        <div class="module-info">
+                            <span class="module-number">Module 4</span>
+                            <span class="module-title">Fair Value Gaps</span>
+                        </div>
+                        <div class="module-meta">
+                            <span class="module-progress">0/4</span>
+                            <svg class="module-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                        </div>
+                    </div>
+                    <ul class="lesson-list">
+                        <!-- Lessons hidden when collapsed -->
+                    </ul>
+                </div>
+            </nav>
+        </aside>
+
+        <!-- Collapsed Sidebar Mini -->
+        <aside class="course-sidebar-mini" id="courseSidebarMini">
+            <button class="sidebar-expand-btn" id="sidebarExpandBtn" title="Expand sidebar">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <line x1="9" y1="3" x2="9" y2="21"/>
+                </svg>
+            </button>
+            <div class="mini-progress">
+                <div class="mini-progress-ring" data-progress="35">
+                    <svg viewBox="0 0 36 36">
+                        <path class="progress-circle-bg"
+                            d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"/>
+                        <path class="progress-circle-fill"
+                            d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                            stroke-dasharray="35, 100"/>
+                    </svg>
+                </div>
+            </div>
+            <div class="mini-nav">
+                <button class="mini-module-btn completed" data-module="1" title="Module 1: Introduction">1</button>
+                <button class="mini-module-btn in-progress" data-module="2" title="Module 2: Market Structure">2</button>
+                <button class="mini-module-btn" data-module="3" title="Module 3: Order Blocks">3</button>
+                <button class="mini-module-btn" data-module="4" title="Module 4: Fair Value Gaps">4</button>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="course-content" id="courseContent">
+            <!-- Content Header -->
+            <header class="content-header">
+                <div class="lesson-breadcrumb">
+                    <span class="breadcrumb-module">Module 2</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="9 18 15 12 9 6"/>
+                    </svg>
+                    <span class="breadcrumb-lesson">Lesson 3 of 4</span>
+                </div>
+                <div class="content-actions">
+                    <button class="action-btn" id="bookmarkBtn" title="Bookmark this lesson">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+                        </svg>
+                    </button>
+                    <button class="action-btn" id="notesBtn" title="View notes">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                            <polyline points="14 2 14 8 20 8"/>
+                            <line x1="16" y1="13" x2="8" y2="13"/>
+                            <line x1="16" y1="17" x2="8" y2="17"/>
+                        </svg>
+                    </button>
+                    <button class="action-btn" id="settingsBtn" title="Settings">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="3"/>
+                            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                        </svg>
+                    </button>
+                </div>
+            </header>
+
+            <!-- Scrollable Content -->
+            <div class="content-scroll">
+                <article class="lesson-content">
+                    <!-- Lesson Title -->
+                    <div class="lesson-header">
+                        <h1 class="lesson-title">Break of Structure (BOS)</h1>
+                        <div class="lesson-meta">
+                            <span class="meta-item">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <polyline points="12 6 12 12 16 14"/>
+                                </svg>
+                                12 min read
+                            </span>
+                            <span class="meta-item">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+                                    <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+                                </svg>
+                                Intermediate
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Learning Objectives -->
+                    <div class="objectives-card">
+                        <div class="objectives-header">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10"/>
+                                <path d="M12 16v-4"/>
+                                <path d="M12 8h.01"/>
+                            </svg>
+                            <span>What you'll learn</span>
+                        </div>
+                        <ul class="objectives-list">
+                            <li>Understand what Break of Structure means in market context</li>
+                            <li>Identify valid BOS vs invalid breaks</li>
+                            <li>Use BOS to confirm trend continuation</li>
+                            <li>Combine BOS with other SMC concepts</li>
+                        </ul>
+                    </div>
+
+                    <!-- Text Content Section -->
+                    <section class="content-section">
+                        <h2>What is Break of Structure?</h2>
+                        <p>
+                            Break of Structure (BOS) is a fundamental concept in Smart Money trading that signals 
+                            trend continuation. When price breaks beyond a previous swing point in the direction 
+                            of the trend, it confirms that the current trend is still intact and likely to continue.
+                        </p>
+                        <p>
+                            In an <strong>uptrend</strong>, a BOS occurs when price breaks above a previous swing high. 
+                            This shows that buyers are still in control and pushing prices higher. Conversely, in a 
+                            <strong>downtrend</strong>, a BOS happens when price breaks below a previous swing low, 
+                            confirming seller dominance.
+                        </p>
+                    </section>
+
+                    <!-- Concept Diagram Section -->
+                    <section class="content-section">
+                        <h2>Visualizing BOS in an Uptrend</h2>
+                        <p>
+                            The diagram below illustrates how Break of Structure appears in a bullish market. 
+                            Notice how each BOS confirms the continuation of the upward movement.
+                        </p>
+                        
+                        <div class="diagram-container">
+                            <div class="diagram-header">
+                                <span class="diagram-label">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M14.5 10c-.83 0-1.5-.67-1.5-1.5v-5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5z"/>
+                                        <path d="M20.5 10H19V8.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
+                                        <path d="M9.5 14c.83 0 1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5S8 21.33 8 20.5v-5c0-.83.67-1.5 1.5-1.5z"/>
+                                        <path d="M3.5 14H5v1.5c0 .83-.67 1.5-1.5 1.5S2 16.33 2 15.5 2.67 14 3.5 14z"/>
+                                        <path d="M14 14.5c0-.83.67-1.5 1.5-1.5h5c.83 0 1.5.67 1.5 1.5s-.67 1.5-1.5 1.5h-5c-.83 0-1.5-.67-1.5-1.5z"/>
+                                        <path d="M15.5 19H14v1.5c0 .83.67 1.5 1.5 1.5s1.5-.67 1.5-1.5-.67-1.5-1.5-1.5z"/>
+                                        <path d="M10 9.5C10 8.67 9.33 8 8.5 8h-5C2.67 8 2 8.67 2 9.5S2.67 11 3.5 11h5c.83 0 1.5-.67 1.5-1.5z"/>
+                                        <path d="M8.5 5H10V3.5C10 2.67 9.33 2 8.5 2S7 2.67 7 3.5 7.67 5 8.5 5z"/>
+                                    </svg>
+                                    Concept Diagram
+                                </span>
+                                <span class="diagram-title">Bullish Break of Structure</span>
+                            </div>
+                            <div class="diagram-canvas" id="bosUptrend">
+                                <!-- SVG diagram will be drawn here -->
+                                <div class="diagram-placeholder">
+                                    <svg class="placeholder-icon" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                                    </svg>
+                                    <span class="placeholder-text">Interactive BOS Diagram</span>
+                                    <span class="placeholder-subtext">Bullish market structure with labeled swing points</span>
+                                </div>
+                            </div>
+                            <div class="diagram-legend">
+                                <div class="legend-item">
+                                    <span class="legend-color" style="background: #10b981;"></span>
+                                    <span>Swing High (HH)</span>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="legend-color" style="background: #3b82f6;"></span>
+                                    <span>Swing Low (HL)</span>
+                                </div>
+                                <div class="legend-item">
+                                    <span class="legend-color" style="background: #8b5cf6;"></span>
+                                    <span>BOS Level</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Key Point Callout -->
+                    <div class="callout-box info">
+                        <div class="callout-icon">💡</div>
+                        <div class="callout-content">
+                            <strong>Key Point:</strong> A valid BOS requires a <em>candle body close</em> beyond 
+                            the swing point, not just a wick. Wicks can indicate liquidity grabs rather than 
+                            true structural breaks.
+                        </div>
+                    </div>
+
+                    <!-- More Text Content -->
+                    <section class="content-section">
+                        <h2>BOS vs CHoCH: Understanding the Difference</h2>
+                        <p>
+                            While Break of Structure confirms trend continuation, Change of Character (CHoCH) 
+                            signals a potential trend reversal. Understanding when the market shifts from 
+                            BOS to CHoCH is crucial for identifying entry and exit points.
+                        </p>
+                        <ul class="content-list">
+                            <li><strong>BOS in uptrend:</strong> Price breaks above previous high → Trend continues up</li>
+                            <li><strong>BOS in downtrend:</strong> Price breaks below previous low → Trend continues down</li>
+                            <li><strong>CHoCH in uptrend:</strong> Price breaks below previous low → Potential reversal to downtrend</li>
+                            <li><strong>CHoCH in downtrend:</strong> Price breaks above previous high → Potential reversal to uptrend</li>
+                        </ul>
+                    </section>
+
+                    <!-- Real Chart Example Section -->
+                    <section class="content-section">
+                        <h2>Real Market Example: BTC/USDT</h2>
+                        <p>
+                            Let's examine a real example from the Bitcoin market showing multiple Break of 
+                            Structure events during an uptrend. This 4-hour chart demonstrates how institutional 
+                            traders create and respect these structural levels.
+                        </p>
+                        
+                        <div class="chart-container">
+                            <div class="chart-header">
+                                <div class="chart-info">
+                                    <span class="chart-symbol">BTC/USDT</span>
+                                    <span class="chart-timeframe">4H</span>
+                                    <span class="chart-date">Dec 15 - Dec 28, 2024</span>
+                                </div>
+                                <div class="chart-controls">
+                                    <button class="chart-control-btn" title="Zoom In">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <circle cx="11" cy="11" r="8"/>
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                            <line x1="11" y1="8" x2="11" y2="14"/>
+                                            <line x1="8" y1="11" x2="14" y2="11"/>
+                                        </svg>
+                                    </button>
+                                    <button class="chart-control-btn" title="Zoom Out">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <circle cx="11" cy="11" r="8"/>
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                            <line x1="8" y1="11" x2="14" y2="11"/>
+                                        </svg>
+                                    </button>
+                                    <button class="chart-control-btn" title="Reset View">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="1 4 1 10 7 10"/>
+                                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+                                        </svg>
+                                    </button>
+                                    <button class="chart-control-btn expand" title="Expand Chart">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="15 3 21 3 21 9"/>
+                                            <polyline points="9 21 3 21 3 15"/>
+                                            <line x1="21" y1="3" x2="14" y2="10"/>
+                                            <line x1="3" y1="21" x2="10" y2="14"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="chart-canvas" id="realChartExample1">
+                                <!-- Real chart will be rendered here -->
+                                <div class="chart-placeholder">
+                                    <div class="chart-placeholder-content">
+                                        <svg class="placeholder-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                            <path d="M3 3v18h18"/>
+                                            <path d="M18 9l-5 5-4-4-3 3"/>
+                                        </svg>
+                                        <span class="placeholder-text">Interactive Price Chart</span>
+                                        <span class="placeholder-subtext">BTC/USDT 4H with BOS annotations</span>
+                                        <div class="placeholder-features">
+                                            <span class="feature-tag">Candlesticks</span>
+                                            <span class="feature-tag">Swing Points</span>
+                                            <span class="feature-tag">BOS Labels</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="chart-annotations">
+                                <div class="annotation-item bullish">
+                                    <span class="annotation-marker">1</span>
+                                    <span class="annotation-text">First BOS confirms uptrend at $94,200</span>
+                                </div>
+                                <div class="annotation-item bullish">
+                                    <span class="annotation-marker">2</span>
+                                    <span class="annotation-text">Second BOS after pullback to $95,800</span>
+                                </div>
+                                <div class="annotation-item bullish">
+                                    <span class="annotation-marker">3</span>
+                                    <span class="annotation-text">Strong momentum BOS at $97,500</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Warning Callout -->
+                    <div class="callout-box warning">
+                        <div class="callout-icon">⚠️</div>
+                        <div class="callout-content">
+                            <strong>Common Mistake:</strong> Don't confuse a liquidity sweep (wick beyond structure) 
+                            with a true BOS. Always wait for candle body confirmation before making trading decisions.
+                        </div>
+                    </div>
+
+                    <!-- Another Diagram -->
+                    <section class="content-section">
+                        <h2>Identifying Valid vs Invalid BOS</h2>
+                        <p>
+                            Not all breaks are created equal. The diagram below shows the difference between 
+                            a valid Break of Structure and an invalid break (liquidity grab).
+                        </p>
+                        
+                        <div class="diagram-container">
+                            <div class="diagram-header">
+                                <span class="diagram-label">
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <path d="M14.5 10c-.83 0-1.5-.67-1.5-1.5v-5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5v5c0 .83-.67 1.5-1.5 1.5z"/>
+                                        <path d="M20.5 10H19V8.5c0-.83.67-1.5 1.5-1.5s1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"/>
+                                    </svg>
+                                    Concept Diagram
+                                </span>
+                                <span class="diagram-title">Valid BOS vs Liquidity Grab</span>
+                            </div>
+                            <div class="diagram-canvas split" id="bosComparison">
+                                <div class="diagram-half">
+                                    <div class="diagram-placeholder valid">
+                                        <span class="placeholder-badge">✓ Valid BOS</span>
+                                        <svg class="placeholder-icon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                                        </svg>
+                                        <span class="placeholder-subtext">Body closes beyond level</span>
+                                    </div>
+                                </div>
+                                <div class="diagram-half">
+                                    <div class="diagram-placeholder invalid">
+                                        <span class="placeholder-badge">✗ Invalid (Wick only)</span>
+                                        <svg class="placeholder-icon" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+                                        </svg>
+                                        <span class="placeholder-subtext">Only wick beyond level</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Another Real Chart -->
+                    <section class="content-section">
+                        <h2>Bearish BOS Example: ETH/USDT</h2>
+                        <p>
+                            Now let's look at Break of Structure in a downtrend. This Ethereum chart shows 
+                            how BOS confirms selling pressure and helps identify continuation opportunities.
+                        </p>
+                        
+                        <div class="chart-container">
+                            <div class="chart-header">
+                                <div class="chart-info">
+                                    <span class="chart-symbol">ETH/USDT</span>
+                                    <span class="chart-timeframe">1H</span>
+                                    <span class="chart-date">Jan 2 - Jan 3, 2025</span>
+                                </div>
+                                <div class="chart-controls">
+                                    <button class="chart-control-btn" title="Zoom In">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <circle cx="11" cy="11" r="8"/>
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                            <line x1="11" y1="8" x2="11" y2="14"/>
+                                            <line x1="8" y1="11" x2="14" y2="11"/>
+                                        </svg>
+                                    </button>
+                                    <button class="chart-control-btn" title="Zoom Out">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <circle cx="11" cy="11" r="8"/>
+                                            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                                            <line x1="8" y1="11" x2="14" y2="11"/>
+                                        </svg>
+                                    </button>
+                                    <button class="chart-control-btn" title="Reset View">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="1 4 1 10 7 10"/>
+                                            <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/>
+                                        </svg>
+                                    </button>
+                                    <button class="chart-control-btn expand" title="Expand Chart">
+                                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polyline points="15 3 21 3 21 9"/>
+                                            <polyline points="9 21 3 21 3 15"/>
+                                            <line x1="21" y1="3" x2="14" y2="10"/>
+                                            <line x1="3" y1="21" x2="10" y2="14"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="chart-canvas" id="realChartExample2">
+                                <div class="chart-placeholder bearish">
+                                    <div class="chart-placeholder-content">
+                                        <svg class="placeholder-icon" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                            <path d="M3 3v18h18"/>
+                                            <path d="M6 9l4 4 5-5 6 6"/>
+                                        </svg>
+                                        <span class="placeholder-text">Interactive Price Chart</span>
+                                        <span class="placeholder-subtext">ETH/USDT 1H with bearish BOS</span>
+                                        <div class="placeholder-features">
+                                            <span class="feature-tag">Candlesticks</span>
+                                            <span class="feature-tag">Lower Lows</span>
+                                            <span class="feature-tag">BOS Labels</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="chart-annotations">
+                                <div class="annotation-item bearish">
+                                    <span class="annotation-marker">1</span>
+                                    <span class="annotation-text">Initial BOS below $3,450 starts downtrend</span>
+                                </div>
+                                <div class="annotation-item bearish">
+                                    <span class="annotation-marker">2</span>
+                                    <span class="annotation-text">Continuation BOS at $3,380</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Summary Section -->
+                    <section class="content-section summary-section">
+                        <h2>Key Takeaways</h2>
+                        <div class="takeaways-grid">
+                            <div class="takeaway-card">
+                                <span class="takeaway-number">1</span>
+                                <p>BOS confirms trend continuation - bullish breaks highs, bearish breaks lows</p>
+                            </div>
+                            <div class="takeaway-card">
+                                <span class="takeaway-number">2</span>
+                                <p>Always wait for candle body close beyond the level for valid confirmation</p>
+                            </div>
+                            <div class="takeaway-card">
+                                <span class="takeaway-number">3</span>
+                                <p>Distinguish BOS (continuation) from CHoCH (reversal) for better trades</p>
+                            </div>
+                            <div class="takeaway-card">
+                                <span class="takeaway-number">4</span>
+                                <p>Use BOS with other SMC concepts like order blocks for high-probability setups</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Quiz Preview -->
+                    <div class="quiz-preview">
+                        <div class="quiz-icon">📝</div>
+                        <div class="quiz-content">
+                            <h3>Test Your Knowledge</h3>
+                            <p>Take a quick quiz to reinforce what you've learned about Break of Structure.</p>
+                        </div>
+                        <button class="quiz-btn">Start Quiz</button>
+                    </div>
+                </article>
+
+                <!-- Lesson Navigation Footer -->
+                <footer class="lesson-footer">
+                    <button class="nav-lesson-btn prev" id="prevLesson">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="15 18 9 12 15 6"/>
+                        </svg>
+                        <div class="nav-lesson-info">
+                            <span class="nav-label">Previous</span>
+                            <span class="nav-title">Higher Highs & Lower Lows</span>
+                        </div>
+                    </button>
+                    
+                    <button class="complete-lesson-btn" id="completeLesson">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                            <polyline points="22 4 12 14.01 9 11.01"/>
+                        </svg>
+                        Mark as Complete
+                    </button>
+                    
+                    <button class="nav-lesson-btn next" id="nextLesson">
+                        <div class="nav-lesson-info">
+                            <span class="nav-label">Next</span>
+                            <span class="nav-title">Change of Character (CHoCH)</span>
+                        </div>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <polyline points="9 18 15 12 9 6"/>
+                        </svg>
+                    </button>
+                </footer>
+            </div>
+        </main>
+
+        <!-- Notes Panel (Hidden by default) -->
+        <aside class="notes-panel" id="notesPanel">
+            <div class="notes-header">
+                <h3>My Notes</h3>
+                <button class="notes-close-btn" id="notesCloseBtn">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <div class="notes-content">
+                <textarea class="notes-textarea" placeholder="Write your notes here..."></textarea>
+            </div>
+            <div class="notes-footer">
+                <span class="notes-saved">Auto-saved</span>
+                <button class="notes-save-btn">Save Notes</button>
+            </div>
+        </aside>
+    </div>
+
+    <script src="course-viewer.js"></script>
+</body>
+
+</html>

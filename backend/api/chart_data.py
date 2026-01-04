@@ -15,7 +15,7 @@ project_root = os.path.dirname(backend_dir)
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from backend import data_fetcher
+from backend.chart import chart_data_fetcher
 
 router = APIRouter()
 
@@ -41,7 +41,7 @@ async def get_chart_data(
     """
     try:
         # Fetch real-time data (falls back to dummy if API fails)
-        ohlcv_data = await data_fetcher.fetch_ohlcv_data(
+        ohlcv_data = await chart_data_fetcher.fetch_ohlcv_data(
             symbol=symbol,
             timeframe=timeframe,
             lookback=periods,

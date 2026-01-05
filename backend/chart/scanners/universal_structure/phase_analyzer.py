@@ -1,30 +1,37 @@
 """
-Phase Analyzer - Enhanced with Swing Fallback
-Determines market phases from structural events with swing context
+Phase Analyzer - Enhanced with Wyckoff Range Detection
+Determines market phases from structural events with swing context and Wyckoff analysis
 
 Processing Chain:
     swing_scanner.py -> event_scanner.py -> phase_analyzer.py
     
     Scanner: Raw swing points (H, HH, HL, L, LL, LH)
     Event Scanner: Structural events (BOS/CHoCH)
-    Phase Analyzer: Market phases (uptrend/downtrend/ranging)
+    Phase Analyzer: Market phases (uptrend/downtrend/ranging) with Wyckoff events
 
 Phase Classification Strategy:
     PRIMARY: Use BOS/CHoCH events (most reliable)
+    ENHANCED: Wyckoff event detection for range phases
     FALLBACK: Analyze swing patterns when events are sparse
     
-    This dual approach ensures:
+    This multi-layered approach ensures:
     - High confidence when events are present
+    - Accurate range detection using Wyckoff methodology
     - Still functional during quiet periods
     - Smooth transitions between modes
 
+Wyckoff Integration:
+    - Detects accumulation phases (SC, AR, ST, Spring, SOS, LPS)
+    - Detects distribution phases (BC, AR, ST, UTAD, SOW, LPSY)
+    - Enhanced range start/end conditions based on institutional behavior
+
 Author: TradingBuddy
-Version: 2.0 (Enhanced with Swing Fallback)
+Version: 3.0 (Enhanced with Wyckoff Range Detection)
 """
 
 from typing import Dict, List, Optional, Any, Tuple
 import logging
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from enum import Enum
 import json
 from collections import defaultdict
@@ -33,6 +40,10 @@ from datetime import datetime
 logger = logging.getLogger(__name__)
 
 
+# =============================================================================
+# ENUMS
+# =============================================================================
+
 class Phase(Enum):
     """Market phase types - includes NEUTRAL for insufficient data"""
     UPTREND = "mark-up"
@@ -40,6 +51,73 @@ class Phase(Enum):
     RANGING = "range"
     NEUTRAL = "neutral"  # Insufficient data to determine phase
     UNKNOWN = "unknown"
+
+
+class WyckoffEventType(Enum):
+    """Wyckoff event types for accumulation and distribution"""
+    # Accumulation Events
+    PS = "PS"           # Preliminary Support
+    SC = "SC"           # Selling Climax
+    AR = "AR"           # Automatic Rally/Reaction
+    ST = "ST"           # Secondary Test
+    SPRING = "Spring"   # Spring (shakeout below support)
+    TEST = "Test"       # Test of Spring
+    SOS = "SOS"         # Sign of Strength
+    LPS = "LPS"         # Last Point of Support
+    BU = "BU"           # Back-Up to resistance
+    
+    # Distribution Events
+    PSY = "PSY"         # Preliminary Supply
+    BC = "BC"           # Buying Climax
+    UT = "UT"           # Upthrust
+    UTAD = "UTAD"       # Upthrust After Distribution
+    SOW = "SOW"         # Sign of Weakness
+    LPSY = "LPSY"       # Last Point of Supply
+
+
+class WyckoffPhase(Enum):
+    """Wyckoff phases A through E"""
+    PHASE_A = "A"   # Stopping the trend
+    PHASE_B = "B"   # Building the cause
+    PHASE_C = "C"   # Test (Spring/UTAD)
+    PHASE_D = "D"   # Trend within range (SOS/SOW + LPS/LPSY)
+    PHASE_E = "E"   # Leaving the range
+
+
+class RangeContext(Enum):
+    """Whether we're in accumulation or distribution"""
+    ACCUMULATION = "accumulation"
+    DISTRIBUTION = "distribution"
+    UNKNOWN = "unknown"
+
+
+# =============================================================================
+# DATA CLASSES
+# =============================================================================
+
+@dataclass
+class WyckoffEvent:
+    """Represents a detected Wyckoff event"""
+    event_type: WyckoffEventType
+    phase: WyckoffPhase
+    timestamp: int
+    price: float
+    volume_ratio: float = 1.0
+    spread_ratio: float = 1.0
+    confidence: float = 0.0
+    notes: str = ""
+    
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "event": self.event_type.value,
+            "phase": self.phase.value,
+            "timestamp": self.timestamp,
+            "price": self.price,
+            "volume_ratio": self.volume_ratio,
+            "spread_ratio": self.spread_ratio,
+            "confidence": self.confidence,
+            "notes": self.notes
+        }
 
 
 @dataclass
@@ -66,7 +144,12 @@ class PhaseSegment:
     origin_low: Optional[float] = None   # Lowest price at phase origin
 
     # Detection method
-    detection_method: str = "events"  # "events" or "swings"
+    detection_method: str = "events"  # "events", "swings", "wyckoff"
+    
+    # Wyckoff data (for ranging phases)
+    range_context: Optional[str] = None  # "accumulation" or "distribution"
+    wyckoff_phase: Optional[str] = None  # A, B, C, D, E
+    wyckoff_events: List[Dict[str, Any]] = field(default_factory=list)
     
     # Metadata
     segment_id: str = ""
@@ -90,119 +173,771 @@ class PhaseSegment:
     @property
     def is_active(self) -> bool:
         return self.end_timestamp is None
+    
+    def add_wyckoff_event(self, event: WyckoffEvent) -> None:
+        """Add a Wyckoff event to this phase segment"""
+        self.wyckoff_events.append(event.to_dict())
+        self.wyckoff_phase = event.phase.value
 
 
 @dataclass
 class PhaseAnalyzerConfig:
-    """Configuration for phase analyzer - simplified for 3 phases: UPTREND, DOWNTREND, RANGING"""
+    """Configuration for phase analyzer with Wyckoff enhancement"""
 
     # Analysis windows
-    lookback_window: int = 10  # Events to analyze (increased for stability)
+    lookback_window: int = 10  # Events to analyze
     swing_lookback_window: int = 15  # Swings to analyze when falling back
 
     # Confidence thresholds
-    confidence_threshold: float = 0.55  # Minimum confidence for phase detection (raised)
+    confidence_threshold: float = 0.55  # Minimum confidence for phase detection
 
     # ============================================================================
     # MINIMUM DATA REQUIREMENTS FOR PHASE DECISION
-    # Prevents false signals from phases with too little data
     # ============================================================================
-    min_candles_for_phase: int = 30  # Minimum candles before deciding phase (increased from 20)
-    min_events_for_phase: int = 3  # Minimum BOS/CHoCH events needed
-    min_swings_for_phase: int = 7  # Minimum swing points for swing-based (increased from 5)
-    min_volume_samples: int = 5  # Minimum volume data points (optional)
-    min_momentum_samples: int = 3  # Minimum momentum candles (optional)
-    require_volume_data: bool = False  # Volume is OPTIONAL enhancement
-    require_momentum_data: bool = False  # Momentum is OPTIONAL enhancement
-    require_swing_data: bool = False  # Swings are fallback, not required
-    neutral_confidence: float = 0.30  # Confidence score for NEUTRAL phase
+    min_candles_for_phase: int = 30
+    min_events_for_phase: int = 3
+    min_swings_for_phase: int = 7
+    min_volume_samples: int = 5
+    min_momentum_samples: int = 3
+    require_volume_data: bool = False
+    require_momentum_data: bool = False
+    require_swing_data: bool = False
+    neutral_confidence: float = 0.30
 
-    # Phase detection rules (EVENT-BASED) - Made stricter
-    uptrend_bos_ratio: float = 0.55  # 55% bullish events for uptrend
-    downtrend_bos_ratio: float = 0.55  # 55% bearish events for downtrend
-    ranging_choch_threshold: float = 0.30  # 30% CHoCH suggests ranging
+    # Phase detection rules (EVENT-BASED)
+    uptrend_bos_ratio: float = 0.55
+    downtrend_bos_ratio: float = 0.55
+    ranging_choch_threshold: float = 0.30
 
     # Phase detection rules (SWING-BASED FALLBACK)
-    swing_uptrend_ratio: float = 0.55  # 55% HH+HL for uptrend
-    swing_downtrend_ratio: float = 0.55  # 55% LL+LH for downtrend
+    swing_uptrend_ratio: float = 0.55
+    swing_downtrend_ratio: float = 0.55
 
     # Event scarcity detection
-    min_events_for_primary: int = 3  # Minimum events for event-based (raised)
-    event_recency_window: int = 7200  # 2 hour window
+    min_events_for_primary: int = 3
+    event_recency_window: int = 7200
 
-    # Phase management - CRITICAL for avoiding short false phases
-    min_phase_duration: int = 900  # 15 minutes minimum phase duration (raised from 5min)
-    min_phase_events: int = 2  # Minimum events before phase can change
+    # Phase management
+    min_phase_duration: int = 900
+    min_phase_events: int = 2
     merge_similar_phases: bool = True
 
     # Volume & Momentum Enhancement
     use_volume_confirmation: bool = True
     use_momentum_confirmation: bool = True
-    volume_spike_threshold: float = 2.0  # 2x average volume = spike
-    high_volume_threshold: float = 1.5  # 1.5x average = high volume
-    volume_momentum_alignment_bonus: float = 0.10  # Bonus when vol+mom align
-    # DISABLED: Immediate volume trigger was overriding structural analysis
-    # Momentum candles alone should NOT determine phase - structure first!
-    enable_immediate_volume_trigger: bool = False  # DISABLED - can cause false phase triggers
-    # Immediate momentum confirmation threshold (0-1) used alongside immediate volume spikes
+    volume_spike_threshold: float = 2.0
+    high_volume_threshold: float = 1.5
+    volume_momentum_alignment_bonus: float = 0.10
+    enable_immediate_volume_trigger: bool = False
     immediate_momentum_confirmation: float = 0.70
-    immediate_volume_spike_threshold: float = 3.0  # For extreme moves
+    immediate_volume_spike_threshold: float = 3.0
     min_momentum_candles: int = 3
     momentum_candle_lookback: int = 10
     momentum_candle_body_ratio: float = 0.70
 
-    # Trend Exhaustion Detection - for ranging detection
+    # Trend Exhaustion Detection
     detect_exhaustion: bool = True
     exhaustion_no_new_event_periods: int = 3
     exhaustion_momentum_threshold: float = 0.25
     exhaustion_volume_drop_threshold: float = 0.6
 
-    # RANGING DETECTION - Key for natural market cycle
-    choch_triggers_range: bool = True  # CHoCH breaks trend -> range
-    range_balance_threshold: float = 0.15  # 15% difference = balanced = ranging
+    # RANGING DETECTION
+    choch_triggers_range: bool = True
+    range_balance_threshold: float = 0.15
     min_choch_for_range: int = 1
 
-    # RECENCY WEIGHTING - Faster phase transitions
-    # When transitioning FROM ranging, recent events should dominate
-    use_recency_weighting: bool = True  # Enable recency weighting
-    recency_weight_factor: float = 2.0  # Recent events weighted 2x more
-    recency_half_window: int = 3  # Last N events get full weight, older events decay
+    # RECENCY WEIGHTING
+    use_recency_weighting: bool = True
+    recency_weight_factor: float = 2.0
+    recency_half_window: int = 3
     
-    # Fast transition from ranging - use smaller effective window
     fast_transition_from_ranging: bool = True
-    ranging_exit_window: int = 4  # When exiting ranging, only look at last N events
-    ranging_exit_bos_threshold: int = 2  # Need N consecutive same-direction BOS to exit ranging
+    ranging_exit_window: int = 4
+    ranging_exit_bos_threshold: int = 2
+
+    # NEUTRAL AS TRANSITION STATE
+    use_neutral_transition: bool = True
+    neutral_decision_events: int = 3
+    neutral_confirmation_bos: int = 2
+    neutral_to_range_choch: int = 2
+    trend_exhaustion_to_neutral: bool = True
+    range_breakout_to_neutral: bool = True
+    
+    neutral_max_events: int = 5
+    neutral_force_trend_bias: bool = True
+
+    # TIMEFRAME SCALING
+    use_timeframe_scaling: bool = True
+    tf_scale_base: str = "1d"
 
     # ============================================================================
-    # NEUTRAL AS TRANSITION STATE
-    # Instead of jumping directly TREND -> RANGING, use NEUTRAL as decision phase
-    # Flow: TREND -> NEUTRAL (CHoCH) -> RANGING (if no follow-through) or TREND (if confirmed)
+    # WYCKOFF ENHANCED RANGE DETECTION
     # ============================================================================
-    use_neutral_transition: bool = True  # Enable NEUTRAL as transition state
-    neutral_decision_events: int = 3  # Events to wait before deciding next phase
-    neutral_confirmation_bos: int = 2  # BOS needed to confirm new trend from neutral
-    neutral_to_range_choch: int = 2  # CHoCH count that confirms ranging from neutral
-    trend_exhaustion_to_neutral: bool = True  # Go to NEUTRAL when trend shows exhaustion
-    range_breakout_to_neutral: bool = True  # Go to NEUTRAL on range breakout, then confirm
+    use_wyckoff_detection: bool = True  # Enable Wyckoff event detection
+    wyckoff_min_confidence: float = 0.60  # Minimum confidence to use Wyckoff result
+    wyckoff_override_threshold: float = 0.75  # Override standard detection at this confidence
+    log_wyckoff_events: bool = True  # Log detected Wyckoff events
     
-    # NEUTRAL TEMPORARY LIMITS - Neutral should not persist, force decision
-    neutral_max_events: int = 5  # Max events to stay neutral before forcing decision
-    neutral_force_trend_bias: bool = True  # When forcing, use slight bias to pick trend vs range
+    # Wyckoff Volume Thresholds
+    wyckoff_climax_volume: float = 2.0  # Volume multiplier for SC/BC
+    wyckoff_high_volume: float = 1.5  # High volume threshold
+    wyckoff_low_volume: float = 0.7  # Low volume threshold (for tests/LPS/LPSY)
+    
+    # Wyckoff Spread Thresholds  
+    wyckoff_climax_spread: float = 1.8  # Spread multiplier for SC/BC
+    wyckoff_wide_spread: float = 1.3
+    wyckoff_narrow_spread: float = 0.7
+    
+    # Spring/UTAD Detection
+    wyckoff_spring_penetration_min: float = 0.01
+    wyckoff_spring_penetration_max: float = 0.05
+    wyckoff_spring_recovery: float = 0.5
+    
+    # SOS/SOW Detection
+    wyckoff_sos_breakout: float = 1.02  # Price must break 2% above resistance
+    wyckoff_sow_breakdown: float = 0.98  # Price must break 2% below support
+    
+    # LPS/LPSY Detection
+    wyckoff_lps_retracement_max: float = 0.5  # Max retracement
+    wyckoff_lps_volume_contraction: float = 0.7
     
     # ============================================================================
-    # TIMEFRAME SCALING - Lower TFs generate more events, need larger windows
-    # Daily is the baseline (scale_factor = 1.0), lower TFs scale up
+    # ENHANCED RANGE START/END CONDITIONS
     # ============================================================================
-    use_timeframe_scaling: bool = True  # Scale parameters based on timeframe
-    tf_scale_base: str = "1d"  # Baseline timeframe (scale_factor = 1.0)
+    use_enhanced_range_detection: bool = True
+    
+    # Terminal Trend Detection (Pre-Range)
+    terminal_marginal_extension: float = 0.3  # New high/low < 30% of avg = marginal
+    terminal_overlap_threshold: float = 0.4  # Overlap > 40% = degrading structure
+    terminal_bos_shrink: float = 0.4  # BOS distance < 40% avg = shrinking
+    terminal_min_signals: int = 3  # Min signals for terminal trend
+    
+    # Range Start Detection
+    range_rotational_threshold: float = 0.4  # Overlap > 40% = rotational
+    range_absorption_volume: float = 1.3  # Volume 1.3x but no progress
+    range_start_min_signals: int = 3
+    
+    # Range End Detection
+    breakout_bos_expansion: float = 1.5  # BOS 1.5x avg = strong breakout
+    breakout_pullback_depth: float = 0.4  # Pullback < 40% = shallow
+    breakout_volume_threshold: float = 1.3
+    range_end_min_signals: int = 3
 
     # Output
     verbose: bool = False
 
 
+# =============================================================================
+# HELPER FUNCTIONS
+# =============================================================================
+
+def _normalize_timestamp(ts: Any) -> int:
+    """Normalize timestamp to integer (milliseconds or seconds)"""
+    if ts is None:
+        return 0
+    if isinstance(ts, (int, float)):
+        return int(ts)
+    if isinstance(ts, str):
+        # Try parsing ISO format
+        try:
+            from datetime import datetime
+            dt = datetime.fromisoformat(ts.replace('Z', '+00:00'))
+            return int(dt.timestamp() * 1000)
+        except:
+            pass
+        # Try numeric string
+        try:
+            return int(float(ts))
+        except:
+            return 0
+    return 0
+
+
+# =============================================================================
+# WYCKOFF RANGE DETECTOR
+# =============================================================================
+
+class WyckoffRangeDetector:
+    """
+    Detects Wyckoff events within accumulation and distribution ranges
+    Integrated into PhaseAnalyzer for enhanced range detection
+    """
+    
+    def __init__(self, config: PhaseAnalyzerConfig):
+        self.config = config
+        self.logger = logger
+        self._avg_volume: float = 0.0
+        self._avg_spread: float = 0.0
+        self._price_data: List[Dict[str, float]] = []
+    
+    def analyze(
+        self,
+        swings: List[Dict[str, Any]],
+        candle_data: Dict[str, Any],
+        prior_trend: str,
+        events: Optional[List[Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        Analyze for Wyckoff events and range conditions
+        
+        Returns dict with:
+        - context: "accumulation" or "distribution"
+        - wyckoff_phase: Current Wyckoff phase (A-E)
+        - events: List of detected Wyckoff events
+        - is_range_starting: True if range start conditions met
+        - is_range_ending: True if range end conditions met
+        - confidence: Overall confidence
+        """
+        result = {
+            "context": RangeContext.UNKNOWN.value,
+            "wyckoff_phase": None,
+            "events": [],
+            "is_range_starting": False,
+            "is_range_ending": False,
+            "confidence": 0.0,
+            "support_price": None,
+            "resistance_price": None,
+            "terminal_signals": [],
+            "range_start_signals": [],
+            "range_end_signals": []
+        }
+        
+        if not swings or len(swings) < 4:
+            return result
+        
+        # Determine context
+        if prior_trend == "uptrend":
+            result["context"] = RangeContext.DISTRIBUTION.value
+        elif prior_trend == "downtrend":
+            result["context"] = RangeContext.ACCUMULATION.value
+        
+        # Calculate averages
+        self._calculate_averages(candle_data)
+        self._process_candle_data(candle_data)
+        
+        sorted_swings = sorted(swings, key=lambda s: _normalize_timestamp(s.get("timestamp", 0)))
+        
+        # Detect Phase A events
+        if result["context"] == RangeContext.ACCUMULATION.value:
+            self._detect_accumulation_events(sorted_swings, events, result)
+        else:
+            self._detect_distribution_events(sorted_swings, events, result)
+        
+        # Detect terminal trend / range start signals
+        self._detect_range_transition_signals(sorted_swings, events, prior_trend, result)
+        
+        # Calculate confidence
+        self._calculate_confidence(result)
+        
+        return result
+    
+    def _calculate_averages(self, candle_data: Dict[str, Any]) -> None:
+        """Calculate average volume and spread"""
+        volumes = candle_data.get("volume", [])
+        highs = candle_data.get("high", [])
+        lows = candle_data.get("low", [])
+        
+        if volumes and len(volumes) >= 10:
+            self._avg_volume = sum(volumes[-20:]) / min(20, len(volumes))
+        else:
+            self._avg_volume = 1.0
+        
+        if highs and lows and len(highs) >= 10:
+            spreads = [h - l for h, l in zip(highs[-20:], lows[-20:])]
+            self._avg_spread = sum(spreads) / len(spreads) if spreads else 1.0
+        else:
+            self._avg_spread = 1.0
+    
+    def _process_candle_data(self, candle_data: Dict[str, Any]) -> None:
+        """Process candle data into list"""
+        self._price_data = []
+        
+        opens = candle_data.get("open", [])
+        highs = candle_data.get("high", [])
+        lows = candle_data.get("low", [])
+        closes = candle_data.get("close", [])
+        volumes = candle_data.get("volume", [])
+        timestamps = candle_data.get("x", candle_data.get("timestamp", []))
+        
+        min_len = min(len(opens), len(highs), len(lows), len(closes)) if opens else 0
+        
+        for i in range(min_len):
+            candle = {
+                "open": opens[i],
+                "high": highs[i],
+                "low": lows[i],
+                "close": closes[i],
+                "volume": volumes[i] if i < len(volumes) else 0,
+                "timestamp": _normalize_timestamp(timestamps[i]) if i < len(timestamps) else i,
+                "spread": highs[i] - lows[i]
+            }
+            self._price_data.append(candle)
+    
+    def _detect_accumulation_events(
+        self,
+        swings: List[Dict[str, Any]],
+        events: Optional[List[Any]],
+        result: Dict[str, Any]
+    ) -> None:
+        """Detect accumulation Wyckoff events"""
+        wyckoff_events = []
+        
+        # Find SC (Selling Climax) - lowest swing with high volume
+        lows = [(i, s) for i, s in enumerate(swings) if s.get("structure") in ["L", "LL"]]
+        
+        if not lows:
+            return
+        
+        sc_candidate = min(lows, key=lambda x: x[1].get("price", float('inf')))
+        sc_idx, sc_swing = sc_candidate
+        sc_price = sc_swing.get("price", 0)
+        sc_ts = _normalize_timestamp(sc_swing.get("timestamp", 0))
+        
+        # Check volume for climax
+        nearby_candles = [c for c in self._price_data if abs(c["timestamp"] - sc_ts) < 10]
+        vol_ratio = 1.0
+        if nearby_candles and self._avg_volume > 0:
+            max_vol = max(c["volume"] for c in nearby_candles)
+            vol_ratio = max_vol / self._avg_volume
+        
+        is_climax = vol_ratio >= self.config.wyckoff_climax_volume
+        
+        # Add SC event
+        wyckoff_events.append({
+            "event": WyckoffEventType.SC.value,
+            "phase": WyckoffPhase.PHASE_A.value,
+            "timestamp": sc_ts,
+            "price": sc_price,
+            "volume_ratio": vol_ratio,
+            "confidence": 0.85 if is_climax else 0.6
+        })
+        
+        result["support_price"] = sc_price
+        
+        # Find AR (Automatic Rally) after SC
+        ar_candidates = [(i, s) for i, s in enumerate(swings[sc_idx+1:], sc_idx+1) 
+                        if s.get("structure") in ["H", "HH", "LH"]]
+        
+        if ar_candidates:
+            ar_idx, ar_swing = ar_candidates[0]
+            ar_price = ar_swing.get("price", 0)
+            
+            wyckoff_events.append({
+                "event": WyckoffEventType.AR.value,
+                "phase": WyckoffPhase.PHASE_A.value,
+                "timestamp": ar_swing.get("timestamp", 0),
+                "price": ar_price,
+                "confidence": 0.7
+            })
+            
+            result["resistance_price"] = ar_price
+            
+            # Find ST after AR
+            st_candidates = [(i, s) for i, s in enumerate(swings[ar_idx+1:], ar_idx+1)
+                           if s.get("structure") in ["L", "LL", "HL"]]
+            
+            if st_candidates:
+                st_swing = st_candidates[0][1]
+                st_price = st_swing.get("price", 0)
+                
+                # ST should be near SC
+                is_valid_st = st_price >= sc_price * 0.98
+                
+                wyckoff_events.append({
+                    "event": WyckoffEventType.ST.value,
+                    "phase": WyckoffPhase.PHASE_A.value,
+                    "timestamp": st_swing.get("timestamp", 0),
+                    "price": st_price,
+                    "confidence": 0.75 if is_valid_st else 0.5
+                })
+                
+                result["wyckoff_phase"] = WyckoffPhase.PHASE_B.value
+        
+        # Detect Spring
+        if result.get("support_price"):
+            support = result["support_price"]
+            for i, swing in enumerate(swings):
+                price = swing.get("price", 0)
+                structure = swing.get("structure", "")
+                
+                if structure in ["L", "LL"]:
+                    penetration = (support - price) / support if support > 0 else 0
+                    
+                    if (self.config.wyckoff_spring_penetration_min <= penetration <= 
+                        self.config.wyckoff_spring_penetration_max):
+                        
+                        # Check for recovery
+                        if i + 1 < len(swings):
+                            next_price = swings[i + 1].get("price", 0)
+                            drop = support - price
+                            recovery = next_price - price
+                            recovery_ratio = recovery / drop if drop > 0 else 0
+                            
+                            if recovery_ratio >= self.config.wyckoff_spring_recovery:
+                                wyckoff_events.append({
+                                    "event": WyckoffEventType.SPRING.value,
+                                    "phase": WyckoffPhase.PHASE_C.value,
+                                    "timestamp": swing.get("timestamp", 0),
+                                    "price": price,
+                                    "confidence": 0.8
+                                })
+                                result["wyckoff_phase"] = WyckoffPhase.PHASE_C.value
+                                break
+        
+        # Detect SOS (Sign of Strength)
+        if result.get("resistance_price") and events:
+            resistance = result["resistance_price"]
+            for event in events:
+                if (getattr(event, 'type', '') == "BOS" and 
+                    getattr(event, 'direction', '') == "bullish"):
+                    
+                    event_price = getattr(event, 'new_price', 0)
+                    
+                    if event_price > resistance * self.config.wyckoff_sos_breakout:
+                        wyckoff_events.append({
+                            "event": WyckoffEventType.SOS.value,
+                            "phase": WyckoffPhase.PHASE_D.value,
+                            "timestamp": getattr(event, 'timestamp', 0),
+                            "price": event_price,
+                            "confidence": 0.85
+                        })
+                        result["wyckoff_phase"] = WyckoffPhase.PHASE_D.value
+                        result["is_range_ending"] = True
+                        break
+        
+        result["events"] = wyckoff_events
+    
+    def _detect_distribution_events(
+        self,
+        swings: List[Dict[str, Any]],
+        events: Optional[List[Any]],
+        result: Dict[str, Any]
+    ) -> None:
+        """Detect distribution Wyckoff events"""
+        wyckoff_events = []
+        
+        # Find BC (Buying Climax) - highest swing with high volume
+        highs = [(i, s) for i, s in enumerate(swings) if s.get("structure") in ["H", "HH"]]
+        
+        if not highs:
+            return
+        
+        bc_candidate = max(highs, key=lambda x: x[1].get("price", 0))
+        bc_idx, bc_swing = bc_candidate
+        bc_price = bc_swing.get("price", 0)
+        bc_ts = _normalize_timestamp(bc_swing.get("timestamp", 0))
+        
+        # Check volume for climax
+        nearby_candles = [c for c in self._price_data if abs(c["timestamp"] - bc_ts) < 10]
+        vol_ratio = 1.0
+        if nearby_candles and self._avg_volume > 0:
+            max_vol = max(c["volume"] for c in nearby_candles)
+            vol_ratio = max_vol / self._avg_volume
+        
+        is_climax = vol_ratio >= self.config.wyckoff_climax_volume
+        
+        # Add BC event
+        wyckoff_events.append({
+            "event": WyckoffEventType.BC.value,
+            "phase": WyckoffPhase.PHASE_A.value,
+            "timestamp": bc_ts,
+            "price": bc_price,
+            "volume_ratio": vol_ratio,
+            "confidence": 0.85 if is_climax else 0.6
+        })
+        
+        result["resistance_price"] = bc_price
+        
+        # Find AR (Automatic Reaction) after BC
+        ar_candidates = [(i, s) for i, s in enumerate(swings[bc_idx+1:], bc_idx+1) 
+                        if s.get("structure") in ["L", "LL", "HL"]]
+        
+        if ar_candidates:
+            ar_idx, ar_swing = ar_candidates[0]
+            ar_price = ar_swing.get("price", 0)
+            
+            wyckoff_events.append({
+                "event": WyckoffEventType.AR.value,
+                "phase": WyckoffPhase.PHASE_A.value,
+                "timestamp": ar_swing.get("timestamp", 0),
+                "price": ar_price,
+                "confidence": 0.7
+            })
+            
+            result["support_price"] = ar_price
+            
+            # Find ST after AR
+            st_candidates = [(i, s) for i, s in enumerate(swings[ar_idx+1:], ar_idx+1)
+                           if s.get("structure") in ["H", "HH", "LH"]]
+            
+            if st_candidates:
+                st_swing = st_candidates[0][1]
+                st_price = st_swing.get("price", 0)
+                
+                is_valid_st = st_price <= bc_price * 1.02
+                
+                wyckoff_events.append({
+                    "event": WyckoffEventType.ST.value,
+                    "phase": WyckoffPhase.PHASE_A.value,
+                    "timestamp": st_swing.get("timestamp", 0),
+                    "price": st_price,
+                    "confidence": 0.75 if is_valid_st else 0.5
+                })
+                
+                result["wyckoff_phase"] = WyckoffPhase.PHASE_B.value
+        
+        # Detect UTAD
+        if result.get("resistance_price"):
+            resistance = result["resistance_price"]
+            for i, swing in enumerate(swings):
+                price = swing.get("price", 0)
+                structure = swing.get("structure", "")
+                
+                if structure in ["H", "HH"]:
+                    penetration = (price - resistance) / resistance if resistance > 0 else 0
+                    
+                    if (self.config.wyckoff_spring_penetration_min <= penetration <= 
+                        self.config.wyckoff_spring_penetration_max):
+                        
+                        if i + 1 < len(swings):
+                            next_price = swings[i + 1].get("price", 0)
+                            push = price - resistance
+                            recovery = price - next_price
+                            recovery_ratio = recovery / push if push > 0 else 0
+                            
+                            if recovery_ratio >= self.config.wyckoff_spring_recovery:
+                                wyckoff_events.append({
+                                    "event": WyckoffEventType.UTAD.value,
+                                    "phase": WyckoffPhase.PHASE_C.value,
+                                    "timestamp": swing.get("timestamp", 0),
+                                    "price": price,
+                                    "confidence": 0.8
+                                })
+                                result["wyckoff_phase"] = WyckoffPhase.PHASE_C.value
+                                break
+        
+        # Detect SOW (Sign of Weakness)
+        if result.get("support_price") and events:
+            support = result["support_price"]
+            for event in events:
+                if (getattr(event, 'type', '') == "BOS" and 
+                    getattr(event, 'direction', '') == "bearish"):
+                    
+                    event_price = getattr(event, 'new_price', 0)
+                    
+                    if event_price < support * self.config.wyckoff_sow_breakdown:
+                        wyckoff_events.append({
+                            "event": WyckoffEventType.SOW.value,
+                            "phase": WyckoffPhase.PHASE_D.value,
+                            "timestamp": getattr(event, 'timestamp', 0),
+                            "price": event_price,
+                            "confidence": 0.85
+                        })
+                        result["wyckoff_phase"] = WyckoffPhase.PHASE_D.value
+                        result["is_range_ending"] = True
+                        break
+        
+        result["events"] = wyckoff_events
+    
+    def _detect_range_transition_signals(
+        self,
+        swings: List[Dict[str, Any]],
+        events: Optional[List[Any]],
+        prior_trend: str,
+        result: Dict[str, Any]
+    ) -> None:
+        """Detect terminal trend and range start/end signals"""
+        terminal_signals = []
+        range_start_signals = []
+        range_end_signals = []
+        
+        if len(swings) < 4:
+            return
+        
+        # Calculate swing metrics
+        upswings = []
+        downswings = []
+        overlaps = 0
+        total_comparisons = 0
+        
+        for i in range(1, len(swings)):
+            prev_price = swings[i-1].get("price", 0)
+            curr_price = swings[i].get("price", 0)
+            swing_range = abs(curr_price - prev_price)
+            
+            if curr_price > prev_price:
+                upswings.append(swing_range)
+            else:
+                downswings.append(swing_range)
+        
+        # Calculate overlap
+        for i in range(2, len(swings)):
+            p1 = swings[i-2].get("price", 0)
+            p2 = swings[i-1].get("price", 0)
+            p3 = swings[i].get("price", 0)
+            
+            range1 = (min(p1, p2), max(p1, p2))
+            range2 = (min(p2, p3), max(p2, p3))
+            
+            overlap_start = max(range1[0], range2[0])
+            overlap_end = min(range1[1], range2[1])
+            
+            if overlap_end > overlap_start:
+                overlaps += 1
+            total_comparisons += 1
+        
+        overlap_ratio = overlaps / total_comparisons if total_comparisons > 0 else 0
+        
+        # Terminal Trend Signals
+        if prior_trend == "uptrend":
+            # Check for contracting upswings
+            if len(upswings) >= 3:
+                recent_avg = sum(upswings[-2:]) / 2
+                older_avg = sum(upswings[:-2]) / max(1, len(upswings) - 2)
+                if recent_avg < older_avg * 0.7:
+                    terminal_signals.append("UPSWING_CONTRACTING")
+            
+            # Check for marginal new highs
+            marginal_highs = 0
+            avg_up = sum(upswings) / len(upswings) if upswings else 1
+            for i, s in enumerate(swings):
+                if s.get("structure") == "HH" and i > 0:
+                    extension = abs(s.get("price", 0) - swings[i-1].get("price", 0))
+                    if extension < avg_up * self.config.terminal_marginal_extension:
+                        marginal_highs += 1
+            if marginal_highs >= 2:
+                terminal_signals.append(f"MARGINAL_HIGHS({marginal_highs})")
+        
+        elif prior_trend == "downtrend":
+            # Check for contracting downswings
+            if len(downswings) >= 3:
+                recent_avg = sum(downswings[-2:]) / 2
+                older_avg = sum(downswings[:-2]) / max(1, len(downswings) - 2)
+                if recent_avg < older_avg * 0.7:
+                    terminal_signals.append("DOWNSWING_CONTRACTING")
+            
+            # Check for marginal new lows
+            marginal_lows = 0
+            avg_down = sum(downswings) / len(downswings) if downswings else 1
+            for i, s in enumerate(swings):
+                if s.get("structure") == "LL" and i > 0:
+                    extension = abs(s.get("price", 0) - swings[i-1].get("price", 0))
+                    if extension < avg_down * self.config.terminal_marginal_extension:
+                        marginal_lows += 1
+            if marginal_lows >= 2:
+                terminal_signals.append(f"MARGINAL_LOWS({marginal_lows})")
+        
+        # High overlap = Range starting
+        if overlap_ratio > self.config.terminal_overlap_threshold:
+            terminal_signals.append(f"HIGH_OVERLAP({overlap_ratio:.0%})")
+        
+        # Check BOS characteristics from events
+        if events:
+            bos_events = [e for e in events if getattr(e, 'type', '') == "BOS"]
+            if len(bos_events) >= 3:
+                # Check for shrinking BOS distance
+                distances = []
+                for e in bos_events:
+                    broken = getattr(e, 'broken_price', 0)
+                    new = getattr(e, 'new_price', 0)
+                    if broken and new:
+                        distances.append(abs(new - broken))
+                
+                if len(distances) >= 3:
+                    recent_dist = sum(distances[-2:]) / 2
+                    older_dist = sum(distances[:-2]) / max(1, len(distances) - 2)
+                    if recent_dist < older_dist * self.config.terminal_bos_shrink:
+                        terminal_signals.append("BOS_DISTANCE_SHRINKING")
+            
+            # Count failed BOS (followed by opposite CHoCH)
+            failed_bos = 0
+            for i, e in enumerate(bos_events):
+                e_dir = getattr(e, 'direction', '')
+                e_ts = getattr(e, 'timestamp', 0)
+                
+                next_events = [ev for ev in events if getattr(ev, 'timestamp', 0) > e_ts]
+                for ne in next_events[:3]:
+                    if getattr(ne, 'type', '') == "CHoCH":
+                        ne_dir = getattr(ne, 'direction', '')
+                        if (e_dir == "bullish" and ne_dir == "bearish") or \
+                           (e_dir == "bearish" and ne_dir == "bullish"):
+                            failed_bos += 1
+                            break
+            
+            if failed_bos >= 2:
+                terminal_signals.append(f"FAILED_BOS({failed_bos})")
+        
+        # Range Start Signals
+        if overlap_ratio > self.config.range_rotational_threshold:
+            range_start_signals.append(f"ROTATIONAL_SWINGS({overlap_ratio:.0%})")
+        
+        # Balanced swing ranges = ranging
+        if upswings and downswings:
+            avg_up = sum(upswings) / len(upswings)
+            avg_down = sum(downswings) / len(downswings)
+            ratio = avg_up / avg_down if avg_down > 0 else 1
+            if 0.7 < ratio < 1.4:
+                range_start_signals.append("BALANCED_SWINGS")
+        
+        # Range End Signals (from Wyckoff events)
+        wyckoff_events = result.get("events", [])
+        for we in wyckoff_events:
+            event_type = we.get("event", "")
+            if event_type in ["SOS", "SOW"]:
+                range_end_signals.append(f"{event_type}_DETECTED")
+            elif event_type in ["LPS", "LPSY"]:
+                range_end_signals.append(f"{event_type}_DETECTED")
+        
+        result["terminal_signals"] = terminal_signals
+        result["range_start_signals"] = range_start_signals
+        result["range_end_signals"] = range_end_signals
+        
+        # Determine if range is starting
+        if len(terminal_signals) >= self.config.terminal_min_signals:
+            result["is_range_starting"] = True
+        elif len(range_start_signals) >= self.config.range_start_min_signals:
+            result["is_range_starting"] = True
+    
+    def _calculate_confidence(self, result: Dict[str, Any]) -> None:
+        """Calculate overall confidence"""
+        wyckoff_events = result.get("events", [])
+        
+        if not wyckoff_events:
+            result["confidence"] = 0.0
+            return
+        
+        # Base confidence from events
+        avg_conf = sum(e.get("confidence", 0) for e in wyckoff_events) / len(wyckoff_events)
+        
+        # Bonus for complete sequence
+        event_types = [e.get("event") for e in wyckoff_events]
+        
+        if result["context"] == RangeContext.ACCUMULATION.value:
+            required = [WyckoffEventType.SC.value, WyckoffEventType.AR.value, WyckoffEventType.ST.value]
+        else:
+            required = [WyckoffEventType.BC.value, WyckoffEventType.AR.value, WyckoffEventType.ST.value]
+        
+        found = sum(1 for r in required if r in event_types)
+        sequence_bonus = (found / len(required)) * 0.2
+        
+        # Bonus for Phase C/D events
+        phase_bonus = 0.0
+        if any(e in event_types for e in [WyckoffEventType.SPRING.value, WyckoffEventType.UTAD.value]):
+            phase_bonus += 0.1
+        if any(e in event_types for e in [WyckoffEventType.SOS.value, WyckoffEventType.SOW.value]):
+            phase_bonus += 0.1
+        
+        result["confidence"] = min(1.0, avg_conf + sequence_bonus + phase_bonus)
+
+
+# =============================================================================
+# MAIN PHASE ANALYZER CLASS
+# =============================================================================
+
 class PhaseAnalyzer:
     """
     Analyzes structural events to determine market phases
+    Enhanced with Wyckoff event detection for ranging phases
     Falls back to swing analysis when events are sparse
     """
     
@@ -214,7 +949,7 @@ class PhaseAnalyzer:
         self.phases: Dict[str, List[PhaseSegment]] = defaultdict(list)
         self.current_phases: Dict[str, PhaseSegment] = {}
         
-        # Neutral event counter - tracks events since entering neutral
+        # Neutral event counter
         self.neutral_event_count: Dict[str, int] = {}
 
         # Store swings for fallback analysis
@@ -224,8 +959,21 @@ class PhaseAnalyzer:
         self.volume_cache: Dict[str, List[Dict[str, Any]]] = {}
         self.momentum_cache: Dict[str, List[Dict[str, Any]]] = {}
         
-        # Cache for raw candle data (for momentum candle analysis)
+        # Cache for raw candle data
         self.candle_cache: Dict[str, Dict[str, Any]] = {}
+        
+        # Wyckoff detector
+        if self.config.use_wyckoff_detection:
+            self.wyckoff_detector = WyckoffRangeDetector(self.config)
+        else:
+            self.wyckoff_detector = None
+        
+        # Wyckoff analysis cache
+        self.wyckoff_cache: Dict[str, Dict[str, Any]] = {}
+    
+    # =========================================================================
+    # PRICE BOUNDS HELPERS
+    # =========================================================================
     
     def _get_price_bounds_from_candles(
         self, 
@@ -233,18 +981,7 @@ class PhaseAnalyzer:
         start_ts: Optional[int] = None, 
         end_ts: Optional[int] = None
     ) -> Tuple[Optional[float], Optional[float]]:
-        """
-        Calculate highest and lowest prices from actual candle data within a time range.
-        This uses the real candle highs and lows, not just swing points.
-        
-        Args:
-            tf: Timeframe to get candle data from
-            start_ts: Start timestamp (inclusive), None means no lower bound
-            end_ts: End timestamp (inclusive), None means no upper bound
-            
-        Returns:
-            Tuple of (highest_price, lowest_price), both can be None if no data
-        """
+        """Get highest and lowest prices from candle data"""
         chart_data = self.candle_cache.get(tf, {})
         if not chart_data:
             return None, None
@@ -256,16 +993,13 @@ class PhaseAnalyzer:
         if not highs or not lows or len(highs) != len(lows):
             return None, None
         
-        # If no timestamps available, use all data
         if not timestamps or len(timestamps) != len(highs):
             if highs and lows:
                 return max(highs), min(lows)
             return None, None
         
-        # Normalize timestamps to milliseconds for comparison
         def normalize_ts(ts):
             if isinstance(ts, str):
-                from datetime import datetime
                 try:
                     dt = datetime.fromisoformat(ts.replace('Z', '+00:00'))
                     return int(dt.timestamp() * 1000)
@@ -275,14 +1009,12 @@ class PhaseAnalyzer:
                 return int(ts) if ts > 1e12 else int(ts * 1000)
             return 0
         
-        # Filter candles within time range and get high/low
         filtered_highs = []
         filtered_lows = []
         
         for i, ts in enumerate(timestamps):
             candle_ts = normalize_ts(ts)
             
-            # Apply time range filter
             if start_ts is not None and candle_ts < start_ts:
                 continue
             if end_ts is not None and candle_ts > end_ts:
@@ -307,18 +1039,7 @@ class PhaseAnalyzer:
         start_ts: Optional[int] = None, 
         end_ts: Optional[int] = None
     ) -> Tuple[Optional[float], Optional[float]]:
-        """
-        Calculate highest and lowest prices from swings within a time range.
-        DEPRECATED: Use _get_price_bounds_from_candles for accurate bounds.
-        
-        Args:
-            swings: List of swing dictionaries with 'price' and 'timestamp' keys
-            start_ts: Start timestamp (inclusive), None means no lower bound
-            end_ts: End timestamp (inclusive), None means no upper bound
-            
-        Returns:
-            Tuple of (highest_price, lowest_price), both can be None if no valid swings
-        """
+        """Get highest and lowest prices from swings"""
         if not swings:
             return None, None
         
@@ -328,7 +1049,6 @@ class PhaseAnalyzer:
             ts = s.get("timestamp", 0)
             if price <= 0:
                 continue
-            # Filter by time range if specified
             if start_ts is not None and ts < start_ts:
                 continue
             if end_ts is not None and ts > end_ts:
@@ -340,63 +1060,30 @@ class PhaseAnalyzer:
         
         return max(prices), min(prices)
     
+    # =========================================================================
+    # TIMEFRAME HELPERS
+    # =========================================================================
+    
     def get_min_phase_duration_for_tf(self, tf: str) -> int:
-        """
-        Get minimum phase duration in SECONDS based on timeframe.
-        Higher timeframes need longer minimum durations to avoid false phases.
-
-        Args:
-            tf: Timeframe string (e.g., '1m', '5m', '1h', '4h', '1d')
-
-        Returns:
-            Minimum duration in seconds
-        """
-        # Map timeframes to candle durations in seconds
+        """Get minimum phase duration based on timeframe"""
         tf_seconds = {
             '1m': 60, '5m': 300, '15m': 900, '30m': 1800,
             '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800,
-            '1M': 2592000, '3M': 7776000  # ~30 days, ~90 days
+            '1M': 2592000, '3M': 7776000
         }
-
-        candle_duration = tf_seconds.get(tf, 3600)  # Default to 1h
-
-        # Require at least 25 candles worth of duration for a phase
-        # This ensures phases have enough data to be meaningful
-        # Increased to 25 to prevent short false phases
-        min_candles_for_phase = 25
-
-        return max(self.config.min_phase_duration, candle_duration * min_candles_for_phase)
+        candle_duration = tf_seconds.get(tf, 3600)
+        min_candles = 25
+        return max(self.config.min_phase_duration, candle_duration * min_candles)
     
     def get_tf_scale_factor(self, tf: str) -> float:
-        """
-        Get scaling factor for timeframe-dependent parameters.
-        
-        Daily is the baseline (1.0). Lower timeframes have higher factors
-        because they generate more events and need larger windows.
-        
-        Args:
-            tf: Timeframe string
-            
-        Returns:
-            Scale factor (1.0 for daily, higher for lower TFs)
-        """
+        """Get scaling factor for timeframe"""
         if not self.config.use_timeframe_scaling:
             return 1.0
         
-        # Map timeframes to relative scale factors
-        # Daily = 1.0 (baseline), lower TF = higher factor
         tf_scale = {
-            '1m': 8.0,   # 1m has ~8x more events than 1d
-            '5m': 6.0,   # 5m has ~6x more events
-            '15m': 4.0,  # 15m has ~4x more events
-            '30m': 3.0,  # 30m has ~3x more events
-            '1h': 2.0,   # 1h has ~2x more events
-            '4h': 1.5,   # 4h slightly more
-            '1d': 1.0,   # Baseline
-            '1w': 0.8,   # Weekly has fewer events
-            '1M': 0.6,   # Monthly has even fewer
+            '1m': 8.0, '5m': 6.0, '15m': 4.0, '30m': 3.0,
+            '1h': 2.0, '4h': 1.5, '1d': 1.0, '1w': 0.8, '1M': 0.6,
         }
-        
         return tf_scale.get(tf, 1.0)
     
     def get_scaled_lookback_window(self, tf: str) -> int:
@@ -420,21 +1107,10 @@ class PhaseAnalyzer:
         return max(1, int(self.config.neutral_confirmation_bos * scale))
     
     def is_phase_duration_valid(self, tf: str, start_ts: int, end_ts: Optional[int]) -> bool:
-        """
-        Check if a phase has valid minimum duration.
-        
-        Args:
-            tf: Timeframe
-            start_ts: Start timestamp (seconds or milliseconds)
-            end_ts: End timestamp (seconds or milliseconds), or None for active phases
-            
-        Returns:
-            True if duration is valid, False otherwise
-        """
+        """Check if phase has valid minimum duration"""
         if end_ts is None:
-            return True  # Active phases are always valid
+            return True
         
-        # Normalize to seconds
         start_sec = start_ts // 1000 if start_ts > 1e12 else start_ts
         end_sec = end_ts // 1000 if end_ts > 1e12 else end_ts
         
@@ -442,6 +1118,10 @@ class PhaseAnalyzer:
         min_duration = self.get_min_phase_duration_for_tf(tf)
         
         return duration >= min_duration
+    
+    # =========================================================================
+    # DATA SUFFICIENCY CHECK
+    # =========================================================================
     
     def check_data_sufficiency(
         self,
@@ -451,38 +1131,20 @@ class PhaseAnalyzer:
         volume_metrics: Dict[str, Any],
         momentum_metrics: Dict[str, Any]
     ) -> Tuple[bool, List[str]]:
-        """
-        Check if we have sufficient data to make a phase decision.
-        
-        We need EITHER enough events OR enough swings to determine phase.
-        Volume and momentum are optional enhancements.
-        
-        Args:
-            tf: Timeframe
-            events: List of BOS/CHoCH events
-            swings: List of swing points
-            volume_metrics: Volume analysis results
-            momentum_metrics: Momentum analysis results
-            
-        Returns:
-            Tuple of (is_sufficient, list_of_missing_requirements)
-        """
+        """Check if we have sufficient data for phase decision"""
         missing = []
         
-        # Check candle data
         candle_data = self.candle_cache.get(tf, {})
         candle_count = len(candle_data.get("close", []))
         if candle_count < self.config.min_candles_for_phase:
             missing.append(f"CANDLES({candle_count}/{self.config.min_candles_for_phase})")
         
-        # We need EITHER events OR swings - not both
         has_enough_events = len(events) >= self.config.min_events_for_phase
         has_enough_swings = len(swings) >= self.config.min_swings_for_phase
         
         if not has_enough_events and not has_enough_swings:
             missing.append(f"EVENTS({len(events)}/{self.config.min_events_for_phase}) or SWINGS({len(swings)}/{self.config.min_swings_for_phase})")
         
-        # Volume and momentum are OPTIONAL - only check if explicitly required
         if self.config.require_volume_data:
             volume_samples = volume_metrics.get("sample_count", 0)
             has_valid_volume = volume_metrics.get("volume_ratio", 0) > 0
@@ -495,60 +1157,44 @@ class PhaseAnalyzer:
             if momentum_samples < self.config.min_momentum_samples or not has_valid_momentum:
                 missing.append(f"MOMENTUM({momentum_samples}/{self.config.min_momentum_samples})")
         
-        is_sufficient = len(missing) == 0
-        return is_sufficient, missing
+        return len(missing) == 0, missing
+    
+    # =========================================================================
+    # VOLUME AND MOMENTUM METRICS
+    # =========================================================================
     
     def calculate_volume_metrics(
         self,
         swings: List[Dict[str, Any]],
         tf: str
     ) -> Dict[str, Any]:
-        """
-        Calculate volume metrics for phase detection
-        Uses raw candle data when available for more accurate recent volume analysis
-
-        Args:
-            swings: List of swing points with volume data
-            tf: Timeframe
-
-        Returns:
-            Dictionary with volume metrics
-        """
+        """Calculate volume metrics for phase detection"""
         if not self.config.use_volume_confirmation:
             return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
         
-        # PREFER raw candle data for volume analysis (more accurate for recent candles)
+        # Use candle data if available
         if tf in self.candle_cache:
-            candle_result = self._calculate_volume_from_candles(tf)
-            if candle_result.get("volume_ratio", 1.0) != 1.0:  # Valid result
-                return candle_result
+            result = self._calculate_volume_from_candles(tf)
+            if result.get("volume_ratio", 1.0) != 1.0:
+                return result
         
-        # Fallback to swing-based volume if no candle data
-        if not swings:
-            return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
-
-        # Require minimum 2 swings only (reduced from 5+ requirement)
-        if len(swings) < 2:
+        if not swings or len(swings) < 2:
             return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
 
         try:
-            # Use simple manual calculation for small datasets
-            recent_swings = swings[-min(5, len(swings)):]  # Last 5 or fewer
+            recent_swings = swings[-min(5, len(swings)):]
             volumes = [s.get("volume", 0) for s in recent_swings if s.get("volume", 0) > 0]
 
             if len(volumes) < 2:
                 return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
 
-            # Simple average
             avg_volume = sum(volumes) / len(volumes)
             current_volume = volumes[-1]
             prev_volume = volumes[-2] if len(volumes) > 1 else current_volume
 
-            # Calculate ratio and direction
             volume_ratio = current_volume / avg_volume if avg_volume > 0 else 1.0
             volume_change = (current_volume - prev_volume) / prev_volume if prev_volume > 0 else 0
 
-            # Determine direction
             if volume_change > 0.2:
                 volume_direction = "increasing"
                 volume_score = min(1.0, volume_change)
@@ -559,7 +1205,6 @@ class PhaseAnalyzer:
                 volume_direction = "neutral"
                 volume_score = 0.5
 
-            # Check for volume spike
             has_spike = volume_ratio >= self.config.volume_spike_threshold
 
             return {
@@ -575,15 +1220,7 @@ class PhaseAnalyzer:
             return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
 
     def _calculate_volume_from_candles(self, tf: str) -> Dict[str, Any]:
-        """
-        Calculate volume metrics from raw candle data for more accurate recent analysis
-        
-        Args:
-            tf: Timeframe
-            
-        Returns:
-            Dictionary with volume metrics
-        """
+        """Calculate volume from candle data"""
         chart_data = self.candle_cache.get(tf, {})
         volumes = chart_data.get("volume", [])
         
@@ -591,33 +1228,25 @@ class PhaseAnalyzer:
             return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
         
         try:
-            # Use last 20 candles for average, last 5 for recent
             lookback_avg = min(20, len(volumes))
             lookback_recent = min(5, len(volumes))
             
-            # Calculate average volume (excluding most recent candles to avoid skew)
             avg_window = volumes[-lookback_avg:-lookback_recent] if len(volumes) > lookback_recent + 5 else volumes[-lookback_avg:]
             avg_volume = sum(avg_window) / len(avg_window) if avg_window else 0
             
             if avg_volume <= 0:
                 return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
             
-            # Get recent candle volumes
             recent_volumes = volumes[-lookback_recent:]
             current_volume = recent_volumes[-1] if recent_volumes else 0
-            
-            # Calculate max recent volume (catches spike even if not the last candle)
             max_recent_volume = max(recent_volumes) if recent_volumes else 0
             
-            # Use the higher of current or max recent for spike detection
             volume_for_ratio = max(current_volume, max_recent_volume)
             volume_ratio = volume_for_ratio / avg_volume if avg_volume > 0 else 1.0
             
-            # Calculate recent trend
             recent_avg = sum(recent_volumes) / len(recent_volumes) if recent_volumes else 0
             volume_change = (recent_avg - avg_volume) / avg_volume if avg_volume > 0 else 0
             
-            # Determine direction
             if volume_change > 0.3:
                 volume_direction = "increasing"
                 volume_score = min(1.0, volume_change)
@@ -628,10 +1257,7 @@ class PhaseAnalyzer:
                 volume_direction = "neutral"
                 volume_score = 0.5
             
-            # Check for volume spike (either in last candle or recent window)
             has_spike = volume_ratio >= self.config.volume_spike_threshold
-            
-            # Extra check: any single candle with extreme volume
             has_extreme_spike = any(v >= avg_volume * self.config.immediate_volume_spike_threshold for v in recent_volumes)
             
             if has_extreme_spike:
@@ -649,7 +1275,7 @@ class PhaseAnalyzer:
             }
         except Exception as e:
             if self.config.verbose:
-                self.logger.warning(f"[{tf}] Candle volume calculation error: {e}")
+                self.logger.warning(f"[{tf}] Candle volume error: {e}")
             return {"avg_volume": 0, "volume_ratio": 1.0, "has_spike": False, "volume_score": 0.5, "volume_direction": "neutral"}
 
     def calculate_momentum_metrics(
@@ -657,45 +1283,29 @@ class PhaseAnalyzer:
         swings: List[Dict[str, Any]],
         tf: str
     ) -> Dict[str, Any]:
-        """
-        Calculate momentum metrics for phase detection
-
-        Args:
-            swings: List of swing points with price data
-            tf: Timeframe
-
-        Returns:
-            Dictionary with momentum metrics
-        """
+        """Calculate momentum metrics"""
         if not swings or not self.config.use_momentum_confirmation:
             return {"momentum_score": 0.5, "momentum_direction": "neutral"}
 
-        # Require minimum 3 swings only (reduced from 5+ requirement)
         if len(swings) < 3:
             return {"momentum_score": 0.5, "momentum_direction": "neutral"}
 
         try:
-            # Use simple price-based momentum calculation
-            recent_swings = swings[-min(5, len(swings)):]  # Last 5 or fewer
+            recent_swings = swings[-min(5, len(swings)):]
             prices = [s.get("price", 0) for s in recent_swings if s.get("price", 0) > 0]
 
             if len(prices) < 3:
                 return {"momentum_score": 0.5, "momentum_direction": "neutral"}
 
-            # Calculate simple momentum: (current - start) / start
             current_price = prices[-1]
             start_price = prices[0]
             mid_price = prices[len(prices) // 2]
 
-            # Overall momentum
             overall_momentum = (current_price - start_price) / start_price if start_price > 0 else 0
-
-            # Recent momentum (last half)
             recent_momentum = (current_price - mid_price) / mid_price if mid_price > 0 else 0
 
-            # Determine direction and score
             avg_momentum = (overall_momentum + recent_momentum) / 2
-            momentum_score = min(1.0, abs(avg_momentum * 10))  # Scale to 0-1
+            momentum_score = min(1.0, abs(avg_momentum * 10))
 
             if avg_momentum > 0.01:
                 momentum_direction = "bullish"
@@ -715,41 +1325,11 @@ class PhaseAnalyzer:
             return {"momentum_score": 0.5, "momentum_direction": "neutral"}
 
     def set_candle_data(self, tf: str, chart_data: Dict[str, Any]) -> None:
-        """
-        Cache raw candle data for a timeframe (needed for momentum candle analysis)
-        
-        Args:
-            tf: Timeframe identifier
-            chart_data: Dictionary with 'open', 'high', 'low', 'close', 'volume' arrays
-        """
+        """Cache raw candle data"""
         self.candle_cache[tf] = chart_data
 
-    def detect_momentum_candles(
-        self,
-        tf: str,
-        lookback: Optional[int] = None
-    ) -> Dict[str, Any]:
-        """
-        Detect momentum candles in the recent price action
-        
-        A momentum candle has:
-        - Large body relative to range (>65% body/range ratio)
-        - Higher than average volume
-        - Clear direction (bullish or bearish)
-        
-        Args:
-            tf: Timeframe to analyze
-            lookback: Number of candles to analyze (default: config.momentum_candle_lookback)
-        
-        Returns:
-            Dictionary with momentum candle analysis:
-            - bullish_momentum_candles: count of bullish momentum candles
-            - bearish_momentum_candles: count of bearish momentum candles
-            - dominant_direction: 'bullish', 'bearish', or 'neutral'
-            - momentum_candle_ratio: ratio of momentum candles to total
-            - avg_body_ratio: average body/range ratio
-            - has_momentum_confirmation: True if dominant direction has min required candles
-        """
+    def detect_momentum_candles(self, tf: str, lookback: Optional[int] = None) -> Dict[str, Any]:
+        """Detect momentum candles in recent price action"""
         if tf not in self.candle_cache:
             return {
                 "bullish_momentum_candles": 0,
@@ -763,7 +1343,6 @@ class PhaseAnalyzer:
         chart_data = self.candle_cache[tf]
         lookback = lookback or self.config.momentum_candle_lookback
         
-        # Get required arrays
         opens = chart_data.get("open", [])
         highs = chart_data.get("high", [])
         lows = chart_data.get("low", [])
@@ -780,7 +1359,6 @@ class PhaseAnalyzer:
                 "has_momentum_confirmation": False
             }
         
-        # Calculate average volume for comparison
         vol_window = min(20, len(volumes))
         avg_volume = sum(volumes[-vol_window:]) / vol_window if vol_window > 0 else 0
         
@@ -788,7 +1366,6 @@ class PhaseAnalyzer:
         bearish_momentum = 0
         body_ratios = []
         
-        # Analyze recent candles
         for i in range(-lookback, 0):
             try:
                 o = opens[i]
@@ -808,10 +1385,9 @@ class PhaseAnalyzer:
                 is_bullish = c > o
                 is_bearish = c < o
                 
-                # Check if this is a momentum candle
                 is_momentum_candle = (
                     body_ratio >= self.config.momentum_candle_body_ratio and
-                    (v >= avg_volume * 1.2 if avg_volume > 0 else True)  # Volume confirmation
+                    (v >= avg_volume * 1.2 if avg_volume > 0 else True)
                 )
                 
                 if is_momentum_candle:
@@ -826,7 +1402,6 @@ class PhaseAnalyzer:
         momentum_candle_ratio = total_momentum_candles / lookback if lookback > 0 else 0
         avg_body_ratio = sum(body_ratios) / len(body_ratios) if body_ratios else 0
         
-        # Determine dominant direction
         if bullish_momentum > bearish_momentum and bullish_momentum >= self.config.min_momentum_candles:
             dominant_direction = "bullish"
             has_confirmation = True
@@ -852,22 +1427,7 @@ class PhaseAnalyzer:
         volume_metrics: Dict[str, Any],
         momentum_metrics: Dict[str, Any]
     ) -> Tuple[Optional[Phase], float]:
-        """
-        Check if conditions are met for an immediate phase trigger based on
-        extreme volume spike + momentum confirmation
-        
-        This bypasses normal phase detection when there's overwhelming evidence
-        of a strong directional move (e.g., news event, breakout)
-        
-        Args:
-            tf: Timeframe
-            volume_metrics: Volume analysis metrics
-            momentum_metrics: Momentum analysis metrics
-        
-        Returns:
-            Tuple of (Phase or None, confidence)
-            Returns (None, 0) if no immediate trigger
-        """
+        """Check for immediate phase trigger based on extreme volume + momentum"""
         if not self.config.enable_immediate_volume_trigger:
             return None, 0.0
         
@@ -877,12 +1437,10 @@ class PhaseAnalyzer:
         if not has_extreme_spike:
             return None, 0.0
         
-        # Get momentum candle analysis
         candle_analysis = self.detect_momentum_candles(tf)
         momentum_direction = momentum_metrics.get("momentum_direction", "neutral")
         momentum_score = momentum_metrics.get("momentum_score", 0.5)
         
-        # Check momentum confirmation
         has_momentum_confirmation = (
             momentum_score >= self.config.immediate_momentum_confirmation and
             candle_analysis.get("has_momentum_confirmation", False)
@@ -891,18 +1449,15 @@ class PhaseAnalyzer:
         if not has_momentum_confirmation:
             return None, 0.0
         
-        # Determine direction from combined signals
         candle_direction = candle_analysis.get("dominant_direction", "neutral")
         
-        # Both momentum and candle analysis must agree on direction
         if momentum_direction == "bullish" and candle_direction == "bullish":
-            # Calculate confidence based on alignment
             base_confidence = 0.85
             vol_bonus = min(0.1, (volume_ratio - self.config.immediate_volume_spike_threshold) * 0.05)
             mom_bonus = self.config.volume_momentum_alignment_bonus
             confidence = min(0.98, base_confidence + vol_bonus + mom_bonus)
             
-            print(f"  🚀 IMMEDIATE TRIGGER: UPTREND (Vol: {volume_ratio:.2f}x, Mom: {momentum_score:.2f})")
+            print(f"  IMMEDIATE TRIGGER: UPTREND (Vol: {volume_ratio:.2f}x, Mom: {momentum_score:.2f})")
             return Phase.UPTREND, confidence
         
         elif momentum_direction == "bearish" and candle_direction == "bearish":
@@ -911,10 +1466,14 @@ class PhaseAnalyzer:
             mom_bonus = self.config.volume_momentum_alignment_bonus
             confidence = min(0.98, base_confidence + vol_bonus + mom_bonus)
             
-            print(f"  🔻 IMMEDIATE TRIGGER: DOWNTREND (Vol: {volume_ratio:.2f}x, Mom: {momentum_score:.2f})")
+            print(f"  IMMEDIATE TRIGGER: DOWNTREND (Vol: {volume_ratio:.2f}x, Mom: {momentum_score:.2f})")
             return Phase.DOWNTREND, confidence
         
         return None, 0.0
+
+    # =========================================================================
+    # MAIN ANALYZE METHOD
+    # =========================================================================
 
     def analyze(
         self,
@@ -924,32 +1483,21 @@ class PhaseAnalyzer:
         chart_data_by_tf: Optional[Dict[str, Dict[str, Any]]] = None
     ) -> Dict[str, List[PhaseSegment]]:
         """
-        Analyze structural events and determine phases
-        
-        Args:
-            events: List of StructureEvent objects from event_scanner
-            tf: Specific timeframe to analyze (analyzes all if None)
-            swings_by_tf: Optional swing data for fallback analysis
-            chart_data_by_tf: Optional raw candle data for momentum candle analysis
-        
-        Returns:
-            Dictionary mapping timeframe -> list of phase segments
+        Main analysis method - determines phases from events with Wyckoff enhancement
         """
         if not events:
             if self.config.verbose:
                 self.logger.info("No events to analyze")
             
-            # If we have swings but no events, use swing-only analysis
             if swings_by_tf:
                 return self._analyze_swings_only(swings_by_tf, tf, chart_data_by_tf)
             
             return self.phases
         
-        # Update swing cache
+        # Update caches
         if swings_by_tf:
             self.swing_cache.update(swings_by_tf)
         
-        # Update candle cache for momentum candle analysis
         if chart_data_by_tf:
             for timeframe, chart_data in chart_data_by_tf.items():
                 self.set_candle_data(timeframe, chart_data)
@@ -964,13 +1512,10 @@ class PhaseAnalyzer:
             if tf and timeframe != tf:
                 continue
             
-            # Get swings for this timeframe
             tf_swings = self.swing_cache.get(timeframe, [])
-            
-            # Analyze this timeframe
             self._analyze_timeframe(timeframe, tf_events, tf_swings)
         
-        # Post-process: filter out phases that are too short
+        # Post-process
         self._filter_short_phases()
         
         return self.phases
@@ -981,7 +1526,6 @@ class PhaseAnalyzer:
         for event in events:
             grouped[event.tf].append(event)
         
-        # Sort by timestamp
         for tf in grouped:
             grouped[tf].sort(key=lambda e: e.timestamp)
         
@@ -993,38 +1537,26 @@ class PhaseAnalyzer:
         events: List[Any],
         swings: List[Dict[str, Any]]
     ) -> None:
-        """
-        Analyze events for a single timeframe
-        Falls back to swing analysis if events are sparse
-
-        Args:
-            tf: Timeframe identifier
-            events: Sorted list of events
-            swings: Swings for fallback analysis
-        """
+        """Analyze events for a single timeframe with Wyckoff enhancement"""
         if not events:
             return
 
         if self.config.verbose:
             self.logger.info(f"[{tf}] Analyzing {len(events)} events with {len(swings)} swings")
 
-        # Calculate volume and momentum metrics for this timeframe
+        # Calculate metrics
         volume_metrics = self.calculate_volume_metrics(swings, tf)
         momentum_metrics = self.calculate_momentum_metrics(swings, tf)
 
-        # ====================================================================
-        # DATA SUFFICIENCY CHECK - Require enough data before making decisions
-        # If we don't have enough data, default to NEUTRAL phase
-        # ====================================================================
+        # Data sufficiency check
         is_sufficient, missing_requirements = self.check_data_sufficiency(
             tf, events, swings, volume_metrics, momentum_metrics
         )
         
         if not is_sufficient:
-            print(f"  [{tf}] INSUFFICIENT DATA for phase decision: {', '.join(missing_requirements)}")
-            print(f"  [{tf}] → NEUTRAL phase (confidence: {self.config.neutral_confidence:.0%})")
+            print(f"  [{tf}] INSUFFICIENT DATA: {', '.join(missing_requirements)}")
+            print(f"  [{tf}] -> NEUTRAL phase")
             
-            # Set NEUTRAL phase since we don't have enough data
             current_event = events[-1] if events else None
             if current_event:
                 self._update_phase(
@@ -1035,79 +1567,83 @@ class PhaseAnalyzer:
                     current_event.new_price,
                     "insufficient_data"
                 )
-            return  # Don't proceed with normal classification
+            return
 
-        # ====================================================================
-        # CREATE INITIAL PHASE FROM CHART DATA START
-        # If we have chart data and events don't start from the beginning,
-        # create an initial phase to cover the period before the first event
-        # ====================================================================
-        chart_data = self.candle_cache.get(tf)
-        if chart_data and chart_data.get("x") and events:
-            raw_chart_start = chart_data["x"][0]
-            # Normalize chart_start_ts to integer milliseconds
-            if isinstance(raw_chart_start, str):
-                from datetime import datetime
-                try:
-                    dt = datetime.fromisoformat(raw_chart_start.replace('Z', '+00:00'))
-                    chart_start_ts = int(dt.timestamp() * 1000)
-                except:
-                    chart_start_ts = int(raw_chart_start) if raw_chart_start.isdigit() else 0
-            elif isinstance(raw_chart_start, (int, float)):
-                chart_start_ts = int(raw_chart_start) if raw_chart_start > 1e12 else int(raw_chart_start * 1000)
-            else:
-                chart_start_ts = 0
+        # ================================================================
+        # WYCKOFF ENHANCED RANGE DETECTION
+        # ================================================================
+        if self.config.use_wyckoff_detection and self.wyckoff_detector:
+            current_phase = self.current_phases.get(tf)
+            prior_trend = "neutral"
             
-            first_event_ts = events[0].timestamp
+            if current_phase:
+                if current_phase.phase == Phase.UPTREND:
+                    prior_trend = "uptrend"
+                elif current_phase.phase == Phase.DOWNTREND:
+                    prior_trend = "downtrend"
             
-            # If first event is significantly after chart start, create initial phase
-            # BUT only if duration is sufficient (avoid short false phases)
-            if chart_start_ts > 0 and first_event_ts > chart_start_ts:
-                # Check duration before creating initial phase
-                if self.is_phase_duration_valid(tf, chart_start_ts, first_event_ts):
-                    # Analyze initial period using swings
-                    initial_phase, initial_conf = self._classify_phase_from_swings(
-                        swings, first_event_ts, tf, volume_metrics, momentum_metrics
+            # Run Wyckoff detection
+            candle_data = self.candle_cache.get(tf, {})
+            wyckoff_result = self.wyckoff_detector.analyze(
+                swings, candle_data, prior_trend, events
+            )
+            
+            self.wyckoff_cache[tf] = wyckoff_result
+            
+            # Log Wyckoff events if enabled
+            if self.config.log_wyckoff_events and wyckoff_result.get("events"):
+                print(f"  [{tf}] Wyckoff Events: {[e.get('event') for e in wyckoff_result.get('events', [])]}")
+                if wyckoff_result.get("terminal_signals"):
+                    print(f"  [{tf}] Terminal Signals: {wyckoff_result['terminal_signals']}")
+            
+            # Use Wyckoff result if high confidence
+            if wyckoff_result.get("confidence", 0) >= self.config.wyckoff_override_threshold:
+                if wyckoff_result.get("is_range_starting") and not wyckoff_result.get("is_range_ending"):
+                    print(f"  [{tf}] WYCKOFF: Range starting (conf: {wyckoff_result['confidence']:.2%})")
+                    print(f"       Context: {wyckoff_result.get('context')}, Phase: {wyckoff_result.get('wyckoff_phase')}")
+                    
+                    # Force ranging phase with Wyckoff context
+                    current_event = events[-1]
+                    self._update_phase_with_wyckoff(
+                        tf,
+                        Phase.RANGING,
+                        wyckoff_result["confidence"],
+                        current_event.timestamp,
+                        current_event.new_price,
+                        wyckoff_result
                     )
-                    if initial_conf >= self.config.confidence_threshold:
-                        # Calculate price bounds from actual candle data within this phase's time range
-                        phase_high, phase_low = self._get_price_bounds_from_candles(
-                            tf, chart_start_ts, first_event_ts
-                        )
-                        # Fallback to swings if candle data not available
-                        if phase_high is None or phase_low is None:
-                            phase_high, phase_low = self._get_price_bounds_from_swings(
-                                swings, chart_start_ts, first_event_ts
-                            )
-                        # Create initial phase segment starting from chart data start
-                        initial_segment = PhaseSegment(
-                            phase=initial_phase,
-                            tf=tf,
-                            start_timestamp=chart_start_ts,
-                            end_timestamp=first_event_ts,
-                            confidence=initial_conf,
-                            highest_price=phase_high,
-                            lowest_price=phase_low,
-                            detection_method="swings_initial"
-                        )
-                        self.phases[tf].append(initial_segment)
-                        print(f"  [{tf}] Created initial phase {initial_phase.value} from chart start to first event")
-                else:
-                    min_dur = self.get_min_phase_duration_for_tf(tf)
-                    actual_dur = (first_event_ts - chart_start_ts) // 1000 if first_event_ts > 1e12 else (first_event_ts - chart_start_ts)
-                    print(f"  [{tf}] Skipped initial phase - duration {actual_dur}s < min {min_dur}s")
+                    return
+                
+                elif wyckoff_result.get("is_range_ending"):
+                    context = wyckoff_result.get("context", "")
+                    if context == RangeContext.ACCUMULATION.value:
+                        new_phase = Phase.UPTREND
+                        print(f"  [{tf}] WYCKOFF: Accumulation ending -> UPTREND")
+                    else:
+                        new_phase = Phase.DOWNTREND
+                        print(f"  [{tf}] WYCKOFF: Distribution ending -> DOWNTREND")
+                    
+                    current_event = events[-1]
+                    self._update_phase(
+                        tf,
+                        new_phase,
+                        wyckoff_result["confidence"],
+                        current_event.timestamp,
+                        current_event.new_price,
+                        "wyckoff"
+                    )
+                    return
 
-        # ====================================================================
-        # IMMEDIATE VOLUME-MOMENTUM TRIGGER CHECK
-        # If extreme volume + momentum detected, immediately trigger phase
-        # This takes priority over normal event-based detection
-        # ====================================================================
+        # ================================================================
+        # STANDARD PHASE DETECTION (with Wyckoff fallback)
+        # ================================================================
+        
+        # Check for immediate volume trigger
         immediate_phase, immediate_confidence = self.check_immediate_volume_trigger(
             tf, volume_metrics, momentum_metrics
         )
         
         if immediate_phase is not None and immediate_confidence >= self.config.confidence_threshold:
-            # Use the most recent event timestamp
             current_event = events[-1]
             self._update_phase(
                 tf,
@@ -1115,47 +1651,35 @@ class PhaseAnalyzer:
                 immediate_confidence,
                 current_event.timestamp,
                 current_event.new_price,
-                "volume_momentum"  # Special detection method
+                "volume_momentum"
             )
-            print(f"  [{tf}] Volume-Momentum triggered {immediate_phase.value} phase (conf: {immediate_confidence:.2%})")
-            return  # Skip normal processing since we have a strong signal
+            return
 
-        # Process events using sliding window (SCALED FOR TIMEFRAME)
+        # Process events using sliding window
         scaled_lookback = self.get_scaled_lookback_window(tf)
-        print(f"  [{tf}] Using scaled lookback window: {scaled_lookback} (base: {self.config.lookback_window}, scale: {self.get_tf_scale_factor(tf):.1f}x)")
         
         for i in range(len(events)):
             window_start = max(0, i - scaled_lookback + 1)
             window = events[window_start:i+1]
             current_event = events[i]
 
-            # Determine if we should use event-based or swing-based analysis
             use_swing_fallback = self._should_use_swing_fallback(
                 window, current_event.timestamp
             )
 
             if use_swing_fallback and swings:
-                # FALLBACK: Use swing-based analysis
                 phase_type, confidence = self._classify_phase_from_swings(
                     swings, current_event.timestamp, tf, volume_metrics, momentum_metrics
                 )
                 detection_method = "swings"
-
-                if self.config.verbose:
-                    print(f"  [{tf}] Using SWING fallback (events sparse)")
             else:
-                # PRIMARY: Use event-based analysis
                 phase_type, confidence = self._classify_phase_from_events(
                     window, tf, volume_metrics, momentum_metrics
                 )
                 detection_method = "events"
 
-            # Get the origin price for phase invalidation
-            # For UPTREND: origin is the broken_price (the swing low that was surpassed)
-            # For DOWNTREND: origin is the broken_price (the swing high that was broken)
             origin_price = getattr(current_event, 'broken_price', None)
             
-            # Update phase with event info for proper counting
             self._update_phase(
                 tf,
                 phase_type,
@@ -1165,248 +1689,26 @@ class PhaseAnalyzer:
                 detection_method,
                 event_type=getattr(current_event, 'type', None),
                 event_direction=getattr(current_event, 'direction', None),
-                origin_price=origin_price  # Pass the broken price as origin
+                origin_price=origin_price
             )
+
+    def _should_use_swing_fallback(
+        self,
+        event_window: List[Any],
+        current_timestamp: int
+    ) -> bool:
+        """Determine if we should use swing fallback"""
+        if len(event_window) < self.config.min_events_for_primary:
+            return True
         
-        # Don't close the last active phase - leave end_timestamp as None
-        # The API layer will set it to the last candle timestamp when serializing
-        # This allows the phase to "stretch" to the current chart data
-        if tf in self.current_phases and self.config.verbose:
-            current_phase = self.current_phases[tf]
-            self.logger.info(
-                f"[{tf}] Active phase: {current_phase.phase.value} "
-                f"(method: {current_phase.detection_method}, end_timestamp=None - will extend to last candle)"
-            )
-    
-    def _filter_short_phases(self) -> None:
-        """
-        Post-process phases to:
-        1. Merge consecutive same-type phases into one
-        2. Remove phases that are too short
-        3. Merge short phases into adjacent phases
-        """
-        for tf in list(self.phases.keys()):
-            phases = self.phases[tf]
-            if len(phases) <= 1:
-                continue
-
-            print(f"\n[{tf}] POST-PROCESSING {len(phases)} phases...")
-            for i, p in enumerate(phases):
-                start_sec = p.start_timestamp // 1000 if p.start_timestamp > 1e12 else p.start_timestamp
-                end_sec = (p.end_timestamp // 1000 if p.end_timestamp > 1e12 else p.end_timestamp) if p.end_timestamp else 'active'
-                dur = (end_sec - start_sec) if isinstance(end_sec, (int, float)) else '?'
-                print(f"  Phase {i+1}: {p.phase.value} (dur: {dur}s, start: {start_sec})")
-
-            # STEP 1: Merge consecutive same-type phases
-            merged_phases = self._merge_consecutive_same_phases(phases, tf)
-
-            # STEP 2: Filter out phases that are still too short
-            min_duration = self.get_min_phase_duration_for_tf(tf)
-            filtered_phases = []
-
-            for phase in merged_phases:
-                # Active phases (end_timestamp=None) are kept
-                if phase.end_timestamp is None:
-                    filtered_phases.append(phase)
-                    continue
-
-                # Calculate duration
-                start_sec = phase.start_timestamp // 1000 if phase.start_timestamp > 1e12 else phase.start_timestamp
-                end_sec = phase.end_timestamp // 1000 if phase.end_timestamp > 1e12 else phase.end_timestamp
-                duration = end_sec - start_sec
-
-                if duration >= min_duration:
-                    filtered_phases.append(phase)
-                else:
-                    # Phase is too short - try to merge into previous
-                    if filtered_phases and len(filtered_phases) > 0:
-                        # Extend previous phase's end time and merge metrics
-                        prev_phase = filtered_phases[-1]
-                        prev_phase.end_timestamp = phase.end_timestamp
-                        prev_phase.bos_count += phase.bos_count
-                        prev_phase.choch_count += phase.choch_count
-                        prev_phase.bullish_events += phase.bullish_events
-                        prev_phase.bearish_events += phase.bearish_events
-
-                        # Update price bounds
-                        if phase.highest_price is not None:
-                            if prev_phase.highest_price is None:
-                                prev_phase.highest_price = phase.highest_price
-                            else:
-                                prev_phase.highest_price = max(prev_phase.highest_price, phase.highest_price)
-
-                        if phase.lowest_price is not None:
-                            if prev_phase.lowest_price is None:
-                                prev_phase.lowest_price = phase.lowest_price
-                            else:
-                                prev_phase.lowest_price = min(prev_phase.lowest_price, phase.lowest_price)
-
-                        print(f"  [{tf}] ✓ Merged short {phase.phase.value} phase ({duration}s < {min_duration}s min) into previous {prev_phase.phase.value}")
-                    else:
-                        # No previous phase - SKIP this phase entirely (too short to be reliable)
-                        print(f"  [{tf}] ✗ REMOVED short {phase.phase.value} phase ({duration}s < {min_duration}s min) - too short, no previous to merge into")
-
-            # STEP 3: Final merge pass - merging short phases into previous can create new consecutive same-type phases
-            # Example: UPTREND, short DOWNTREND, UPTREND -> after merging short -> UPTREND, UPTREND
-            final_phases = self._merge_consecutive_same_phases(filtered_phases, tf)
+        if event_window:
+            most_recent_event_ts = max(e.timestamp for e in event_window)
+            time_since_last_event = current_timestamp - most_recent_event_ts
             
-            # Update phases list
-            self.phases[tf] = final_phases
-
-            print(f"[{tf}] FINAL: {len(final_phases)} phases after post-processing")
-            for i, p in enumerate(final_phases):
-                start_sec = p.start_timestamp // 1000 if p.start_timestamp > 1e12 else p.start_timestamp
-                end_sec = (p.end_timestamp // 1000 if p.end_timestamp > 1e12 else p.end_timestamp) if p.end_timestamp else 'active'
-                dur = (end_sec - start_sec) if isinstance(end_sec, (int, float)) else '?'
-                print(f"  Final Phase {i+1}: {p.phase.value} (dur: {dur}s)")
-
-            # Update current_phase reference if needed
-            if tf in self.current_phases:
-                if final_phases and final_phases[-1].end_timestamp is None:
-                    self.current_phases[tf] = final_phases[-1]
-            
-            # STEP 4: Recalculate price bounds from actual candle data
-            # This ensures phase boxes cover the true high/low of all candles, not just event prices
-            self._recalculate_phase_price_bounds(tf, final_phases)
-
-    def _recalculate_phase_price_bounds(self, tf: str, phases: List[PhaseSegment]) -> None:
-        """
-        Recalculate highest_price and lowest_price for each phase using actual candle data.
-        This ensures phase boxes cover all candle highs/lows, not just event or swing prices.
+            if time_since_last_event > self.config.event_recency_window:
+                return True
         
-        Args:
-            tf: Timeframe
-            phases: List of phases to update
-        """
-        if not phases:
-            return
-        
-        chart_data = self.candle_cache.get(tf, {})
-        if not chart_data:
-            print(f"  [{tf}] No candle data cached, keeping swing-based price bounds")
-            return
-        
-        highs = chart_data.get("high", [])
-        lows = chart_data.get("low", [])
-        timestamps = chart_data.get("x", [])
-        
-        if not highs or not lows or not timestamps:
-            return
-        
-        # Helper to normalize timestamps
-        def normalize_ts(ts):
-            if isinstance(ts, str):
-                from datetime import datetime
-                try:
-                    dt = datetime.fromisoformat(ts.replace('Z', '+00:00'))
-                    return int(dt.timestamp() * 1000)
-                except:
-                    return int(ts) if str(ts).isdigit() else 0
-            elif isinstance(ts, (int, float)):
-                return int(ts) if ts > 1e12 else int(ts * 1000)
-            return 0
-        
-        for phase in phases:
-            start_ts = phase.start_timestamp
-            # For active phases (end_timestamp=None), use the last candle timestamp
-            if phase.end_timestamp is None:
-                end_ts = normalize_ts(timestamps[-1]) if timestamps else None
-            else:
-                end_ts = phase.end_timestamp
-            
-            if end_ts is None:
-                continue
-            
-            # Find all candles within this phase's time range
-            phase_highs = []
-            phase_lows = []
-            
-            for i, ts in enumerate(timestamps):
-                candle_ts = normalize_ts(ts)
-                
-                if candle_ts < start_ts:
-                    continue
-                if candle_ts > end_ts:
-                    continue
-                
-                if i < len(highs) and isinstance(highs[i], (int, float)) and highs[i] > 0:
-                    phase_highs.append(highs[i])
-                if i < len(lows) and isinstance(lows[i], (int, float)) and lows[i] > 0:
-                    phase_lows.append(lows[i])
-            
-            if phase_highs and phase_lows:
-                new_high = max(phase_highs)
-                new_low = min(phase_lows)
-                
-                # Log if bounds changed significantly
-                if phase.highest_price and phase.lowest_price:
-                    if abs(new_high - phase.highest_price) > 0.01 or abs(new_low - phase.lowest_price) > 0.01:
-                        print(f"  [{tf}] Updated {phase.phase.value} bounds: {phase.lowest_price:.2f}-{phase.highest_price:.2f} -> {new_low:.2f}-{new_high:.2f}")
-                
-                phase.highest_price = new_high
-                phase.lowest_price = new_low
-
-    def _merge_consecutive_same_phases(self, phases: List[PhaseSegment], tf: str) -> List[PhaseSegment]:
-        """
-        Merge consecutive phases of the same type into a single phase.
-
-        Example:
-            [UPTREND, UPTREND, DOWNTREND, DOWNTREND, UPTREND]
-            becomes:
-            [UPTREND (merged), DOWNTREND (merged), UPTREND]
-
-        Args:
-            phases: List of phase segments
-            tf: Timeframe for logging
-
-        Returns:
-            List of merged phase segments
-        """
-        if not phases or len(phases) <= 1:
-            return phases
-
-        merged = []
-        current_merge = phases[0]
-
-        for i in range(1, len(phases)):
-            next_phase = phases[i]
-
-            # Check if we should merge (same phase type)
-            if current_merge.phase == next_phase.phase and current_merge.phase != Phase.NEUTRAL:
-                # Merge: extend end time and accumulate metrics
-                current_merge.end_timestamp = next_phase.end_timestamp
-                current_merge.bos_count += next_phase.bos_count
-                current_merge.choch_count += next_phase.choch_count
-                current_merge.bullish_events += next_phase.bullish_events
-                current_merge.bearish_events += next_phase.bearish_events
-
-                # Update confidence (take max or average)
-                current_merge.confidence = max(current_merge.confidence, next_phase.confidence)
-
-                # Update price bounds
-                if next_phase.highest_price is not None:
-                    if current_merge.highest_price is None:
-                        current_merge.highest_price = next_phase.highest_price
-                    else:
-                        current_merge.highest_price = max(current_merge.highest_price, next_phase.highest_price)
-
-                if next_phase.lowest_price is not None:
-                    if current_merge.lowest_price is None:
-                        current_merge.lowest_price = next_phase.lowest_price
-                    else:
-                        current_merge.lowest_price = min(current_merge.lowest_price, next_phase.lowest_price)
-
-                print(f"  [{tf}] Merged consecutive {current_merge.phase.value} phases")
-            else:
-                # Different phase type - save current and start new merge
-                merged.append(current_merge)
-                current_merge = next_phase
-
-        # Don't forget the last one
-        merged.append(current_merge)
-
-        print(f"  [{tf}] Merged {len(phases)} phases into {len(merged)} phases")
-        return merged
+        return False
 
     def _calculate_weighted_counts(
         self,
@@ -1439,12 +1741,11 @@ class PhaseAnalyzer:
             position_from_end = n - 1 - i
             
             if position_from_end < half_window:
-                # Recent event - full weight * factor
                 weight = weight_factor
             else:
-                # Older event - decaying weight
-                decay = (position_from_end - half_window + 1) / (n - half_window)
-                weight = max(0.5, 1.0 - (decay * 0.5))  # Decay to minimum 0.5
+                # Exponential decay for older events
+                decay = (position_from_end - half_window) / half_window
+                weight = weight_factor * (0.5 ** decay)
             
             total_weight += weight
             
@@ -1466,83 +1767,45 @@ class PhaseAnalyzer:
         tf: str
     ) -> Tuple[Optional[Phase], float]:
         """
-        Check for fast exit from ranging phase.
+        Check if we should exit ranging phase quickly based on recent BOS events.
         
-        When in ranging, if we see consecutive same-direction BOS events,
-        we can exit ranging faster without waiting for the full lookback window.
+        When in a range, consecutive BOS in one direction indicates a breakout.
+        This allows faster transition from RANGING to UPTREND/DOWNTREND.
         
         Args:
-            window: Full event window
+            window: Recent events (oldest first)
             tf: Timeframe
             
         Returns:
-            Tuple of (Phase or None, confidence) - None means no fast exit triggered
+            Tuple of (exit_phase, confidence) or (None, 0.0) if no exit
         """
-        exit_window = self.config.ranging_exit_window
-        bos_threshold = self.config.ranging_exit_bos_threshold
-        
-        # Get recent events only
-        recent = window[-exit_window:] if len(window) >= exit_window else window
-        
-        if len(recent) < bos_threshold:
+        if len(window) < self.config.ranging_exit_window:
             return None, 0.0
         
-        # Count consecutive same-direction BOS from the end
-        recent_bos = [e for e in recent if e.type == "BOS"]
+        # Look at the most recent events
+        recent = window[-self.config.ranging_exit_window:]
         
-        if len(recent_bos) < bos_threshold:
-            return None, 0.0
+        # Count consecutive BOS in the same direction
+        bullish_bos = sum(1 for e in recent if e.type == "BOS" and e.direction == "bullish")
+        bearish_bos = sum(1 for e in recent if e.type == "BOS" and e.direction == "bearish")
         
-        # Check if last N BOS are same direction
-        last_bos = recent_bos[-bos_threshold:]
-        bullish_bos = sum(1 for e in last_bos if e.direction == "bullish")
-        bearish_bos = sum(1 for e in last_bos if e.direction == "bearish")
+        threshold = self.config.ranging_exit_bos_threshold
         
-        if bullish_bos >= bos_threshold:
-            confidence = 0.65 + (bullish_bos / bos_threshold) * 0.15
-            print(f"  [{tf}] FAST EXIT from ranging -> UPTREND ({bullish_bos} consecutive bullish BOS)")
+        # Check for strong breakout signal
+        if bullish_bos >= threshold and bullish_bos > bearish_bos:
+            confidence = min(0.85, 0.6 + (bullish_bos - threshold) * 0.1)
+            if self.config.verbose:
+                print(f"  [{tf}] FAST EXIT: {bullish_bos} bullish BOS -> UPTREND")
             return Phase.UPTREND, confidence
         
-        if bearish_bos >= bos_threshold:
-            confidence = 0.65 + (bearish_bos / bos_threshold) * 0.15
-            print(f"  [{tf}] FAST EXIT from ranging -> DOWNTREND ({bearish_bos} consecutive bearish BOS)")
+        if bearish_bos >= threshold and bearish_bos > bullish_bos:
+            confidence = min(0.85, 0.6 + (bearish_bos - threshold) * 0.1)
+            if self.config.verbose:
+                print(f"  [{tf}] FAST EXIT: {bearish_bos} bearish BOS -> DOWNTREND")
             return Phase.DOWNTREND, confidence
         
         return None, 0.0
-    
-    def _should_use_swing_fallback(
-        self,
-        event_window: List[Any],
-        current_timestamp: int
-    ) -> bool:
-        """
-        Determine if we should fall back to swing analysis
-        
-        Fallback triggers:
-        1. Too few events in window
-        2. No recent events
-        
-        Args:
-            event_window: Recent events
-            current_timestamp: Current timestamp
-        
-        Returns:
-            True if should use swing fallback
-        """
-        # Check 1: Too few events
-        if len(event_window) < self.config.min_events_for_primary:
-            return True
-        
-        # Check 2: No recent events
-        if event_window:
-            most_recent_event_ts = max(e.timestamp for e in event_window)
-            time_since_last_event = current_timestamp - most_recent_event_ts
-            
-            if time_since_last_event > self.config.event_recency_window:
-                return True
-        
-        return False
-    
+
     def _classify_phase_from_events(
         self,
         window: List[Any],
@@ -1550,25 +1813,10 @@ class PhaseAnalyzer:
         volume_metrics: Dict[str, Any],
         momentum_metrics: Dict[str, Any]
     ) -> Tuple[Phase, float]:
-        """
-        PRIMARY: Classify phase based on BOS/CHoCH events with volume/momentum confirmation
-        
-        Uses recency weighting: recent events count more than older events.
-        When in ranging, checks for fast exit conditions.
-
-        Args:
-            window: Recent events to analyze
-            tf: Timeframe
-            volume_metrics: Volume metrics dictionary
-            momentum_metrics: Momentum metrics dictionary
-
-        Returns:
-            Tuple of (Phase, confidence_score)
-        """
+        """PRIMARY: Classify phase based on BOS/CHoCH events"""
         if not window:
             return Phase.NEUTRAL, 0.0
 
-        # Check for fast exit from ranging - use smaller window
         current_phase = self.current_phases.get(tf)
         is_currently_ranging = current_phase and current_phase.phase == Phase.RANGING
         
@@ -1577,7 +1825,7 @@ class PhaseAnalyzer:
             if fast_exit_phase is not None:
                 return fast_exit_phase, fast_exit_conf
 
-        # Apply recency weighting if enabled
+        # Calculate ratios
         if self.config.use_recency_weighting and len(window) > self.config.recency_half_window:
             bullish_weighted, bearish_weighted, bos_weighted, choch_weighted, total_weight = \
                 self._calculate_weighted_counts(window)
@@ -1587,7 +1835,6 @@ class PhaseAnalyzer:
             bullish_ratio = bullish_weighted / total_weight if total_weight > 0 else 0
             bearish_ratio = bearish_weighted / total_weight if total_weight > 0 else 0
             
-            # For logging
             total = len(window)
             bos_count = sum(1 for e in window if e.type == "BOS")
             choch_count = sum(1 for e in window if e.type == "CHoCH")
@@ -1600,56 +1847,35 @@ class PhaseAnalyzer:
             bullish_count = sum(1 for e in window if e.direction == "bullish")
             bearish_count = sum(1 for e in window if e.direction == "bearish")
 
-            # Calculate ratios
             bos_ratio = bos_count / total
             choch_ratio = choch_count / total
             bullish_ratio = bullish_count / total
             bearish_ratio = bearish_count / total
 
-        # Extract volume and momentum info
+        # Extract metrics
         volume_ratio = volume_metrics.get("volume_ratio", 1.0)
         has_volume_spike = volume_metrics.get("has_spike", False)
-        has_extreme_spike = volume_ratio >= self.config.immediate_volume_spike_threshold
-        volume_direction = volume_metrics.get("volume_direction", "neutral")
-        volume_score = volume_metrics.get("volume_score", 0.5)
-
         momentum_score = momentum_metrics.get("momentum_score", 0.5)
         momentum_direction = momentum_metrics.get("momentum_direction", "neutral")
 
-        # Get momentum candle analysis for enhanced confirmation
         candle_analysis = self.detect_momentum_candles(tf)
         candle_direction = candle_analysis.get("dominant_direction", "neutral")
         has_momentum_candles = candle_analysis.get("has_momentum_confirmation", False)
-        momentum_candle_ratio = candle_analysis.get("momentum_candle_ratio", 0.0)
 
-        print(f"  Window: {total} events | BOS: {bos_count} | CHoCH: {choch_count} | "
-              f"Bull: {bullish_count} | Bear: {bearish_count} | "
-              f"Vol: {volume_ratio:.2f}x | Mom: {momentum_score:.2f} | "
-              f"MomCandles: {candle_direction} ({momentum_candle_ratio:.0%})")
-        
-        # ====================================================================
-        # NEUTRAL TRANSITION LOGIC
-        # Use NEUTRAL as a decision/transition state instead of jumping phases
-        # Flow: TREND -> NEUTRAL (CHoCH) -> RANGING or TREND (confirmed)
-        # ====================================================================
-        
-        current_phase = self.current_phases.get(tf)
+        print(f"  Window: {total} | BOS: {bos_count} | CHoCH: {choch_count} | "
+              f"Bull: {bullish_count} | Bear: {bearish_count}")
+
+        # Current phase checks
         was_uptrend = current_phase and current_phase.phase == Phase.UPTREND
         was_downtrend = current_phase and current_phase.phase == Phase.DOWNTREND
-        was_trending = was_uptrend or was_downtrend
         was_neutral = current_phase and current_phase.phase == Phase.NEUTRAL
         was_ranging = current_phase and current_phase.phase == Phase.RANGING
         
-        # CHoCH detection
-        has_choch = choch_count >= getattr(self.config, 'min_choch_for_range', 1)
         bearish_choch = sum(1 for e in window if e.type == "CHoCH" and e.direction == "bearish")
         bullish_choch = sum(1 for e in window if e.type == "CHoCH" and e.direction == "bullish")
-        
-        # BOS counts for confirmation
         bullish_bos = sum(1 for e in window if e.type == "BOS" and e.direction == "bullish")
         bearish_bos = sum(1 for e in window if e.type == "BOS" and e.direction == "bearish")
         
-        # Recent events for quick decisions - USE TIMEFRAME SCALING
         scaled_decision_events = self.get_scaled_neutral_decision_events(tf)
         recent_n = min(scaled_decision_events, len(window))
         recent_events = window[-recent_n:] if recent_n > 0 else []
@@ -1657,199 +1883,143 @@ class PhaseAnalyzer:
         recent_bearish_bos = sum(1 for e in recent_events if e.type == "BOS" and e.direction == "bearish")
         recent_choch = sum(1 for e in recent_events if e.type == "CHoCH")
         
-        # Balance detection
-        range_balance = getattr(self.config, 'range_balance_threshold', 0.15)
+        range_balance = self.config.range_balance_threshold
         is_balanced = abs(bullish_ratio - bearish_ratio) < range_balance
-        
+
+        # ================================================================
+        # NEUTRAL TRANSITION LOGIC
+        # ================================================================
         if self.config.use_neutral_transition:
-            # ================================================================
-            # CASE 1: Currently in UPTREND - check for CHoCH to go NEUTRAL
-            # ================================================================
+            # CASE 1: UPTREND -> CHoCH -> NEUTRAL
             if was_uptrend:
                 if bearish_choch > 0:
-                    # CHoCH against uptrend - go to NEUTRAL (decision pending)
-                    self.neutral_event_count[tf] = 0  # Reset counter when entering neutral
-                    confidence = 0.60
-                    print(f"  -> NEUTRAL (conf: {confidence:.2%}) [UPTREND_CHOCH - awaiting decision]")
-                    return Phase.NEUTRAL, confidence
+                    self.neutral_event_count[tf] = 0
+                    print(f"  -> NEUTRAL [UPTREND_CHOCH]")
+                    return Phase.NEUTRAL, 0.60
                 
-                # Still trending - check if trend continues
                 if bullish_ratio >= self.config.uptrend_bos_ratio:
                     confidence = min(1.0, bullish_ratio + (bos_ratio * 0.2))
-                    print(f"  -> UPTREND (conf: {confidence:.2%}) [CONTINUING]")
+                    print(f"  -> UPTREND [CONTINUING]")
                     return Phase.UPTREND, confidence
             
-            # ================================================================
-            # CASE 2: Currently in DOWNTREND - check for CHoCH to go NEUTRAL
-            # ================================================================
+            # CASE 2: DOWNTREND -> CHoCH -> NEUTRAL
             if was_downtrend:
                 if bullish_choch > 0:
-                    # CHoCH against downtrend - go to NEUTRAL (decision pending)
-                    self.neutral_event_count[tf] = 0  # Reset counter when entering neutral
-                    confidence = 0.60
-                    print(f"  -> NEUTRAL (conf: {confidence:.2%}) [DOWNTREND_CHOCH - awaiting decision]")
-                    return Phase.NEUTRAL, confidence
+                    self.neutral_event_count[tf] = 0
+                    print(f"  -> NEUTRAL [DOWNTREND_CHOCH]")
+                    return Phase.NEUTRAL, 0.60
                 
-                # Still trending - check if trend continues
                 if bearish_ratio >= self.config.downtrend_bos_ratio:
                     confidence = min(1.0, bearish_ratio + (bos_ratio * 0.2))
-                    print(f"  -> DOWNTREND (conf: {confidence:.2%}) [CONTINUING]")
+                    print(f"  -> DOWNTREND [CONTINUING]")
                     return Phase.DOWNTREND, confidence
             
-            # ================================================================
-            # CASE 3: Currently NEUTRAL - decide: TREND or RANGING?
-            # NEUTRAL is TEMPORARY - must force decision after max events
-            # ================================================================
+            # CASE 3: NEUTRAL -> decide TREND or RANGING
             if was_neutral:
-                # Get scaled thresholds for this timeframe
                 scaled_confirm_bos = self.get_scaled_neutral_confirmation_bos(tf)
                 scaled_max_events = self.get_scaled_neutral_max_events(tf)
-                confirm_choch = self.config.neutral_to_range_choch
                 
-                # Track events while neutral
                 neutral_events = self.neutral_event_count.get(tf, 0) + 1
                 self.neutral_event_count[tf] = neutral_events
                 
-                print(f"  [NEUTRAL] Events seen: {neutral_events}/{scaled_max_events}, need {scaled_confirm_bos} BOS to confirm")
-                
-                # Check for trend confirmation (strong directional BOS)
                 if recent_bullish_bos >= scaled_confirm_bos and recent_bearish_bos == 0:
-                    self.neutral_event_count[tf] = 0  # Reset counter
-                    confidence = 0.70 + (recent_bullish_bos * 0.1)
-                    print(f"  -> UPTREND (conf: {confidence:.2%}) [NEUTRAL_CONFIRMED - {recent_bullish_bos} bullish BOS]")
-                    return Phase.UPTREND, min(1.0, confidence)
+                    self.neutral_event_count[tf] = 0
+                    print(f"  -> UPTREND [NEUTRAL_CONFIRMED]")
+                    return Phase.UPTREND, min(1.0, 0.70 + recent_bullish_bos * 0.1)
                 
                 if recent_bearish_bos >= scaled_confirm_bos and recent_bullish_bos == 0:
-                    self.neutral_event_count[tf] = 0  # Reset counter
-                    confidence = 0.70 + (recent_bearish_bos * 0.1)
-                    print(f"  -> DOWNTREND (conf: {confidence:.2%}) [NEUTRAL_CONFIRMED - {recent_bearish_bos} bearish BOS]")
-                    return Phase.DOWNTREND, min(1.0, confidence)
+                    self.neutral_event_count[tf] = 0
+                    print(f"  -> DOWNTREND [NEUTRAL_CONFIRMED]")
+                    return Phase.DOWNTREND, min(1.0, 0.70 + recent_bearish_bos * 0.1)
                 
-                # Check for ranging confirmation (balanced or more CHoCH)
-                if recent_choch >= confirm_choch or is_balanced:
-                    self.neutral_event_count[tf] = 0  # Reset counter
-                    confidence = 0.65 + (choch_ratio * 0.2)
-                    print(f"  -> RANGING (conf: {confidence:.2%}) [NEUTRAL_TO_RANGE - balanced/CHoCH]")
-                    return Phase.RANGING, min(1.0, confidence)
+                if recent_choch >= self.config.neutral_to_range_choch or is_balanced:
+                    self.neutral_event_count[tf] = 0
+                    print(f"  -> RANGING [NEUTRAL_TO_RANGE]")
+                    return Phase.RANGING, min(1.0, 0.65 + choch_ratio * 0.2)
                 
-                # ============================================================
-                # FORCE DECISION if neutral too long (temporary state expired)
-                # ============================================================
                 if neutral_events >= scaled_max_events:
-                    self.neutral_event_count[tf] = 0  # Reset counter
-                    
-                    if self.config.neutral_force_trend_bias:
-                        # Use slight bias to decide - more bullish = uptrend, more bearish = downtrend
-                        if bullish_ratio > bearish_ratio:
-                            confidence = 0.55 + (bullish_ratio * 0.2)
-                            print(f"  -> UPTREND (conf: {confidence:.2%}) [NEUTRAL_EXPIRED - bullish bias]")
-                            return Phase.UPTREND, confidence
-                        elif bearish_ratio > bullish_ratio:
-                            confidence = 0.55 + (bearish_ratio * 0.2)
-                            print(f"  -> DOWNTREND (conf: {confidence:.2%}) [NEUTRAL_EXPIRED - bearish bias]")
-                            return Phase.DOWNTREND, confidence
-                        else:
-                            # Truly balanced - go ranging
-                            confidence = 0.60
-                            print(f"  -> RANGING (conf: {confidence:.2%}) [NEUTRAL_EXPIRED - balanced]")
-                            return Phase.RANGING, confidence
+                    self.neutral_event_count[tf] = 0
+                    if bullish_ratio > bearish_ratio:
+                        print(f"  -> UPTREND [NEUTRAL_EXPIRED]")
+                        return Phase.UPTREND, 0.55 + bullish_ratio * 0.2
+                    elif bearish_ratio > bullish_ratio:
+                        print(f"  -> DOWNTREND [NEUTRAL_EXPIRED]")
+                        return Phase.DOWNTREND, 0.55 + bearish_ratio * 0.2
                     else:
-                        # Default to ranging when neutral expires
-                        confidence = 0.60
-                        print(f"  -> RANGING (conf: {confidence:.2%}) [NEUTRAL_EXPIRED - default]")
-                        return Phase.RANGING, confidence
+                        print(f"  -> RANGING [NEUTRAL_EXPIRED]")
+                        return Phase.RANGING, 0.60
                 
-                # Stay neutral - still gathering data (but limited time)
-                confidence = 0.55
-                print(f"  -> NEUTRAL (conf: {confidence:.2%}) [DECIDING - {scaled_max_events - neutral_events} events left]")
-                return Phase.NEUTRAL, confidence
+                print(f"  -> NEUTRAL [DECIDING]")
+                return Phase.NEUTRAL, 0.55
             
-            # ================================================================
-            # CASE 4: Currently RANGING - check for breakout to NEUTRAL
-            # ================================================================
+            # CASE 4: RANGING -> check for breakout
             if was_ranging:
                 if self.config.range_breakout_to_neutral:
-                    # Check for potential breakout (consecutive same-direction BOS)
                     if recent_bullish_bos >= 2 and recent_bearish_bos == 0:
-                        self.neutral_event_count[tf] = 0  # Reset counter when entering neutral
+                        self.neutral_event_count[tf] = 0
                         confidence = 0.60
-                        print(f"  -> NEUTRAL (conf: {confidence:.2%}) [RANGE_BREAKOUT_PENDING - bullish]")
+                        print(f"  -> NEUTRAL [RANGE_BREAKOUT_PENDING - bullish]")
                         return Phase.NEUTRAL, confidence
                     
                     if recent_bearish_bos >= 2 and recent_bullish_bos == 0:
-                        self.neutral_event_count[tf] = 0  # Reset counter when entering neutral
+                        self.neutral_event_count[tf] = 0
                         confidence = 0.60
-                        print(f"  -> NEUTRAL (conf: {confidence:.2%}) [RANGE_BREAKOUT_PENDING - bearish]")
+                        print(f"  -> NEUTRAL [RANGE_BREAKOUT_PENDING - bearish]")
                         return Phase.NEUTRAL, confidence
                 
-                # Still ranging
                 if is_balanced or choch_ratio >= self.config.ranging_choch_threshold:
                     confidence = 0.65 + (0.1 if is_balanced else 0)
-                    print(f"  -> RANGING (conf: {confidence:.2%}) [CONTINUING]")
+                    print(f"  -> RANGING [CONTINUING]")
                     return Phase.RANGING, confidence
-        
-        # ====================================================================
-        # FALLBACK: Standard detection (when neutral_transition disabled or no prior phase)
-        # ====================================================================
 
-        # UPTREND: Bullish dominance (more bullish events than bearish)
+        # ================================================================
+        # FALLBACK: Standard detection
+        # ================================================================
+
+        # UPTREND
         if bullish_ratio >= self.config.uptrend_bos_ratio and bullish_ratio > bearish_ratio:
             confidence = min(1.0, bullish_ratio + (bos_ratio * 0.2))
-            # Bonus for volume-momentum alignment
             if has_volume_spike and has_momentum_candles and candle_direction == "bullish":
                 confidence = min(1.0, confidence + self.config.volume_momentum_alignment_bonus)
-            note = " [VOL_MOM_ALIGNED]" if (has_volume_spike and candle_direction == "bullish") else ""
-            print(f"  -> UPTREND (conf: {confidence:.2%}, method: events){note}")
+            print(f"  -> UPTREND (conf: {confidence:.2%})")
             return Phase.UPTREND, confidence
 
-        # DOWNTREND: Bearish dominance (more bearish events than bullish)
+        # DOWNTREND
         if bearish_ratio >= self.config.downtrend_bos_ratio and bearish_ratio > bullish_ratio:
             confidence = min(1.0, bearish_ratio + (bos_ratio * 0.2))
-            # Bonus for volume-momentum alignment
             if has_volume_spike and has_momentum_candles and candle_direction == "bearish":
                 confidence = min(1.0, confidence + self.config.volume_momentum_alignment_bonus)
-            note = " [VOL_MOM_ALIGNED]" if (has_volume_spike and candle_direction == "bearish") else ""
-            print(f"  -> DOWNTREND (conf: {confidence:.2%}, method: events){note}")
+            print(f"  -> DOWNTREND (conf: {confidence:.2%})")
             return Phase.DOWNTREND, confidence
 
-        # ====================================================================
-        # NOTE: Removed MOM_CANDLE_TRIGGER that could override event structure
-        # Momentum candles should ENHANCE, not OVERRIDE structural signals
-        # ====================================================================
-
-        # ====================================================================
-        # RANGING DETECTION - Critical for natural market cycle
-        # ====================================================================
-        
+        # RANGING
         has_high_reversals = choch_ratio >= self.config.ranging_choch_threshold
         
-        # Standard ranging: balanced events or high reversal count
         if has_high_reversals or is_balanced:
             confidence = min(1.0, 0.55 + choch_ratio + (0.1 if is_balanced else 0))
-            print(f"  -> RANGING (conf: {confidence:.2%}, method: events) [BALANCED/HIGH_CHOCH]")
+            print(f"  -> RANGING (conf: {confidence:.2%})")
             return Phase.RANGING, confidence
 
-        # Exhaustion detection: trend losing steam -> ranging
+        # Exhaustion detection
         if self.config.detect_exhaustion:
             exhaustion_detected, exhaustion_type = self._detect_trend_exhaustion(
                 window, bullish_ratio, bearish_ratio, volume_metrics, momentum_metrics
             )
             if exhaustion_detected:
                 confidence = 0.7
-                print(f"  -> RANGING (conf: {confidence:.2%}, method: events) [EXHAUSTION: {exhaustion_type}]")
+                print(f"  -> RANGING [EXHAUSTION: {exhaustion_type}]")
                 return Phase.RANGING, confidence
 
-        # Weak directional bias -> still classify as trend but lower confidence
+        # Weak directional bias
         if bullish_ratio > bearish_ratio:
             confidence = 0.55 + (bullish_ratio * 0.2)
-            print(f"  -> UPTREND (conf: {confidence:.2%}, method: events) [WEAK_BIAS]")
+            print(f"  -> UPTREND [WEAK_BIAS]")
             return Phase.UPTREND, confidence
         elif bearish_ratio > bullish_ratio:
             confidence = 0.55 + (bearish_ratio * 0.2)
-            print(f"  -> DOWNTREND (conf: {confidence:.2%}, method: events) [WEAK_BIAS]")
+            print(f"  -> DOWNTREND [WEAK_BIAS]")
             return Phase.DOWNTREND, confidence
 
-        # Truly unknown - default to NEUTRAL (not ranging)
         return Phase.NEUTRAL, 0.5
 
     def _detect_trend_exhaustion(
@@ -1860,24 +2030,17 @@ class PhaseAnalyzer:
         volume_metrics: Dict[str, Any],
         momentum_metrics: Dict[str, Any]
     ) -> Tuple[bool, str]:
-        """
-        Detect if current trend is exhausted and likely to enter ranging
-
-        Returns:
-            Tuple of (is_exhausted, exhaustion_type)
-        """
+        """Detect if current trend is exhausted"""
         if len(window) < self.config.exhaustion_no_new_event_periods:
             return False, ""
 
-        # Determine current trend bias
         if bullish_ratio > bearish_ratio and bullish_ratio >= 0.5:
             trend_direction = "bullish"
         elif bearish_ratio > bullish_ratio and bearish_ratio >= 0.5:
             trend_direction = "bearish"
         else:
-            return False, ""  # No clear trend to exhaust
+            return False, ""
 
-        # Check for no new trend-confirming events recently
         recent_events = window[-self.config.exhaustion_no_new_event_periods:]
         if trend_direction == "bullish":
             recent_bullish_bos = sum(1 for e in recent_events if e.type == "BOS" and e.direction == "bullish")
@@ -1886,18 +2049,15 @@ class PhaseAnalyzer:
             recent_bearish_bos = sum(1 for e in recent_events if e.type == "BOS" and e.direction == "bearish")
             no_new_events = recent_bearish_bos == 0
 
-        # Extract metrics
         momentum_score = momentum_metrics.get("momentum_score", 0.5)
         momentum_direction = momentum_metrics.get("momentum_direction", "neutral")
         volume_ratio = volume_metrics.get("volume_ratio", 1.0)
 
         exhaustion_reasons = []
 
-        # Check 1: No new trend events
         if no_new_events:
             exhaustion_reasons.append("NO_NEW_BOS")
 
-        # Check 2: Momentum weakening or opposing
         if momentum_score < self.config.exhaustion_momentum_threshold:
             exhaustion_reasons.append("LOW_MOMENTUM")
         elif trend_direction == "bullish" and momentum_direction == "bearish":
@@ -1905,11 +2065,9 @@ class PhaseAnalyzer:
         elif trend_direction == "bearish" and momentum_direction == "bullish":
             exhaustion_reasons.append("MOMENTUM_DIVERGENCE")
 
-        # Check 3: Volume dropping significantly
         if volume_ratio < self.config.exhaustion_volume_drop_threshold:
             exhaustion_reasons.append("VOLUME_DROP")
 
-        # Exhaustion detected if 2+ signals present
         is_exhausted = len(exhaustion_reasons) >= 2
 
         return is_exhausted, "+".join(exhaustion_reasons) if is_exhausted else ""
@@ -1922,144 +2080,475 @@ class PhaseAnalyzer:
         volume_metrics: Dict[str, Any],
         momentum_metrics: Dict[str, Any]
     ) -> Tuple[Phase, float]:
-        """
-        FALLBACK: Classify phase based on swing structure with volume/momentum
-
-        Uses swing structure labels (HH, HL, LH, LL) to infer trend
-        Now enhanced with volume spike + momentum candle detection for immediate triggers
-
-        Args:
-            swings: All swings for this timeframe
-            current_timestamp: Current timestamp for recency filtering
-            tf: Timeframe
-            volume_metrics: Volume metrics dictionary
-            momentum_metrics: Momentum metrics dictionary
-
-        Returns:
-            Tuple of (Phase, confidence_score)
-        """
+        """FALLBACK: Classify phase based on swing structure"""
         if not swings:
             return Phase.NEUTRAL, 0.0
 
-        # Get recent swings (within lookback window)
         recent_swings = sorted(swings, key=lambda s: s.get("timestamp", 0))
         recent_swings = recent_swings[-self.config.swing_lookback_window:]
 
         if len(recent_swings) < 3:
             return Phase.NEUTRAL, 0.3
 
-        # Count structure types
         hh_count = sum(1 for s in recent_swings if s.get("structure") == "HH")
         hl_count = sum(1 for s in recent_swings if s.get("structure") == "HL")
         ll_count = sum(1 for s in recent_swings if s.get("structure") == "LL")
         lh_count = sum(1 for s in recent_swings if s.get("structure") == "LH")
 
         total = len(recent_swings)
+        bullish_ratio = (hh_count + hl_count) / total if total > 0 else 0
+        bearish_ratio = (ll_count + lh_count) / total if total > 0 else 0
 
-        # Calculate trend indicators
-        bullish_structures = hh_count + hl_count
-        bearish_structures = ll_count + lh_count
-
-        bullish_ratio = bullish_structures / total if total > 0 else 0
-        bearish_ratio = bearish_structures / total if total > 0 else 0
-
-        # Extract volume and momentum info
         volume_ratio = volume_metrics.get("volume_ratio", 1.0)
-        volume_score = volume_metrics.get("volume_score", 0.5)
         has_volume_spike = volume_metrics.get("has_spike", False)
-        has_extreme_spike = volume_ratio >= self.config.immediate_volume_spike_threshold
-
-        momentum_score = momentum_metrics.get("momentum_score", 0.5)
         momentum_direction = momentum_metrics.get("momentum_direction", "neutral")
-        
-        # Get momentum candle analysis for enhanced detection
+
         candle_analysis = self.detect_momentum_candles(tf)
         candle_direction = candle_analysis.get("dominant_direction", "neutral")
         has_momentum_candles = candle_analysis.get("has_momentum_confirmation", False)
 
-        print(f"  Swing analysis: HH:{hh_count} HL:{hl_count} LL:{ll_count} LH:{lh_count} | "
-              f"Vol: {volume_ratio:.2f}x | Mom: {momentum_score:.2f} | "
-              f"MomCandles: {candle_direction}")
-
-        # ====================================================================
-        # STRUCTURE-FIRST APPROACH
-        # Volume/Momentum can ENHANCE but NOT override swing structure
-        # The swing structure (HH/HL/LL/LH) is the primary signal
-        # ====================================================================
-        
-        # UPTREND: Dominance of HH and HL (STRUCTURE-BASED)
+        # UPTREND
         if bullish_ratio >= self.config.swing_uptrend_ratio:
-            confidence = min(0.8, bullish_ratio)  # Lower confidence than events
-            # Bonus for volume/momentum alignment
+            confidence = min(0.8, bullish_ratio)
             if has_volume_spike and momentum_direction == "bullish":
                 confidence = min(0.9, confidence + self.config.volume_momentum_alignment_bonus)
-            note = " [VOL_SPIKE]" if has_volume_spike else ""
-            print(f"  -> UPTREND (conf: {confidence:.2%}, method: swings){note}")
+            print(f"  -> UPTREND (swings)")
             return Phase.UPTREND, confidence
 
-        # DOWNTREND: Dominance of LL and LH (ORIGINAL LOGIC)
+        # DOWNTREND
         if bearish_ratio >= self.config.swing_downtrend_ratio:
             confidence = min(0.8, bearish_ratio)
-            # Bonus for volume/momentum alignment
             if has_volume_spike and momentum_direction == "bearish":
                 confidence = min(0.9, confidence + self.config.volume_momentum_alignment_bonus)
-            note = " [VOL_SPIKE]" if has_volume_spike else ""
-            print(f"  -> DOWNTREND (conf: {confidence:.2%}, method: swings){note}")
+            print(f"  -> DOWNTREND (swings)")
             return Phase.DOWNTREND, confidence
 
-        # High volume + momentum can push uncertain structure to trend
+        # High volume + momentum
         if volume_ratio >= self.config.high_volume_threshold and has_momentum_candles:
             if candle_direction == "bullish" and bullish_ratio > bearish_ratio:
                 confidence = 0.65
-                print(f"  -> UPTREND (conf: {confidence:.2%}, method: swings) [HIGH_VOL + MOM_CANDLES]")
+                print(f"  -> UPTREND (swings) [HIGH_VOL + MOM]")
                 return Phase.UPTREND, confidence
             
             elif candle_direction == "bearish" and bearish_ratio > bullish_ratio:
                 confidence = 0.65
-                print(f"  -> DOWNTREND (conf: {confidence:.2%}, method: swings) [HIGH_VOL + MOM_CANDLES]")
+                print(f"  -> DOWNTREND (swings) [HIGH_VOL + MOM]")
                 return Phase.DOWNTREND, confidence
 
-        # ====================================================================
-        # RANGING DETECTION (SWING-BASED)
-        # ====================================================================
-        range_balance = getattr(self.config, 'range_balance_threshold', 0.15)
+        # RANGING
+        range_balance = self.config.range_balance_threshold
         is_balanced = abs(bullish_ratio - bearish_ratio) < range_balance
-        
-        # Mixed signals (HH with LL, or HL with LH) = ranging
         has_mixed_signals = (hh_count > 0 and ll_count > 0) or (hl_count > 0 and lh_count > 0)
         
         if is_balanced or has_mixed_signals:
             confidence = 0.60 + (0.1 if has_mixed_signals else 0)
-            reason = "BALANCED" if is_balanced else "MIXED_SIGNALS"
-            print(f"  -> RANGING (conf: {confidence:.2%}, method: swings) [{reason}]")
+            print(f"  -> RANGING (swings)")
             return Phase.RANGING, confidence
         
-        # Directional bias -> trend
+        # Directional bias
         if bullish_ratio > bearish_ratio:
             confidence = 0.55 + (bullish_ratio * 0.2)
-            print(f"  -> UPTREND (conf: {confidence:.2%}, method: swings) [DIRECTIONAL_BIAS]")
             return Phase.UPTREND, confidence
         elif bearish_ratio > bullish_ratio:
             confidence = 0.55 + (bearish_ratio * 0.2)
-            print(f"  -> DOWNTREND (conf: {confidence:.2%}, method: swings) [DIRECTIONAL_BIAS]")
             return Phase.DOWNTREND, confidence
 
         return Phase.RANGING, 0.5
-    
+
+    # =========================================================================
+    # PHASE UPDATE METHODS
+    # =========================================================================
+
+    def _update_phase_with_wyckoff(
+        self,
+        tf: str,
+        new_phase: Phase,
+        confidence: float,
+        timestamp: int,
+        price: float,
+        wyckoff_result: Dict[str, Any]
+    ) -> None:
+        """Update phase with Wyckoff context data"""
+        current = self.current_phases.get(tf)
+        
+        if current is not None:
+            current.end_timestamp = timestamp
+        
+        segment = PhaseSegment(
+            phase=new_phase,
+            tf=tf,
+            start_timestamp=timestamp,
+            confidence=confidence,
+            highest_price=price,
+            lowest_price=price,
+            origin_high=wyckoff_result.get("resistance_price", price),
+            origin_low=wyckoff_result.get("support_price", price),
+            detection_method="wyckoff",
+            range_context=wyckoff_result.get("context"),
+            wyckoff_phase=wyckoff_result.get("wyckoff_phase"),
+            wyckoff_events=wyckoff_result.get("events", [])
+        )
+        
+        self.current_phases[tf] = segment
+        self.phases[tf].append(segment)
+        
+        print(f"  [{tf}] Started {new_phase.value} phase with Wyckoff context: {wyckoff_result.get('context')}")
+
+    def _update_phase(
+        self,
+        tf: str,
+        new_phase: Phase,
+        confidence: float,
+        timestamp: int,
+        price: float,
+        detection_method: str = "events",
+        event_type: Optional[str] = None,
+        event_direction: Optional[str] = None,
+        origin_price: Optional[float] = None
+    ) -> None:
+        """Update phase state when phase changes"""
+        current = self.current_phases.get(tf)
+        
+        # Start new phase if none exists
+        if current is None:
+            if confidence >= self.config.confidence_threshold:
+                if new_phase == Phase.UPTREND:
+                    origin_low_val = origin_price if origin_price is not None else price
+                    origin_high_val = price
+                elif new_phase == Phase.DOWNTREND:
+                    origin_high_val = price
+                    origin_low_val = origin_price if origin_price is not None else price
+                else:
+                    origin_high_val = price
+                    origin_low_val = price
+                
+                segment = PhaseSegment(
+                    phase=new_phase,
+                    tf=tf,
+                    start_timestamp=timestamp,
+                    confidence=confidence,
+                    highest_price=price,
+                    lowest_price=price,
+                    origin_high=origin_high_val,
+                    origin_low=origin_low_val,
+                    detection_method=detection_method,
+                    bos_count=1 if event_type == "BOS" else 0,
+                    choch_count=1 if event_type == "CHoCH" else 0,
+                    bullish_events=1 if event_direction == "bullish" else 0,
+                    bearish_events=1 if event_direction == "bearish" else 0
+                )
+                self.current_phases[tf] = segment
+                self.phases[tf].append(segment)
+                
+                print(f"  [{tf}] Started {new_phase.value} phase @ {timestamp}")
+            return
+        
+        # Update event counts
+        if event_type == "BOS":
+            current.bos_count += 1
+        elif event_type == "CHoCH":
+            current.choch_count += 1
+        if event_direction == "bullish":
+            current.bullish_events += 1
+        elif event_direction == "bearish":
+            current.bearish_events += 1
+        
+        # Capture range bounds before update
+        range_high_before = current.highest_price
+        range_low_before = current.lowest_price
+        
+        # Update price range
+        if price is not None:
+            if current.highest_price is None or price > current.highest_price:
+                current.highest_price = price
+            if current.lowest_price is None or price < current.lowest_price:
+                current.lowest_price = price
+
+        # Origin invalidation check
+        origin_invalidated = False
+        if price is not None:
+            if current.phase == Phase.UPTREND and current.origin_low is not None:
+                if price < current.origin_low:
+                    origin_invalidated = True
+                    print(f"  [{tf}] [INVALIDATION] UPTREND invalid: price {price:.2f} < origin {current.origin_low:.2f}")
+
+            elif current.phase == Phase.DOWNTREND and current.origin_high is not None:
+                if price > current.origin_high:
+                    origin_invalidated = True
+                    print(f"  [{tf}] [INVALIDATION] DOWNTREND invalid: price {price:.2f} > origin {current.origin_high:.2f}")
+
+        # Handle NEUTRAL absorption
+        if current.phase == Phase.NEUTRAL and new_phase in (Phase.UPTREND, Phase.DOWNTREND, Phase.RANGING):
+            if confidence >= self.config.confidence_threshold:
+                neutral_start = current.start_timestamp
+                neutral_high = current.highest_price
+                neutral_low = current.lowest_price
+                
+                if self.phases[tf] and self.phases[tf][-1] == current:
+                    self.phases[tf].pop()
+                
+                if new_phase == Phase.UPTREND:
+                    origin_low_val = origin_price if origin_price is not None else neutral_low
+                    origin_high_val = neutral_high
+                elif new_phase == Phase.DOWNTREND:
+                    origin_high_val = neutral_high if neutral_high is not None else price
+                    origin_low_val = neutral_low
+                else:
+                    origin_high_val = neutral_high
+                    origin_low_val = neutral_low
+                
+                segment = PhaseSegment(
+                    phase=new_phase,
+                    tf=tf,
+                    start_timestamp=neutral_start,
+                    confidence=confidence,
+                    highest_price=max(neutral_high, price) if neutral_high and price else (neutral_high or price),
+                    lowest_price=min(neutral_low, price) if neutral_low and price else (neutral_low or price),
+                    origin_high=origin_high_val,
+                    origin_low=origin_low_val,
+                    detection_method=detection_method,
+                    bos_count=current.bos_count + (1 if event_type == "BOS" else 0),
+                    choch_count=current.choch_count + (1 if event_type == "CHoCH" else 0),
+                    bullish_events=current.bullish_events + (1 if event_direction == "bullish" else 0),
+                    bearish_events=current.bearish_events + (1 if event_direction == "bearish" else 0)
+                )
+                self.current_phases[tf] = segment
+                self.phases[tf].append(segment)
+                
+                self.neutral_event_count[tf] = 0
+                print(f"  [{tf}] [NEUTRAL_ABSORBED] -> {new_phase.value}")
+                return
+
+        # Check if phase changed
+        if new_phase != current.phase and confidence >= self.config.confidence_threshold:
+            start_ts_sec = current.start_timestamp // 1000 if current.start_timestamp > 1e12 else current.start_timestamp
+            ts_sec = timestamp // 1000 if timestamp > 1e12 else timestamp
+            duration = ts_sec - start_ts_sec
+            total_events = current.bos_count + current.choch_count
+            
+            min_duration = self.get_min_phase_duration_for_tf(tf)
+            
+            min_events_met = total_events >= self.config.min_phase_events
+            min_duration_met = duration >= min_duration
+            
+            # Range breakout validation
+            range_breakout_valid = True
+            
+            if current.phase == Phase.RANGING and new_phase in (Phase.UPTREND, Phase.DOWNTREND):
+                range_high = range_high_before
+                range_low = range_low_before
+                
+                if price is not None and range_high is not None and range_low is not None:
+                    if new_phase == Phase.UPTREND:
+                        range_breakout_valid = price > range_high
+                        if range_breakout_valid:
+                            print(f"  [{tf}] Range BREAKOUT: {price:.2f} > {range_high:.2f}")
+                    elif new_phase == Phase.DOWNTREND:
+                        range_breakout_valid = price < range_low
+                        if range_breakout_valid:
+                            print(f"  [{tf}] Range BREAKDOWN: {price:.2f} < {range_low:.2f}")
+            
+            if min_duration_met and min_events_met and range_breakout_valid:
+                current.end_timestamp = timestamp
+
+                print(f"  [{tf}] Phase: {current.phase.value} -> {new_phase.value}")
+
+                if new_phase == Phase.UPTREND:
+                    origin_low_val = origin_price if origin_price is not None else price
+                    origin_high_val = price
+                elif new_phase == Phase.DOWNTREND:
+                    origin_high_val = price
+                    origin_low_val = origin_price if origin_price is not None else price
+                else:
+                    origin_high_val = price
+                    origin_low_val = price
+
+                segment = PhaseSegment(
+                    phase=new_phase,
+                    tf=tf,
+                    start_timestamp=timestamp,
+                    confidence=confidence,
+                    highest_price=price,
+                    lowest_price=price,
+                    origin_high=origin_high_val,
+                    origin_low=origin_low_val,
+                    detection_method=detection_method,
+                    bos_count=1 if event_type == "BOS" else 0,
+                    choch_count=1 if event_type == "CHoCH" else 0,
+                    bullish_events=1 if event_direction == "bullish" else 0,
+                    bearish_events=1 if event_direction == "bearish" else 0
+                )
+                self.current_phases[tf] = segment
+                self.phases[tf].append(segment)
+            else:
+                current.confidence = max(current.confidence, confidence)
+
+    # =========================================================================
+    # POST-PROCESSING AND UTILITIES
+    # =========================================================================
+
+    def _filter_short_phases(self) -> None:
+        """Post-process phases: merge and filter short phases"""
+        for tf in list(self.phases.keys()):
+            phases = self.phases[tf]
+            if len(phases) <= 1:
+                continue
+
+            # Merge consecutive same-type phases
+            merged_phases = self._merge_consecutive_same_phases(phases, tf)
+
+            # Filter short phases
+            min_duration = self.get_min_phase_duration_for_tf(tf)
+            filtered_phases = []
+
+            for phase in merged_phases:
+                if phase.end_timestamp is None:
+                    filtered_phases.append(phase)
+                    continue
+
+                start_sec = phase.start_timestamp // 1000 if phase.start_timestamp > 1e12 else phase.start_timestamp
+                end_sec = phase.end_timestamp // 1000 if phase.end_timestamp > 1e12 else phase.end_timestamp
+                duration = end_sec - start_sec
+
+                if duration >= min_duration:
+                    filtered_phases.append(phase)
+                else:
+                    if filtered_phases:
+                        prev_phase = filtered_phases[-1]
+                        prev_phase.end_timestamp = phase.end_timestamp
+                        prev_phase.bos_count += phase.bos_count
+                        prev_phase.choch_count += phase.choch_count
+                        prev_phase.bullish_events += phase.bullish_events
+                        prev_phase.bearish_events += phase.bearish_events
+
+                        if phase.highest_price is not None:
+                            if prev_phase.highest_price is None:
+                                prev_phase.highest_price = phase.highest_price
+                            else:
+                                prev_phase.highest_price = max(prev_phase.highest_price, phase.highest_price)
+
+                        if phase.lowest_price is not None:
+                            if prev_phase.lowest_price is None:
+                                prev_phase.lowest_price = phase.lowest_price
+                            else:
+                                prev_phase.lowest_price = min(prev_phase.lowest_price, phase.lowest_price)
+
+            # Final merge pass
+            final_phases = self._merge_consecutive_same_phases(filtered_phases, tf)
+            
+            self.phases[tf] = final_phases
+
+            if tf in self.current_phases:
+                if final_phases and final_phases[-1].end_timestamp is None:
+                    self.current_phases[tf] = final_phases[-1]
+            
+            self._recalculate_phase_price_bounds(tf, final_phases)
+
+    def _merge_consecutive_same_phases(
+        self,
+        phases: List[PhaseSegment],
+        tf: str
+    ) -> List[PhaseSegment]:
+        """Merge consecutive phases of the same type"""
+        if not phases:
+            return []
+
+        merged = []
+        current_merge = phases[0]
+
+        for next_phase in phases[1:]:
+            if next_phase.phase == current_merge.phase:
+                # Merge
+                current_merge.end_timestamp = next_phase.end_timestamp
+                current_merge.bos_count += next_phase.bos_count
+                current_merge.choch_count += next_phase.choch_count
+                current_merge.bullish_events += next_phase.bullish_events
+                current_merge.bearish_events += next_phase.bearish_events
+
+                if next_phase.highest_price is not None:
+                    if current_merge.highest_price is None:
+                        current_merge.highest_price = next_phase.highest_price
+                    else:
+                        current_merge.highest_price = max(current_merge.highest_price, next_phase.highest_price)
+
+                if next_phase.lowest_price is not None:
+                    if current_merge.lowest_price is None:
+                        current_merge.lowest_price = next_phase.lowest_price
+                    else:
+                        current_merge.lowest_price = min(current_merge.lowest_price, next_phase.lowest_price)
+
+                current_merge.confidence = max(current_merge.confidence, next_phase.confidence)
+            else:
+                merged.append(current_merge)
+                current_merge = next_phase
+
+        merged.append(current_merge)
+        return merged
+
+    def _recalculate_phase_price_bounds(self, tf: str, phases: List[PhaseSegment]) -> None:
+        """Recalculate price bounds from candle data"""
+        if not phases:
+            return
+        
+        chart_data = self.candle_cache.get(tf, {})
+        if not chart_data:
+            return
+        
+        highs = chart_data.get("high", [])
+        lows = chart_data.get("low", [])
+        timestamps = chart_data.get("x", [])
+        
+        if not highs or not lows or not timestamps:
+            return
+        
+        def normalize_ts(ts):
+            if isinstance(ts, str):
+                try:
+                    dt = datetime.fromisoformat(ts.replace('Z', '+00:00'))
+                    return int(dt.timestamp() * 1000)
+                except:
+                    return int(ts) if str(ts).isdigit() else 0
+            elif isinstance(ts, (int, float)):
+                return int(ts) if ts > 1e12 else int(ts * 1000)
+            return 0
+        
+        for phase in phases:
+            start_ts = phase.start_timestamp
+            end_ts = phase.end_timestamp
+            
+            phase_highs = []
+            phase_lows = []
+            
+            for i, ts in enumerate(timestamps):
+                candle_ts = normalize_ts(ts)
+                
+                if candle_ts < start_ts:
+                    continue
+                if end_ts is not None and candle_ts > end_ts:
+                    continue
+                
+                if i < len(highs) and i < len(lows):
+                    h = highs[i]
+                    l = lows[i]
+                    if isinstance(h, (int, float)) and h > 0:
+                        phase_highs.append(h)
+                    if isinstance(l, (int, float)) and l > 0:
+                        phase_lows.append(l)
+            
+            if phase_highs:
+                phase.highest_price = max(phase_highs)
+            if phase_lows:
+                phase.lowest_price = min(phase_lows)
+
     def _analyze_swings_only(
         self,
         swings_by_tf: Dict[str, List[Dict[str, Any]]],
         tf_filter: Optional[str] = None,
         chart_data_by_tf: Optional[Dict[str, Dict[str, Any]]] = None
     ) -> Dict[str, List[PhaseSegment]]:
-        """
-        Emergency fallback: Analyze using only swings (no events)
-
-        This happens when event_scanner produces no events
-        """
+        """Emergency fallback: Analyze using only swings"""
         print(f"\n[PHASE_ANALYZER] No events - using SWING-ONLY analysis")
 
-        # Update candle cache if provided
         if chart_data_by_tf:
             for tf, chart_data in chart_data_by_tf.items():
                 self.set_candle_data(tf, chart_data)
@@ -2071,59 +2560,45 @@ class PhaseAnalyzer:
             if not swings:
                 continue
 
-            # Use most recent timestamp as current
-            sorted_swings = sorted(swings, key=lambda s: s.get("timestamp", 0))
+            sorted_swings = sorted(swings, key=lambda s: _normalize_timestamp(s.get("timestamp", 0)))
             if not sorted_swings:
                 continue
 
-            # Get chart data start for this timeframe and normalize timestamp
             chart_data = self.candle_cache.get(tf) or (chart_data_by_tf.get(tf) if chart_data_by_tf else None)
             raw_chart_start = chart_data.get("x", [None])[0] if chart_data else None
             
-            # Normalize chart_start_ts to integer
             if raw_chart_start is None:
-                chart_start_ts = sorted_swings[0].get("timestamp", 0)
+                chart_start_ts = _normalize_timestamp(sorted_swings[0].get("timestamp", 0))
             elif isinstance(raw_chart_start, str):
-                from datetime import datetime
                 try:
                     dt = datetime.fromisoformat(raw_chart_start.replace('Z', '+00:00'))
                     chart_start_ts = int(dt.timestamp() * 1000)
                 except:
-                    chart_start_ts = sorted_swings[0].get("timestamp", 0)
+                    chart_start_ts = _normalize_timestamp(sorted_swings[0].get("timestamp", 0))
             elif isinstance(raw_chart_start, (int, float)):
                 chart_start_ts = int(raw_chart_start) if raw_chart_start > 1e12 else int(raw_chart_start * 1000)
             else:
-                chart_start_ts = sorted_swings[0].get("timestamp", 0)
+                chart_start_ts = _normalize_timestamp(sorted_swings[0].get("timestamp", 0))
                 
-            current_timestamp = sorted_swings[-1].get("timestamp", 0)
+            current_timestamp = _normalize_timestamp(sorted_swings[-1].get("timestamp", 0))
 
-            # Calculate volume and momentum for this timeframe
             volume_metrics = self.calculate_volume_metrics(swings, tf)
             momentum_metrics = self.calculate_momentum_metrics(swings, tf)
 
-            # ====================================================================
-            # DATA SUFFICIENCY CHECK - Require enough data before making decisions
-            # If we don't have enough data, default to NEUTRAL phase
-            # ====================================================================
-            is_sufficient, missing_requirements = self.check_data_sufficiency(
-                tf, [], swings, volume_metrics, momentum_metrics  # No events in swings-only mode
-            )
+            is_sufficient, missing = self.check_data_sufficiency(tf, [], swings, volume_metrics, momentum_metrics)
             
             if not is_sufficient:
-                print(f"  [{tf}] INSUFFICIENT DATA for phase decision (swings-only): {', '.join(missing_requirements)}")
-                print(f"  [{tf}] -> NEUTRAL phase (confidence: {self.config.neutral_confidence:.0%})")
+                print(f"  [{tf}] INSUFFICIENT DATA (swings-only): {', '.join(missing)}")
                 
-                # Calculate price bounds from actual candle data
                 phase_high, phase_low = self._get_price_bounds_from_candles(tf)
-                # Fallback to swings if candle data not available
                 if phase_high is None or phase_low is None:
                     phase_high, phase_low = self._get_price_bounds_from_swings(sorted_swings)
-                # Create NEUTRAL phase since we don't have enough data
+                
                 segment = PhaseSegment(
                     phase=Phase.NEUTRAL,
                     tf=tf,
-                    start_timestamp=chart_start_ts if chart_start_ts else sorted_swings[0].get("timestamp", 0),
-                    end_timestamp=None,  # Active phase
+                    start_timestamp=chart_start_ts,
+                    end_timestamp=None,
                     confidence=self.config.neutral_confidence,
                     highest_price=phase_high,
                     lowest_price=phase_low,
@@ -2131,425 +2606,44 @@ class PhaseAnalyzer:
                 )
                 self.phases[tf].append(segment)
                 self.current_phases[tf] = segment
-                continue  # Don't proceed with normal classification
-
-            # Check for immediate volume-momentum trigger first
-            immediate_phase, immediate_confidence = self.check_immediate_volume_trigger(
-                tf, volume_metrics, momentum_metrics
-            )
-            
-            if immediate_phase is not None and immediate_confidence >= self.config.confidence_threshold:
-                # Calculate price bounds from actual candle data
-                phase_high, phase_low = self._get_price_bounds_from_candles(tf)
-                # Fallback to swings if candle data not available
-                if phase_high is None or phase_low is None:
-                    phase_high, phase_low = self._get_price_bounds_from_swings(sorted_swings)
-                # Volume-momentum trigger takes priority - create phase from chart start
-                segment = PhaseSegment(
-                    phase=immediate_phase,
-                    tf=tf,
-                    start_timestamp=chart_start_ts if chart_start_ts else current_timestamp,
-                    end_timestamp=None,  # Active phase
-                    confidence=immediate_confidence,
-                    highest_price=phase_high,
-                    lowest_price=phase_low,
-                    detection_method="volume_momentum"
-                )
-                self.phases[tf].append(segment)
-                self.current_phases[tf] = segment
-                print(f"  [{tf}] Volume-Momentum triggered {immediate_phase.value} (swings-only mode)")
                 continue
 
+            # Classify phase from swings
             phase_type, confidence = self._classify_phase_from_swings(
-                swings, current_timestamp, tf, volume_metrics, momentum_metrics
+                sorted_swings, current_timestamp, tf, volume_metrics, momentum_metrics
             )
-
-            # Create phase covering the full chart data range
-            if confidence >= self.config.confidence_threshold:
-                # Calculate price bounds from actual candle data
-                phase_high, phase_low = self._get_price_bounds_from_candles(tf)
-                # Fallback to swings if candle data not available
-                if phase_high is None or phase_low is None:
-                    phase_high, phase_low = self._get_price_bounds_from_swings(sorted_swings)
-                segment = PhaseSegment(
-                    phase=phase_type,
-                    tf=tf,
-                    start_timestamp=chart_start_ts if chart_start_ts else sorted_swings[0].get("timestamp", 0),
-                    end_timestamp=None,  # Active phase
-                    confidence=confidence,
-                    highest_price=phase_high,
-                    lowest_price=phase_low,
-                    detection_method="swings"
-                )
-                self.phases[tf].append(segment)
-                self.current_phases[tf] = segment
-                print(f"  [{tf}] Created swing-only phase {phase_type.value} from chart start")
-
-        # Post-process: filter out phases that are too short
-        self._filter_short_phases()
-        
-        return self.phases
-    
-    def _update_phase(
-        self,
-        tf: str,
-        new_phase: Phase,
-        confidence: float,
-        timestamp: int,
-        price: Optional[float],
-        detection_method: str = "events",
-        event_type: Optional[str] = None,
-        event_direction: Optional[str] = None,
-        origin_price: Optional[float] = None  # The price level that starts the phase (swing low for uptrend, swing high for downtrend)
-    ) -> None:
-        """Update phase state when phase changes
-        
-        Args:
-            tf: Timeframe
-            new_phase: The detected phase
-            confidence: Confidence score
-            timestamp: Event timestamp
-            price: Price at event (trigger price)
-            detection_method: "events" or "swings"
-            event_type: "BOS" or "CHoCH" (optional, for event counting)
-            event_direction: "bullish" or "bearish" (optional)
-            origin_price: The swing low/high that starts the phase - used for invalidation
-        """
-        current = self.current_phases.get(tf)
-        
-        # Start new phase if none exists
-        if current is None:
-            if confidence >= self.config.confidence_threshold:
-                # Determine origin prices for invalidation based on phase type:
-                # - UPTREND: origin_low is where we'd invalidate if price drops below
-                # - DOWNTREND: origin_high is where we'd invalidate if price rises above
-                # 
-                # The origin_price passed in is the broken_price from the event:
-                # - For bullish events: broken_price is a swing HIGH (we broke above it)
-                # - For bearish events: broken_price is a swing LOW (we broke below it)
-                #
-                # So for proper invalidation:
-                # - UPTREND (from bullish event): use price as origin_low (the current low)
-                # - DOWNTREND (from bearish event): use price as origin_high (the current high)
-                
-                if new_phase == Phase.UPTREND:
-                    # Uptrend invalidates if price drops below the starting point
-                    origin_low_val = origin_price if origin_price is not None else price
-                    origin_high_val = price  # Not used for uptrend invalidation
-                elif new_phase == Phase.DOWNTREND:
-                    # Downtrend invalidates if price rises above the starting point
-                    origin_high_val = price  # Use current trigger price as the high
-                    origin_low_val = origin_price if origin_price is not None else price  # Not used for downtrend invalidation
-                else:
-                    # Ranging/Neutral - use current price for both
-                    origin_high_val = price
-                    origin_low_val = price
-                
-                segment = PhaseSegment(
-                    phase=new_phase,
-                    tf=tf,
-                    start_timestamp=timestamp,
-                    confidence=confidence,
-                    highest_price=price,
-                    lowest_price=price,
-                    origin_high=origin_high_val,  # Fixed at phase start - invalidation level for downtrend
-                    origin_low=origin_low_val,    # Fixed at phase start - invalidation level for uptrend
-                    detection_method=detection_method,
-                    bos_count=1 if event_type == "BOS" else 0,
-                    choch_count=1 if event_type == "CHoCH" else 0,
-                    bullish_events=1 if event_direction == "bullish" else 0,
-                    bearish_events=1 if event_direction == "bearish" else 0
-                )
-                self.current_phases[tf] = segment
-                self.phases[tf].append(segment)
-                
-                origin_str = f"high={origin_high_val:.2f}, low={origin_low_val:.2f}" if origin_high_val is not None else "N/A"
-                print(f"  [{tf}] Started {new_phase.value} phase @ {timestamp} with origin={origin_str}")
-                
-                if self.config.verbose:
-                    self.logger.info(
-                        f"[{tf}] Started {new_phase.value} phase @ {timestamp} "
-                        f"(method: {detection_method}, origin: {effective_origin})"
-                    )
-            return
-        
-        # Update event counts for current phase
-        if event_type == "BOS":
-            current.bos_count += 1
-        elif event_type == "CHoCH":
-            current.choch_count += 1
-        if event_direction == "bullish":
-            current.bullish_events += 1
-        elif event_direction == "bearish":
-            current.bearish_events += 1
-        
-        # ================================================================
-        # CAPTURE RANGE BOUNDS BEFORE UPDATING
-        # This is critical for range breakout detection - we need to check
-        # against the PREVIOUS bounds, not the updated ones
-        # ================================================================
-        range_high_before_update = current.highest_price
-        range_low_before_update = current.lowest_price
-        
-        # Update price range
-        if price is not None:
-            if current.highest_price is None or price > current.highest_price:
-                current.highest_price = price
-            if current.lowest_price is None or price < current.lowest_price:
-                current.lowest_price = price
-
-            # Update highest/lowest price tracking (for rendering the phase box)
-            if current.highest_price is None or price > current.highest_price:
-                current.highest_price = price
-            if current.lowest_price is None or price < current.lowest_price:
-                current.lowest_price = price
-
-            # ================================================================
-            # ORIGIN BOUNDS - FIXED at phase start, NOT updated
-            # These are the invalidation levels:
-            # - UPTREND: origin_low is the LOW at phase start - break below = invalid
-            # - DOWNTREND: origin_high is the HIGH at phase start - break above = invalid
-            # Origin should NOT be updated during the phase - it's the starting reference
-            # ================================================================
-            # Origins are set at phase creation and should NOT be modified here
-            # We only track highest_price/lowest_price for phase box rendering
-
-        # ================================================================
-        # ORIGIN INVALIDATION CHECK
-        # UPTREND is invalid if price drops below the starting low (origin_low)
-        # DOWNTREND is invalid if price rises above the starting high (origin_high)
-        # ================================================================
-        origin_invalidated = False
-        if price is not None:
-            if current.phase == Phase.UPTREND and current.origin_low is not None:
-                # Uptrend invalidated if price breaks below the phase start low
-                if price < current.origin_low:
-                    origin_invalidated = True
-                    print(f"  [{tf}] [INVALIDATION] UPTREND invalid: price {price:.2f} dropped below phase start {current.origin_low:.2f}")
-
-            elif current.phase == Phase.DOWNTREND and current.origin_high is not None:
-                # Downtrend invalidated if price breaks above the phase start high
-                if price > current.origin_high:
-                    origin_invalidated = True
-                    print(f"  [{tf}] [INVALIDATION] DOWNTREND invalid: price {price:.2f} rose above phase start {current.origin_high:.2f}")
-
-        # If origin is invalidated, force end the current phase and start fresh
-        if origin_invalidated:
-            # End the current phase
-            current.end_timestamp = timestamp
-
-            # Normalize timestamps for duration calc
-            start_ts_sec = current.start_timestamp // 1000 if current.start_timestamp > 1e12 else current.start_timestamp
-            ts_sec = timestamp // 1000 if timestamp > 1e12 else timestamp
-            duration = ts_sec - start_ts_sec
-            total_events = current.bos_count + current.choch_count
-
-            print(f"  [{tf}] [INVALIDATION] Ended {current.phase.value} phase due to origin break (dur: {duration}s, events: {total_events})")
-
-            # Start a new NEUTRAL phase - we need to re-analyze to determine the new direction
+            
+            phase_high, phase_low = self._get_price_bounds_from_candles(tf)
+            if phase_high is None or phase_low is None:
+                phase_high, phase_low = self._get_price_bounds_from_swings(sorted_swings)
+            
             segment = PhaseSegment(
-                phase=Phase.NEUTRAL,
+                phase=phase_type,
                 tf=tf,
-                start_timestamp=timestamp,
-                confidence=self.config.neutral_confidence,
-                highest_price=price,
-                lowest_price=price,
-                origin_high=price,
-                origin_low=price,
-                detection_method="invalidation",
-                bos_count=0,
-                choch_count=0,
-                bullish_events=0,
-                bearish_events=0
-            )
-            self.current_phases[tf] = segment
-            self.phases[tf].append(segment)
-
-            print(f"  [{tf}] [INVALIDATION] Started NEUTRAL phase at {timestamp} - will re-analyze for new direction")
-            return  # Exit early - don't process phase change logic
-
-        # ================================================================
-        # NEUTRAL PHASE ABSORPTION
-        # When transitioning FROM NEUTRAL to an actual phase (UPTREND/DOWNTREND/RANGING),
-        # absorb the NEUTRAL segment - remove it and extend the new phase back to NEUTRAL's start
-        # This makes NEUTRAL truly temporary - it's just a placeholder until we identify the real phase
-        # ================================================================
-        is_from_neutral = current.phase == Phase.NEUTRAL
-        is_to_actual_phase = new_phase in (Phase.UPTREND, Phase.DOWNTREND, Phase.RANGING)
-        
-        if is_from_neutral and is_to_actual_phase and confidence >= self.config.confidence_threshold:
-            # Get NEUTRAL's start timestamp and price bounds to carry forward
-            neutral_start = current.start_timestamp
-            neutral_high = current.highest_price
-            neutral_low = current.lowest_price
-            
-            # Remove the NEUTRAL segment from the phases list
-            if self.phases[tf] and self.phases[tf][-1] == current:
-                self.phases[tf].pop()
-                print(f"  [{tf}] [NEUTRAL_ABSORBED] Removed temporary NEUTRAL phase")
-            
-            # Determine origin prices for invalidation based on phase type:
-            # - UPTREND: origin_low is the low where we'd invalidate if price drops below
-            # - DOWNTREND: origin_high is the high where we'd invalidate if price rises above
-            #
-            # Note: origin_price from event is broken_price which is:
-            # - For bullish events: a swing HIGH (we broke above it)
-            # - For bearish events: a swing LOW (we broke below it)
-            #
-            # So we need different logic per phase type:
-            if new_phase == Phase.UPTREND:
-                # Use origin_price (broken swing high) or neutral_low for origin_low
-                origin_low_val = origin_price if origin_price is not None else neutral_low
-                origin_high_val = neutral_high  # Not used for uptrend invalidation
-            elif new_phase == Phase.DOWNTREND:
-                # For downtrend invalidation, use neutral_high or current price (NOT broken_price which is a low)
-                origin_high_val = neutral_high if neutral_high is not None else price
-                origin_low_val = neutral_low  # Not used for downtrend invalidation
-            else:
-                # Ranging - use neutral bounds
-                origin_high_val = neutral_high
-                origin_low_val = neutral_low
-            
-            # Create the actual phase starting from when NEUTRAL started
-            segment = PhaseSegment(
-                phase=new_phase,
-                tf=tf,
-                start_timestamp=neutral_start,  # Start from NEUTRAL's start
+                start_timestamp=chart_start_ts,
+                end_timestamp=None,
                 confidence=confidence,
-                highest_price=max(neutral_high, price) if neutral_high and price else (neutral_high or price),
-                lowest_price=min(neutral_low, price) if neutral_low and price else (neutral_low or price),
-                origin_high=origin_high_val,  # Fixed at phase start - invalidation level for downtrend
-                origin_low=origin_low_val,    # Fixed at phase start - invalidation level for uptrend
-                detection_method=detection_method,
-                bos_count=current.bos_count + (1 if event_type == "BOS" else 0),
-                choch_count=current.choch_count + (1 if event_type == "CHoCH" else 0),
-                bullish_events=current.bullish_events + (1 if event_direction == "bullish" else 0),
-                bearish_events=current.bearish_events + (1 if event_direction == "bearish" else 0)
+                highest_price=phase_high,
+                lowest_price=phase_low,
+                detection_method="swings"
             )
-            self.current_phases[tf] = segment
+            
             self.phases[tf].append(segment)
-            
-            # Reset neutral counter
-            self.neutral_event_count[tf] = 0
-            
-            origin_info = f"origin_high={origin_high_val:.2f}" if origin_high_val else "N/A"
-            print(f"  [{tf}] [NEUTRAL_ABSORBED] Created {new_phase.value} phase from {neutral_start} ({origin_info})")
-            return  # Exit early - we've handled the transition
+            self.current_phases[tf] = segment
 
-        # Check if phase changed
-        if new_phase != current.phase and confidence >= self.config.confidence_threshold:
-            # Normalize timestamps - convert ms to seconds if needed
-            start_ts_sec = current.start_timestamp // 1000 if current.start_timestamp > 1e12 else current.start_timestamp
-            ts_sec = timestamp // 1000 if timestamp > 1e12 else timestamp
-            duration = ts_sec - start_ts_sec
-            total_events = current.bos_count + current.choch_count
-            
-            # Use timeframe-aware minimum duration
-            min_duration = self.get_min_phase_duration_for_tf(tf)
-            
-            # Require BOTH minimum duration AND minimum events before changing phase
-            min_events_met = total_events >= self.config.min_phase_events
-            min_duration_met = duration >= min_duration
-            
-            # ================================================================
-            # RANGE BREAKOUT VALIDATION
-            # When transitioning FROM a RANGING phase to UPTREND/DOWNTREND,
-            # require price to break AND close above/below the range bounds
-            # Use the bounds BEFORE this price update to detect breakout
-            # ================================================================
-            range_breakout_valid = True  # Default: allow transition
-            
-            if current.phase == Phase.RANGING and new_phase in (Phase.UPTREND, Phase.DOWNTREND):
-                range_high = range_high_before_update
-                range_low = range_low_before_update
-                
-                if price is not None and range_high is not None and range_low is not None:
-                    if new_phase == Phase.UPTREND:
-                        # Must close ABOVE range high for uptrend breakout
-                        range_breakout_valid = price > range_high
-                        if range_breakout_valid:
-                            print(f"  [{tf}] Range BREAKOUT confirmed: price {price:.2f} > range high {range_high:.2f} -> UPTREND")
-                        elif self.config.verbose:
-                            print(f"  [{tf}] Range breakout blocked: price {price} not above range high {range_high}")
-                    elif new_phase == Phase.DOWNTREND:
-                        # Must close BELOW range low for downtrend breakout
-                        range_breakout_valid = price < range_low
-                        if range_breakout_valid:
-                            print(f"  [{tf}] Range BREAKDOWN confirmed: price {price:.2f} < range low {range_low:.2f} -> DOWNTREND")
-                        elif self.config.verbose:
-                            print(f"  [{tf}] Range breakout blocked: price {price} not below range low {range_low}")
-                else:
-                    # If we don't have price bounds, allow transition but log
-                    if self.config.verbose:
-                        print(f"  [{tf}] Range breakout check skipped: missing price data")
-            
-            if min_duration_met and min_events_met and range_breakout_valid:
-                # End current phase
-                current.end_timestamp = timestamp
+        return self.phases
 
-                print(f"  [{tf}] [OK] Phase change: {current.phase.value} -> {new_phase.value} (dur: {duration}s >= {min_duration}s, events: {total_events})")
+    # =========================================================================
+    # PUBLIC API
+    # =========================================================================
 
-                if self.config.verbose:
-                    self.logger.info(
-                        f"[{tf}] Ended {current.phase.value} phase "
-                        f"(duration: {duration}s, events: {total_events}, method: {current.detection_method})"
-                    )
-
-                # Determine origin prices for invalidation based on phase type
-                if new_phase == Phase.UPTREND:
-                    origin_low_val = origin_price if origin_price is not None else price
-                    origin_high_val = price
-                elif new_phase == Phase.DOWNTREND:
-                    origin_high_val = price  # Use current trigger price as the high
-                    origin_low_val = origin_price if origin_price is not None else price
-                else:
-                    origin_high_val = price
-                    origin_low_val = price
-
-                # Start new phase
-                segment = PhaseSegment(
-                    phase=new_phase,
-                    tf=tf,
-                    start_timestamp=timestamp,
-                    confidence=confidence,
-                    highest_price=price,
-                    lowest_price=price,
-                    origin_high=origin_high_val,  # Fixed at phase start - invalidation level for downtrend
-                    origin_low=origin_low_val,    # Fixed at phase start - invalidation level for uptrend
-                    detection_method=detection_method,
-                    bos_count=1 if event_type == "BOS" else 0,
-                    choch_count=1 if event_type == "CHoCH" else 0,
-                    bullish_events=1 if event_direction == "bullish" else 0,
-                    bearish_events=1 if event_direction == "bearish" else 0
-                )
-                self.current_phases[tf] = segment
-                self.phases[tf].append(segment)
-
-                origin_info = f"origin_high={origin_high_val:.2f}, origin_low={origin_low_val:.2f}" if origin_high_val else "origin=N/A"
-                print(f"  [{tf}] Created new {new_phase.value} phase at {timestamp} ({origin_info})")
-
-                if self.config.verbose:
-                    self.logger.info(
-                        f"[{tf}] Started {new_phase.value} phase @ {timestamp} "
-                        f"(method: {detection_method})"
-                    )
-            else:
-                # Not enough data to change - just update confidence
-                # Don't change the phase type yet
-                current.confidence = max(current.confidence, confidence)
-                if self.config.verbose:
-                    reason = []
-                    if not min_duration_met:
-                        reason.append(f"duration {duration}s < {min_duration}s")
-                    if not min_events_met:
-                        reason.append(f"events {total_events} < {self.config.min_phase_events}")
-                    if not range_breakout_valid:
-                        reason.append(f"range breakout not confirmed")
-                    self.logger.info(f"[{tf}] Phase change blocked: {', '.join(reason)}")
-    
     def get_current_phase(self, tf: str) -> Optional[PhaseSegment]:
         """Get the current active phase for a timeframe"""
         return self.current_phases.get(tf)
+    
+    def get_wyckoff_analysis(self, tf: str) -> Optional[Dict[str, Any]]:
+        """Get the Wyckoff analysis for a timeframe"""
+        return self.wyckoff_cache.get(tf)
     
     def get_phases(
         self,
@@ -2605,21 +2699,18 @@ class PhaseAnalyzer:
         total = len(all_phases)
         active_count = len([p for p in all_phases if p.is_active])
         
-        # Detection method breakdown
         event_based = len([p for p in all_phases if p.detection_method == "events"])
         swing_based = len([p for p in all_phases if p.detection_method == "swings"])
+        wyckoff_based = len([p for p in all_phases if p.detection_method == "wyckoff"])
         
-        # Phase type breakdown
         phase_counts = defaultdict(int)
         for p in all_phases:
             phase_counts[p.phase.value] += 1
         
-        # Timeframe breakdown
         tf_counts = defaultdict(int)
         for p in all_phases:
             tf_counts[p.tf] += 1
         
-        # Duration and confidence
         completed = [p for p in all_phases if not p.is_active]
         if completed:
             durations = [p.duration for p in completed if p.duration]
@@ -2630,7 +2721,6 @@ class PhaseAnalyzer:
         confidences = [p.confidence for p in all_phases]
         avg_confidence = sum(confidences) / len(confidences) if confidences else 0
         
-        # Print
         print(f"\n{'=' * 70}")
         print(f"{title:^70}")
         print(f"{'=' * 70}")
@@ -2645,6 +2735,7 @@ class PhaseAnalyzer:
         print(f"{'-' * 70}")
         print(f"  Event-Based:        {event_based:>6} ({event_based/total*100:.1f}%)")
         print(f"  Swing-Based:        {swing_based:>6} ({swing_based/total*100:.1f}%)")
+        print(f"  Wyckoff-Based:      {wyckoff_based:>6} ({wyckoff_based/total*100:.1f}%)")
         
         print(f"\n{'PHASE DISTRIBUTION':^70}")
         print(f"{'-' * 70}")
@@ -2667,30 +2758,24 @@ class PhaseAnalyzer:
             print(f"{'-' * 70}")
             for tf, phase in sorted(self.current_phases.items()):
                 duration = int(datetime.now().timestamp()) - phase.start_timestamp
+                wyckoff_info = f", wyckoff: {phase.range_context}" if phase.range_context else ""
                 print(f"  [{tf:>4}] {phase.phase.value.upper():12} "
                       f"(conf: {phase.confidence:.2%}, "
-                      f"dur: {duration/60:.1f}min, "
-                      f"method: {phase.detection_method})")
+                      f"method: {phase.detection_method}{wyckoff_info})")
         
         print(f"\n{'=' * 70}\n")
 
+
+# =============================================================================
+# CONVENIENCE FUNCTIONS
+# =============================================================================
 
 def analyze_events(
     events: List[Any],
     config: Optional[PhaseAnalyzerConfig] = None,
     swings_by_tf: Optional[Dict[str, List[Dict[str, Any]]]] = None
 ) -> PhaseAnalyzer:
-    """
-    Convenience function to analyze events
-    
-    Args:
-        events: List of StructureEvent objects
-        config: Optional config
-        swings_by_tf: Optional swings for fallback
-    
-    Returns:
-        PhaseAnalyzer instance
-    """
+    """Convenience function to analyze events"""
     analyzer = PhaseAnalyzer(config)
     analyzer.analyze(events, swings_by_tf=swings_by_tf)
     return analyzer
@@ -2701,5 +2786,10 @@ __all__ = [
     'PhaseAnalyzerConfig',
     'Phase',
     'PhaseSegment',
+    'WyckoffEventType',
+    'WyckoffPhase',
+    'WyckoffEvent',
+    'WyckoffRangeDetector',
+    'RangeContext',
     'analyze_events',
 ]

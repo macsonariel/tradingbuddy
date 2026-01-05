@@ -14,7 +14,6 @@ const routes = {
             <div class="view-container">
                 <h1 class="view-title">New Analysis</h1>
                 <p class="view-subtitle">Select your trading style and concept to begin.</p>
-                <button class="view-button" onclick="window.location.href='strategy-builder.html'">Go to Style & Concept Selector</button>
             </div>
         `
     },
@@ -61,7 +60,6 @@ const routes = {
             <div class="view-container">
                 <h1 class="view-title">Trading Concepts</h1>
                 <p class="view-subtitle">Choose your preferred trading concept.</p>
-                <button class="view-button" onclick="window.location.href='strategy-builder.html'">Open Strategy Builder</button>
             </div>
         `
     },

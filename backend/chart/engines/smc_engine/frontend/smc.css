@@ -1,0 +1,173 @@
+/* SMC Engine Styles */
+
+/* Order Blocks */
+.smc-order-block {
+    pointer-events: all;
+    cursor: pointer;
+}
+
+.smc-ob-demand .smc-ob-box {
+    fill: rgba(34, 197, 94, 0.15);
+    stroke: #22c55e;
+}
+
+.smc-ob-supply .smc-ob-box {
+    fill: rgba(239, 68, 68, 0.15);
+    stroke: #ef4444;
+}
+
+.smc-ob-fresh .smc-ob-box {
+    stroke-width: 2;
+}
+
+.smc-ob-mitigated .smc-ob-box {
+    stroke-width: 1;
+    stroke-dasharray: 4, 4;
+    opacity: 0.6;
+}
+
+.smc-ob-label {
+    font-size: 10px;
+    font-weight: 500;
+    pointer-events: none;
+}
+
+/* Breaker Blocks */
+.smc-breaker-block .smc-bb-box {
+    fill: rgba(147, 51, 234, 0.15);
+    stroke: #9333ea;
+    stroke-width: 1;
+    stroke-dasharray: 2, 2;
+}
+
+.smc-bb-label {
+    font-size: 9px;
+    font-weight: 500;
+    fill: #9333ea;
+}
+
+/* Inducement */
+.smc-inducement .smc-ind-line {
+    stroke: #f59e0b;
+    stroke-width: 1;
+    stroke-dasharray: 3, 3;
+}
+
+.smc-inducement.smc-ind-swept .smc-ind-line {
+    stroke: #6b7280;
+    opacity: 0.5;
+}
+
+.smc-ind-label {
+    font-size: 8px;
+    font-weight: 500;
+    fill: #f59e0b;
+}
+
+.smc-ind-swept .smc-ind-label {
+    fill: #6b7280;
+}
+
+/* Kill Zones */
+.smc-kill-zone {
+    pointer-events: none;
+}
+
+.smc-kz-asia {
+    fill: rgba(147, 51, 234, 0.08);
+}
+
+.smc-kz-london {
+    fill: rgba(59, 130, 246, 0.08);
+}
+
+.smc-kz-new_york {
+    fill: rgba(34, 197, 94, 0.08);
+}
+
+.smc-kz-london_close {
+    fill: rgba(249, 115, 22, 0.08);
+}
+
+.smc-kz-label {
+    font-size: 9px;
+    font-weight: 400;
+    opacity: 0.6;
+}
+
+/* OTE Zones */
+.smc-ote-zone .smc-ote-box {
+    stroke-width: 1;
+}
+
+.smc-ote-bullish .smc-ote-box {
+    fill: rgba(59, 130, 246, 0.12);
+    stroke: #3b82f6;
+}
+
+.smc-ote-bearish .smc-ote-box {
+    fill: rgba(249, 115, 22, 0.12);
+    stroke: #f97316;
+}
+
+.smc-ote-active .smc-ote-box {
+    stroke-width: 2;
+}
+
+.smc-ote-label {
+    font-size: 10px;
+    font-weight: bold;
+}
+
+.smc-ote-bullish .smc-ote-label {
+    fill: #3b82f6;
+}
+
+.smc-ote-bearish .smc-ote-label {
+    fill: #f97316;
+}
+
+/* Tooltips */
+.smc-tooltip {
+    position: absolute;
+    background: rgba(0, 0, 0, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    padding: 8px 12px;
+    font-size: 12px;
+    color: white;
+    pointer-events: none;
+    z-index: 1000;
+    display: none;
+    max-width: 200px;
+}
+
+.smc-tooltip-title {
+    font-weight: 600;
+    margin-bottom: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 4px;
+}
+
+.smc-tooltip-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 2px 0;
+}
+
+.smc-tooltip-label {
+    color: #9ca3af;
+}
+
+.smc-tooltip-value {
+    font-weight: 500;
+}
+
+.smc-tooltip-value.bullish {
+    color: #22c55e;
+}
+
+.smc-tooltip-value.bearish {
+    color: #ef4444;
+}

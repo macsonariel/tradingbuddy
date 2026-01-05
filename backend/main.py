@@ -29,6 +29,13 @@ except ImportError as e:
     print(f"Warning: Could not import indicators_api: {e}")
     indicators_api = None
 
+# Import price_action_api with error handling
+try:
+    from backend.api import price_action_api
+except ImportError as e:
+    print(f"Warning: Could not import price_action_api: {e}")
+    price_action_api = None
+
 
 app = FastAPI(
     title="Trading Buddy API",
@@ -47,13 +54,19 @@ app.add_middleware(
 
 # Mount static directories for HTML, CSS, and JavaScript (from app/ folder)
 app_root = os.path.join(project_root, "app")
+app.mount("/app/html", StaticFiles(directory=os.path.join(app_root, "html")), name="app_html")
+app.mount("/app/css", StaticFiles(directory=os.path.join(app_root, "css")), name="app_css")
+app.mount("/app/js", StaticFiles(directory=os.path.join(app_root, "js")), name="app_js")
 app.mount("/html", StaticFiles(directory=os.path.join(app_root, "html")), name="html")
 app.mount("/css", StaticFiles(directory=os.path.join(app_root, "css")), name="css")
 app.mount("/js", StaticFiles(directory=os.path.join(app_root, "js")), name="js")
 app.mount("/script", StaticFiles(directory=os.path.join(app_root, "js")), name="script")  # Alias for backwards compatibility
 app.mount("/img", StaticFiles(directory=os.path.join(app_root, "img")), name="img")
 
-# Mount backend chart client-side scripts (indicators-api.js, structure renders)
+# Mount backend directories for auth and chart
+backend_auth = os.path.join(project_root, "backend", "auth")
+app.mount("/backend/auth", StaticFiles(directory=backend_auth), name="backend_auth")
+
 backend_chart = os.path.join(project_root, "backend", "chart")
 app.mount("/backend/chart", StaticFiles(directory=backend_chart), name="backend_chart")
 
@@ -68,6 +81,21 @@ if indicators_api:
     print("Indicators API router loaded successfully")
 else:
     print("Warning: Indicators API router not available")
+
+# Include price action router if available
+if price_action_api:
+    app.include_router(price_action_api.router)
+    print("Price Action API router loaded successfully")
+else:
+    print("Warning: Price Action API router not available")
+
+# Include SMC API router
+try:
+    from backend.api import smc_api
+    app.include_router(smc_api.router)
+    print("SMC API router loaded successfully")
+except ImportError as e:
+    print(f"Warning: Could not import smc_api: {e}")
 
 
 

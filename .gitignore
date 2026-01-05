@@ -39,6 +39,10 @@ ENV/
 .env.local
 .env.*.local
 
+# Firebase
+serviceAccountKey.json
+*serviceAccount*.json
+
 # Logs
 *.log
 logs/

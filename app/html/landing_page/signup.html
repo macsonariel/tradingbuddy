@@ -8,6 +8,15 @@
     <link rel="stylesheet" href="../../css/landing_page/auth.css">
 </head>
 <body>
+    <!-- Loading Overlay -->
+    <div class="auth-loading-overlay" id="loadingOverlay" style="display: none;">
+        <div class="loading-spinner"></div>
+        <p>Creating your account...</p>
+    </div>
+
+    <!-- Error/Success Toast -->
+    <div class="auth-toast" id="authToast"></div>
+
     <!-- Sign Up Section -->
     <section class="auth-section">
         <div class="container">
@@ -44,7 +53,7 @@
                     
                     <div class="form-group">
                         <label for="signupPassword">Password</label>
-                        <input type="password" id="signupPassword" name="password" placeholder="Create a password" required>
+                        <input type="password" id="signupPassword" name="password" placeholder="Create a password (min 6 characters)" required minlength="6">
                     </div>
                     
                     <div class="form-group">
@@ -54,7 +63,7 @@
                     
                     <div class="form-options">
                         <label class="checkbox-label">
-                            <input type="checkbox" name="terms" required>
+                            <input type="checkbox" name="terms" id="termsCheckbox" required>
                             <span>I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a></span>
                         </label>
                     </div>
@@ -70,29 +79,109 @@
     </section>
 
     <script src="../../js/landing_page/script.js"></script>
-    <script>
+    <script type="module">
+        import authService from '/backend/auth/auth-service.js';
+        import { redirectIfAuthenticated, getPostLoginRedirect } from '/backend/auth/auth-guard.js';
+
+        // Check if already logged in
+        redirectIfAuthenticated();
+
+        // DOM Elements
+        const signupForm = document.getElementById('signupForm');
+        const googleSignupBtn = document.getElementById('googleSignup');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const authToast = document.getElementById('authToast');
+
+        // Show/hide loading
+        function setLoading(show, message = 'Creating your account...') {
+            loadingOverlay.querySelector('p').textContent = message;
+            loadingOverlay.style.display = show ? 'flex' : 'none';
+        }
+
+        // Show toast message
+        function showToast(message, type = 'error') {
+            authToast.textContent = message;
+            authToast.className = `auth-toast ${type} show`;
+            setTimeout(() => {
+                authToast.classList.remove('show');
+            }, 4000);
+        }
+
+        // Validate password
+        function validatePassword(password, confirmPassword) {
+            if (password.length < 6) {
+                return { valid: false, error: 'Password must be at least 6 characters long.' };
+            }
+            if (password !== confirmPassword) {
+                return { valid: false, error: 'Passwords do not match.' };
+            }
+            return { valid: true };
+        }
+
         // Google signup handler
-        document.getElementById('googleSignup').addEventListener('click', function() {
-            // TODO: Implement Google Sign-Up
-            console.log('Google signup clicked');
-            alert('Google Sign-Up coming soon!');
+        googleSignupBtn.addEventListener('click', async function() {
+            setLoading(true, 'Signing up with Google...');
+            
+            const result = await authService.signInWithGoogle();
+            
+            setLoading(false);
+            
+            if (result.success) {
+                if (result.isNewUser) {
+                    showToast('Account created successfully! Welcome to TradingBuddy!', 'success');
+                } else {
+                    showToast('Welcome back!', 'success');
+                }
+                setTimeout(() => {
+                    window.location.href = getPostLoginRedirect();
+                }, 500);
+            } else {
+                showToast(result.error);
+            }
         });
         
         // Signup form handler
-        document.getElementById('signupForm').addEventListener('submit', function(e) {
+        signupForm.addEventListener('submit', async function(e) {
             e.preventDefault();
             
+            const fullName = document.getElementById('fullName').value.trim();
+            const email = document.getElementById('signupEmail').value.trim();
             const password = document.getElementById('signupPassword').value;
             const confirmPassword = document.getElementById('confirmPassword').value;
             
-            if (password !== confirmPassword) {
-                alert('Passwords do not match!');
+            // Validate password
+            const passwordValidation = validatePassword(password, confirmPassword);
+            if (!passwordValidation.valid) {
+                showToast(passwordValidation.error);
                 return;
             }
             
-            // TODO: Add signup logic
-            console.log('Signup form submitted');
-            alert('Signup functionality coming soon!');
+            setLoading(true);
+            
+            const result = await authService.signUp(email, password, fullName);
+            
+            setLoading(false);
+            
+            if (result.success) {
+                showToast('Account created successfully! Welcome to TradingBuddy!', 'success');
+                setTimeout(() => {
+                    window.location.href = getPostLoginRedirect();
+                }, 1000);
+            } else {
+                showToast(result.error);
+            }
+        });
+
+        // Real-time password match validation
+        document.getElementById('confirmPassword').addEventListener('input', function() {
+            const password = document.getElementById('signupPassword').value;
+            const confirmPassword = this.value;
+            
+            if (confirmPassword && password !== confirmPassword) {
+                this.setCustomValidity('Passwords do not match');
+            } else {
+                this.setCustomValidity('');
+            }
         });
     </script>
 </body>

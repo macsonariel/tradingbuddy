@@ -431,7 +431,7 @@ async function calculateConsolidationZones(chartData, options = {}) {
 
 // Cache for pipeline results
 const pipelineCache = new Map();
-const CACHE_TTL = 30000; // 30 seconds cache
+const CACHE_TTL = 0; // DISABLED - set to 0 for development to always get fresh data
 
 async function runUniversalStructurePipeline(options = {}) {
     const payload = {

@@ -9,46 +9,58 @@
     <link rel="stylesheet" href="../../css/dashboard/dashboard_styles.css">
     <link rel="stylesheet" href="../../css/dashboard/chart-narrator.css">
     <style>
-        /* Ensure main content and page-level containers have no left/right padding and stretch to full width */
-        .main-content,
-        .container {
-            padding-left: 0 !important;
-            padding-right: 0 !important;
-            padding-top: 0 !important;
-            padding-bottom: 0 !important;
-            margin-left: 0 !important;
-            margin-right: 0 !important;
+        /* Reset html and body to fill viewport without overflow */
+        html,
+        body {
+            margin: 0;
+            padding: 0;
+            height: 100%;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        /* Main container: flex row, fills viewport height */
+        .main-container {
+            display: flex !important;
             width: 100% !important;
-            max-width: 100% !important;
+            height: 100vh;
+            overflow: hidden;
+            box-sizing: border-box;
+        }
+
+        /* Main content wrapper: flex column, takes remaining space */
+        .main-content-wrapper {
+            flex: 1 !important;
+            min-width: 0 !important;
+            display: flex !important;
+            flex-direction: column !important;
+            overflow: hidden !important;
             box-sizing: border-box !important;
         }
 
-        /* Specific rule for the main content element */
+        /* Main content: fills parent, scrolls internally if needed */
         #main-content {
+            flex: 1 !important;
             padding: 5px !important;
             margin: 0 !important;
             width: 100% !important;
             max-width: 100% !important;
             box-sizing: border-box !important;
-            height: 100% !important;
+            overflow: hidden !important;
             display: flex !important;
             flex-direction: column !important;
         }
 
-        /* Ensure main-content-wrapper allows full width */
-        .main-content-wrapper {
-            flex: 1 !important;
-            min-width: 0 !important;
-            box-sizing: border-box !important;
-            height: 100vh !important;
-            display: flex !important;
-            flex-direction: column !important;
-        }
-
-        /* Main container 3-column layout: sidebar | content | narrator */
-        .main-container {
-            display: flex !important;
+        /* Generic container/content resets */
+        .main-content,
+        .container {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+            margin-left: 0 !important;
+            margin-right: 0 !important;
             width: 100% !important;
+            max-width: 100% !important;
+            box-sizing: border-box !important;
         }
     </style>
 </head>
@@ -442,6 +454,48 @@
 
     <!-- Scripts -->
     <script src="../../js/fragments/market-narrator.js"></script>
+    
+    <!-- Auth & Data - Must load before app.js -->
+    <script type="module">
+        import { requireAuth, getCurrentUser } from '/backend/auth/auth-guard.js';
+        import authService from '/backend/auth/auth-service.js';
+        import firestoreService from '/backend/auth/firestore-service.js';
+        import { DEV_MODE } from '/backend/auth/config.js';
+        
+        // Require authentication (bypassed in DEV_MODE)
+        await requireAuth('/app/html/landing_page/login.html');
+        
+        // Make services available globally
+        window.authService = authService;
+        window.firestoreService = firestoreService;
+        window.getCurrentUser = getCurrentUser;
+        window.DEV_MODE = DEV_MODE;
+        
+        // Load and display user data
+        const user = getCurrentUser();
+        if (user) {
+            console.log('👤 Current user:', user.displayName || user.email);
+            
+            // Update sidebar with user info if element exists
+            const userNameEl = document.querySelector('.user-name, .username');
+            const userEmailEl = document.querySelector('.user-email');
+            
+            if (userNameEl) userNameEl.textContent = user.displayName || 'User';
+            if (userEmailEl) userEmailEl.textContent = user.email;
+            
+            // Load user settings
+            const settings = await firestoreService.getUserSettings();
+            if (settings) {
+                console.log('⚙️ User settings loaded:', settings);
+                window.userSettings = settings;
+            }
+        }
+        
+        if (DEV_MODE) {
+            console.log('🔧 Development Mode Active - Auth bypassed');
+        }
+    </script>
+    
     <script src="../../js/dashboard/app.js"></script>
     <script src="../../js/dashboard/user_sidebar_script.js"></script>
 </body>

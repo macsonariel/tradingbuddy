@@ -1,0 +1,4 @@
+# Structure Detection Configuration
+min_break_percent: 0.001
+require_close: false
+confirmation_candles: 1

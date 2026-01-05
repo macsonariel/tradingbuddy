@@ -8,6 +8,15 @@
     <link rel="stylesheet" href="../../css/landing_page/auth.css">
 </head>
 <body>
+    <!-- Loading Overlay -->
+    <div class="auth-loading-overlay" id="loadingOverlay" style="display: none;">
+        <div class="loading-spinner"></div>
+        <p>Signing in...</p>
+    </div>
+
+    <!-- Error/Success Toast -->
+    <div class="auth-toast" id="authToast"></div>
+
     <!-- Login Section -->
     <section class="auth-section">
         <div class="container">
@@ -47,7 +56,7 @@
                             <input type="checkbox" name="remember">
                             <span>Remember me</span>
                         </label>
-                        <a href="#" class="forgot-password">Forgot password?</a>
+                        <a href="#" class="forgot-password" id="forgotPasswordLink">Forgot password?</a>
                     </div>
                     
                     <button type="submit" class="cta-button auth-button">Sign In</button>
@@ -60,21 +69,131 @@
         </div>
     </section>
 
+    <!-- Forgot Password Modal -->
+    <div class="modal-overlay" id="forgotPasswordModal" style="display: none;">
+        <div class="modal-content">
+            <h3>Reset Password</h3>
+            <p>Enter your email address and we'll send you a link to reset your password.</p>
+            <form id="forgotPasswordForm">
+                <div class="form-group">
+                    <input type="email" id="resetEmail" placeholder="Enter your email" required>
+                </div>
+                <div class="modal-buttons">
+                    <button type="button" class="btn-secondary" id="cancelReset">Cancel</button>
+                    <button type="submit" class="cta-button">Send Reset Link</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <script src="../../js/landing_page/script.js"></script>
-    <script>
+    <script type="module">
+        import authService from '/backend/auth/auth-service.js';
+        import { redirectIfAuthenticated, getPostLoginRedirect } from '/backend/auth/auth-guard.js';
+
+        // Check if already logged in
+        redirectIfAuthenticated();
+
+        // DOM Elements
+        const loginForm = document.getElementById('loginForm');
+        const googleLoginBtn = document.getElementById('googleLogin');
+        const loadingOverlay = document.getElementById('loadingOverlay');
+        const authToast = document.getElementById('authToast');
+        const forgotPasswordLink = document.getElementById('forgotPasswordLink');
+        const forgotPasswordModal = document.getElementById('forgotPasswordModal');
+        const forgotPasswordForm = document.getElementById('forgotPasswordForm');
+        const cancelResetBtn = document.getElementById('cancelReset');
+
+        // Show/hide loading
+        function setLoading(show, message = 'Signing in...') {
+            loadingOverlay.querySelector('p').textContent = message;
+            loadingOverlay.style.display = show ? 'flex' : 'none';
+        }
+
+        // Show toast message
+        function showToast(message, type = 'error') {
+            authToast.textContent = message;
+            authToast.className = `auth-toast ${type} show`;
+            setTimeout(() => {
+                authToast.classList.remove('show');
+            }, 4000);
+        }
+
         // Google login handler
-        document.getElementById('googleLogin').addEventListener('click', function() {
-            // TODO: Implement Google Sign-In
-            console.log('Google login clicked');
-            alert('Google Sign-In coming soon!');
+        googleLoginBtn.addEventListener('click', async function() {
+            setLoading(true, 'Signing in with Google...');
+            
+            const result = await authService.signInWithGoogle();
+            
+            setLoading(false);
+            
+            if (result.success) {
+                showToast('Welcome back!', 'success');
+                setTimeout(() => {
+                    window.location.href = getPostLoginRedirect();
+                }, 500);
+            } else {
+                showToast(result.error);
+            }
         });
         
         // Login form handler
-        document.getElementById('loginForm').addEventListener('submit', function(e) {
+        loginForm.addEventListener('submit', async function(e) {
             e.preventDefault();
-            // TODO: Add login logic
-            console.log('Login form submitted');
-            alert('Login functionality coming soon!');
+            
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+            
+            setLoading(true);
+            
+            const result = await authService.signIn(email, password);
+            
+            setLoading(false);
+            
+            if (result.success) {
+                showToast('Welcome back!', 'success');
+                setTimeout(() => {
+                    window.location.href = getPostLoginRedirect();
+                }, 500);
+            } else {
+                showToast(result.error);
+            }
+        });
+
+        // Forgot password modal
+        forgotPasswordLink.addEventListener('click', function(e) {
+            e.preventDefault();
+            forgotPasswordModal.style.display = 'flex';
+        });
+
+        cancelResetBtn.addEventListener('click', function() {
+            forgotPasswordModal.style.display = 'none';
+        });
+
+        forgotPasswordModal.addEventListener('click', function(e) {
+            if (e.target === forgotPasswordModal) {
+                forgotPasswordModal.style.display = 'none';
+            }
+        });
+
+        // Forgot password form handler
+        forgotPasswordForm.addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const email = document.getElementById('resetEmail').value;
+            
+            setLoading(true, 'Sending reset link...');
+            
+            const result = await authService.resetPassword(email);
+            
+            setLoading(false);
+            forgotPasswordModal.style.display = 'none';
+            
+            if (result.success) {
+                showToast('Password reset email sent! Check your inbox.', 'success');
+            } else {
+                showToast(result.error);
+            }
         });
     </script>
 </body>

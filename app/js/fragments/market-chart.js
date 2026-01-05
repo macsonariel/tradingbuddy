@@ -569,6 +569,38 @@ async function initMarketChart() {
         } catch (e) {
             console.warn('collectAndExportSwings failed at init:', e);
         }
+
+        // Initialize Price Action Engine for visual annotations
+        try {
+            if (typeof PriceActionEngine !== 'undefined' && g && baseXScale && baseYScale) {
+                PriceActionEngine.init({
+                    chartGroup: g,
+                    xScale: baseXScale,
+                    yScale: baseYScale,
+                    symbol: currentSymbol,
+                    timeframe: currentTimeframe
+                });
+                console.log('✅ PriceActionEngine initialized');
+            }
+        } catch (e) {
+            console.warn('PriceActionEngine initialization failed:', e);
+        }
+
+        // Initialize SMC Engine for Smart Money Concepts visualization
+        try {
+            if (typeof SMCEngine !== 'undefined' && g && baseXScale && baseYScale) {
+                SMCEngine.init({
+                    chartGroup: g,
+                    xScale: baseXScale,
+                    yScale: baseYScale,
+                    symbol: currentSymbol,
+                    timeframe: currentTimeframe
+                });
+                console.log('✅ SMCEngine initialized');
+            }
+        } catch (e) {
+            console.warn('SMCEngine initialization failed:', e);
+        }
     } catch (error) {
         console.error('Failed to initialize market chart:', error);
         // Ensure loading overlay is not left hanging
@@ -940,6 +972,11 @@ async function initializeChart() {
                         if (chartNarrator && xUpdated) {
                             chartNarrator.updateScales(xScale, yScale);
                         }
+
+                        // Update Price Action Engine annotations after pan
+                        if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.updateScales) {
+                            PriceActionEngine.updateScales(xScale, yScale);
+                        }
                     });
                 }
             }
@@ -1032,6 +1069,11 @@ async function initializeChart() {
                     // Update narrator scales after zoom
                     if (chartNarrator) {
                         chartNarrator.updateScales(xScale, yScale);
+                    }
+
+                    // Update Price Action Engine annotations after zoom
+                    if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.updateScales) {
+                        PriceActionEngine.updateScales(xScale, yScale);
                     }
                 });
             }
@@ -1977,7 +2019,7 @@ async function loadHistoricalData() {
 
                 // Render visualization if enabled via structure-client.js STRUCTURE_DRAW_CONFIG
                 const structureConfigEnabled = typeof window.STRUCTURE_DRAW_CONFIG !== 'undefined' && window.STRUCTURE_DRAW_CONFIG.enabled;
-                
+
                 // Create persistent structure layer regardless of config (orchestrator needs it)
                 // Use existing structureLayer variable from earlier in this function
                 structureLayer = g.select('.persistent-structure-layer');
@@ -3118,6 +3160,11 @@ function setupEventListeners() {
         try {
             await resetChart();
             if (wasRunning) await startUpdate();
+
+            // Update Price Action Engine with new symbol
+            if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.setSymbol) {
+                PriceActionEngine.setSymbol(currentSymbol);
+            }
         } finally {
             // Hide loading state after data is loaded
             hidePanelsLoading();
@@ -3172,6 +3219,11 @@ function setupEventListeners() {
             try {
                 await resetChart();
                 if (wasRunning) await startUpdate();
+
+                // Update Price Action Engine with new timeframe
+                if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.setTimeframe) {
+                    PriceActionEngine.setTimeframe(currentTimeframe);
+                }
             } finally {
                 // Hide loading state after data is loaded
                 hidePanelsLoading();

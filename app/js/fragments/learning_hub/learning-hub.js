@@ -3,315 +3,140 @@
    JavaScript Module
    ============================================ */
 
-// Course Data - Sample courses for different categories and levels
-const courseData = [
-    // Fundamentals - Beginner
-    {
-        id: 1,
-        title: "Introduction to Trading",
-        description: "Learn the basics of financial markets, how trading works, and essential terminology every trader should know.",
-        category: "fundamentals",
-        level: "beginner",
-        duration: 45,
-        lessons: 8,
-        image: "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=400&h=250&fit=crop",
-        progress: 0,
-        featured: true
-    },
-    {
-        id: 2,
-        title: "Understanding Candlestick Charts",
-        description: "Master the art of reading candlestick patterns and understand what they reveal about market sentiment.",
-        category: "fundamentals",
-        level: "beginner",
-        duration: 60,
-        lessons: 12,
-        image: "https://images.unsplash.com/photo-1642790106117-e829e14a795f?w=400&h=250&fit=crop",
-        progress: 0,
-        featured: true
-    },
-    {
-        id: 3,
-        title: "Market Structure Basics",
-        description: "Understand how markets move, identify trends, ranges, and learn to read price action effectively.",
-        category: "fundamentals",
-        level: "beginner",
-        duration: 55,
-        lessons: 10,
-        image: "https://images.unsplash.com/photo-1590283603385-17ffb3a7f29f?w=400&h=250&fit=crop",
-        progress: 0
-    },
-
-    // Smart Money Concepts
-    {
-        id: 4,
-        title: "Smart Money Concepts Fundamentals",
-        description: "Discover how institutional traders move markets and learn to identify their footprints in price action.",
-        category: "smc",
-        level: "intermediate",
-        duration: 90,
-        lessons: 15,
-        image: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=400&h=250&fit=crop",
-        progress: 0,
-        featured: true
-    },
-    {
-        id: 5,
-        title: "Order Blocks & Breaker Blocks",
-        description: "Learn to identify and trade order blocks - key institutional supply and demand zones.",
-        category: "smc",
-        level: "intermediate",
-        duration: 75,
-        lessons: 12,
-        image: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 6,
-        title: "Fair Value Gaps (FVG) Trading",
-        description: "Master the concept of imbalance in price and learn to trade fair value gaps effectively.",
-        category: "smc",
-        level: "intermediate",
-        duration: 60,
-        lessons: 10,
-        image: "https://images.unsplash.com/photo-1535320903710-d993d3d77d29?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 7,
-        title: "Change of Character (CHoCH) & BOS",
-        description: "Understand market structure shifts and learn to identify trend changes before they happen.",
-        category: "smc",
-        level: "advanced",
-        duration: 80,
-        lessons: 14,
-        image: "https://images.unsplash.com/photo-1504868584819-f8e8b4b6d7e3?w=400&h=250&fit=crop",
-        progress: 0
-    },
-
-    // Supply & Demand
-    {
-        id: 8,
-        title: "Supply & Demand Zones Essentials",
-        description: "Learn to identify high-probability supply and demand zones where institutions accumulate and distribute.",
-        category: "supply-demand",
-        level: "beginner",
-        duration: 70,
-        lessons: 11,
-        image: "https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 9,
-        title: "Zone Refinement Techniques",
-        description: "Advanced techniques for refining supply and demand zones to improve entry precision.",
-        category: "supply-demand",
-        level: "intermediate",
-        duration: 65,
-        lessons: 10,
-        image: "https://images.unsplash.com/photo-1559526324-4b87b5e36e44?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 10,
-        title: "Trading Fresh vs Tested Zones",
-        description: "Learn the difference between fresh and tested zones and how to trade them with different strategies.",
-        category: "supply-demand",
-        level: "advanced",
-        duration: 55,
-        lessons: 9,
-        image: "https://images.unsplash.com/photo-1611162617474-5b21e879e113?w=400&h=250&fit=crop",
-        progress: 0
-    },
-
-    // ICT Concepts
-    {
-        id: 11,
-        title: "ICT Concepts Introduction",
-        description: "Get started with Inner Circle Trader methodology and understand the core principles.",
-        category: "ict",
-        level: "intermediate",
-        duration: 120,
-        lessons: 20,
-        image: "https://images.unsplash.com/photo-1518186285589-2f7649de83e0?w=400&h=250&fit=crop",
-        progress: 0,
-        featured: true
-    },
-    {
-        id: 12,
-        title: "Liquidity Concepts & Stop Hunts",
-        description: "Understand how smart money hunts liquidity and learn to position yourself on the right side.",
-        category: "ict",
-        level: "intermediate",
-        duration: 85,
-        lessons: 14,
-        image: "https://images.unsplash.com/photo-1642790595397-7047dc98fa72?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 13,
-        title: "Optimal Trade Entry (OTE)",
-        description: "Master the ICT Optimal Trade Entry technique using Fibonacci and premium/discount arrays.",
-        category: "ict",
-        level: "advanced",
-        duration: 70,
-        lessons: 12,
-        image: "https://images.unsplash.com/photo-1563986768609-322da13575f3?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 14,
-        title: "ICT Kill Zones & Session Times",
-        description: "Learn the most volatile trading sessions and when smart money is most active.",
-        category: "ict",
-        level: "intermediate",
-        duration: 50,
-        lessons: 8,
-        image: "https://images.unsplash.com/photo-1501167786227-4cba60f6d58f?w=400&h=250&fit=crop",
-        progress: 0
-    },
-
-    // Risk Management
-    {
-        id: 15,
-        title: "Risk Management Fundamentals",
-        description: "The most important skill in trading - learn to protect your capital and trade sustainably.",
-        category: "risk-management",
-        level: "beginner",
-        duration: 60,
-        lessons: 10,
-        image: "https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=400&h=250&fit=crop",
-        progress: 0,
-        featured: true
-    },
-    {
-        id: 16,
-        title: "Position Sizing Strategies",
-        description: "Learn different position sizing methods and how to calculate appropriate risk per trade.",
-        category: "risk-management",
-        level: "intermediate",
-        duration: 45,
-        lessons: 7,
-        image: "https://images.unsplash.com/photo-1579532537598-459ecdaf39cc?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 17,
-        title: "Advanced Risk Metrics",
-        description: "Understand drawdown, risk-reward ratios, expectancy, and other key performance metrics.",
-        category: "risk-management",
-        level: "advanced",
-        duration: 55,
-        lessons: 9,
-        image: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=400&h=250&fit=crop",
-        progress: 0
-    },
-
-    // Trading Psychology
-    {
-        id: 18,
-        title: "Trading Psychology 101",
-        description: "Master your emotions and develop the mental framework needed for consistent trading.",
-        category: "psychology",
-        level: "beginner",
-        duration: 50,
-        lessons: 8,
-        image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 19,
-        title: "Overcoming Fear & Greed",
-        description: "Practical techniques to manage the two most destructive emotions in trading.",
-        category: "psychology",
-        level: "intermediate",
-        duration: 65,
-        lessons: 11,
-        image: "https://images.unsplash.com/photo-1494883759339-0b042055a4ee?w=400&h=250&fit=crop",
-        progress: 0
-    },
-    {
-        id: 20,
-        title: "Building a Trading Routine",
-        description: "Create sustainable habits and routines that support long-term trading success.",
-        category: "psychology",
-        level: "beginner",
-        duration: 40,
-        lessons: 6,
-        image: "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=400&h=250&fit=crop",
-        progress: 0
-    }
-];
-
-// Learning Paths Data
-const learningPaths = [
-    {
-        id: 1,
-        title: "Complete Beginner's Journey",
-        description: "Start from zero and build a solid foundation in trading fundamentals, risk management, and psychology.",
-        icon: "🚀",
-        courses: 6,
-        duration: "8 hours",
-        level: "beginner"
-    },
-    {
-        id: 2,
-        title: "Smart Money Mastery",
-        description: "Deep dive into institutional trading concepts, order flow, and market manipulation patterns.",
-        icon: "🎯",
-        courses: 8,
-        duration: "12 hours",
-        level: "intermediate"
-    },
-    {
-        id: 3,
-        title: "ICT Trading Strategy",
-        description: "Complete ICT methodology from basics to advanced concepts with real trading examples.",
-        icon: "📊",
-        courses: 10,
-        duration: "15 hours",
-        level: "intermediate"
-    },
-    {
-        id: 4,
-        title: "Risk & Psychology Master",
-        description: "Focus on the mental game and risk management to become a consistent, disciplined trader.",
-        icon: "🧠",
-        courses: 5,
-        duration: "6 hours",
-        level: "all"
-    }
-];
+// Course Data - Will be loaded from Firestore
+let courseData = [];
+let learningPaths = [];
 
 // State
 let currentView = 'grid';
-let filteredCourses = [...courseData];
+let filteredCourses = [];
 let userExperienceLevel = localStorage.getItem('tradingBuddy_experienceLevel') || null;
 let isFirstVisit = !localStorage.getItem('tradingBuddy_hubVisited');
 let displayedCourses = 9;
 const COURSES_PER_PAGE = 9;
 
-// DOM Elements
-const welcomeModal = document.getElementById('welcomeModal');
-const courseSearch = document.getElementById('courseSearch');
-const searchClear = document.getElementById('searchClear');
-const categoryFilter = document.getElementById('categoryFilter');
-const levelFilter = document.getElementById('levelFilter');
-const durationFilter = document.getElementById('durationFilter');
-const coursesGrid = document.getElementById('coursesGrid');
-const coursesList = document.getElementById('coursesList');
-const emptyState = document.getElementById('emptyState');
-const courseCount = document.getElementById('courseCount');
-const loadMoreBtn = document.getElementById('loadMoreBtn');
-const loadMoreContainer = document.getElementById('loadMoreContainer');
-const resetFiltersBtn = document.getElementById('resetFilters');
-const recommendedCourses = document.getElementById('recommendedCourses');
-const continueSection = document.getElementById('continueSection');
-const continueCourses = document.getElementById('continueCourses');
-const learningPathsContainer = document.getElementById('learningPaths');
+// DOM Elements - initialized in initLearningHub()
+let welcomeModal;
+let courseSearch;
+let searchClear;
+let categoryFilter;
+let levelFilter;
+let durationFilter;
+let coursesGrid;
+let coursesList;
+let emptyState;
+let courseCount;
+let loadMoreBtn;
+let loadMoreContainer;
+let resetFiltersBtn;
+let recommendedCourses;
+let continueSection;
+let continueCourses;
+let learningPathsContainer;
+
+// Initialize DOM references
+function initDOMElements() {
+    welcomeModal = document.getElementById('welcomeModal');
+    courseSearch = document.getElementById('courseSearch');
+    searchClear = document.getElementById('searchClear');
+    categoryFilter = document.getElementById('categoryFilter');
+    levelFilter = document.getElementById('levelFilter');
+    durationFilter = document.getElementById('durationFilter');
+    coursesGrid = document.getElementById('coursesGrid');
+    coursesList = document.getElementById('coursesList');
+    emptyState = document.getElementById('emptyState');
+    courseCount = document.getElementById('courseCount');
+    loadMoreBtn = document.getElementById('loadMoreBtn');
+    loadMoreContainer = document.getElementById('loadMoreContainer');
+    resetFiltersBtn = document.getElementById('resetFilters');
+    recommendedCourses = document.getElementById('recommendedCourses');
+    continueSection = document.getElementById('continueSection');
+    continueCourses = document.getElementById('continueCourses');
+    learningPathsContainer = document.getElementById('learningPaths');
+}
+
+// Load courses and learning paths from Firestore
+async function loadCoursesFromDatabase() {
+    if (!window.firestoreService) {
+        console.log('⚠️ Firestore not available, courses will not load');
+        return;
+    }
+    
+    try {
+        // Load all courses from Firestore
+        console.log('📚 Loading courses from Firestore...');
+        const courses = await window.firestoreService.getCourses();
+        if (courses && courses.length > 0) {
+            courseData = courses.map(course => ({
+                ...course,
+                id: parseInt(course.id) || course.id,
+                progress: 0 // Will be updated with user progress
+            }));
+            console.log(`✅ Loaded ${courseData.length} courses from Firestore`);
+        } else {
+            console.warn('⚠️ No courses found in Firestore');
+        }
+        
+        // Load learning paths from Firestore
+        console.log('🛤️ Loading learning paths from Firestore...');
+        const paths = await window.firestoreService.getLearningPaths();
+        if (paths && paths.length > 0) {
+            learningPaths = paths.map(path => ({
+                ...path,
+                id: parseInt(path.id) || path.id
+            }));
+            console.log(`✅ Loaded ${learningPaths.length} learning paths from Firestore`);
+        } else {
+            console.warn('⚠️ No learning paths found in Firestore');
+        }
+        
+        filteredCourses = [...courseData];
+    } catch (error) {
+        console.error('❌ Error loading courses from Firestore:', error);
+    }
+}
+
+// Load user progress from Firestore
+async function loadUserProgress() {
+    if (!window.firestoreService) {
+        console.log('Firestore not available, using local data');
+        return;
+    }
+    
+    try {
+        // Get overall learning progress
+        const progress = await window.firestoreService.getLearningProgress();
+        if (progress) {
+            userExperienceLevel = progress.experienceLevel || userExperienceLevel;
+            console.log('📚 Learning progress loaded from Firestore');
+        }
+        
+        // Update course progress from Firestore
+        for (let course of courseData) {
+            const courseProgress = await window.firestoreService.getCourseProgress(course.id);
+            if (courseProgress) {
+                course.progress = courseProgress.progressPercent || 0;
+                course.status = courseProgress.status;
+            }
+        }
+        
+        filteredCourses = [...courseData];
+    } catch (error) {
+        console.error('Error loading user progress:', error);
+    }
+}
 
 // Initialize
-function initLearningHub() {
+async function initLearningHub() {
+    // Initialize DOM element references first
+    initDOMElements();
+    
+    // Load courses and learning paths from Firestore first
+    await loadCoursesFromDatabase();
+    
+    // Then load user progress for those courses
+    await loadUserProgress();
+    
     initWelcomeModal();
     initEventListeners();
     initViewToggle();
@@ -331,31 +156,84 @@ if (document.readyState === 'loading') {
 }
 
 // Welcome Modal for first-time users
+// TODO: Re-enable when course progress tracking is implemented
+// Should show if user has not started any courses yet
 function initWelcomeModal() {
+    // Disabled for now - hide the modal
+    if (welcomeModal) {
+        welcomeModal.classList.add('hidden');
+        welcomeModal.style.display = 'none';
+    }
+    return;
+    
+    /* Original logic - re-enable later:
+    if (!welcomeModal) {
+        console.warn('Welcome modal element not found');
+        return;
+    }
+    
+    // Show modal for first-time visitors who haven't set experience level
     if (isFirstVisit && !userExperienceLevel) {
         welcomeModal.classList.remove('hidden');
+        welcomeModal.style.display = 'flex';
     } else {
         welcomeModal.classList.add('hidden');
+        welcomeModal.style.display = 'none';
     }
 
-    // Experience button handlers
-    document.querySelectorAll('.experience-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
+    // Experience button handlers - query fresh from DOM
+    const experienceButtons = document.querySelectorAll('.experience-btn');
+    console.log(`📚 Found ${experienceButtons.length} experience buttons`);
+    
+    experienceButtons.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
             const level = btn.dataset.level;
+            console.log(`🎯 Experience level selected: ${level}`);
             handleExperienceSelection(level);
         });
     });
+    
+    // Also handle clicking the overlay to close (skip)
+    const modalOverlay = welcomeModal.querySelector('.modal-overlay');
+    if (modalOverlay) {
+        modalOverlay.addEventListener('click', () => {
+            handleExperienceSelection('skip');
+        });
+    }
+    */
 }
 
-function handleExperienceSelection(level) {
+async function handleExperienceSelection(level) {
+    console.log(`📝 Handling experience selection: ${level}`);
+    
     userExperienceLevel = level;
     localStorage.setItem('tradingBuddy_experienceLevel', level);
     localStorage.setItem('tradingBuddy_hubVisited', 'true');
+    isFirstVisit = false;
 
-    welcomeModal.classList.add('hidden');
+    // Save to Firestore if available
+    if (window.firestoreService && level !== 'skip') {
+        try {
+            // Update learning progress with experience level
+            await window.firestoreService.updateCourseProgress('progress', {
+                experienceLevel: level
+            });
+            console.log('✅ Experience level saved to Firestore');
+        } catch (error) {
+            console.error('Error saving experience level:', error);
+        }
+    }
+
+    // Hide the modal
+    if (welcomeModal) {
+        welcomeModal.classList.add('hidden');
+        welcomeModal.style.display = 'none';
+    }
 
     // Update recommendations based on level
-    if (level !== 'skip') {
+    if (level !== 'skip' && levelFilter) {
         levelFilter.value = level === 'advanced' ? 'advanced' :
             level === 'intermediate' ? 'intermediate' : 'beginner';
         applyFilters();
@@ -720,7 +598,8 @@ function addCourseClickHandlers() {
 }
 
 function openCourse(courseId) {
-    const course = courseData.find(c => c.id === parseInt(courseId));
+    // Handle both string and integer IDs from Firestore
+    const course = courseData.find(c => String(c.id) === String(courseId));
     if (course) {
         console.log('Opening course:', course.title);
         // TODO: Navigate to course detail page
@@ -762,7 +641,8 @@ function updateStats() {
     let totalMinutes = 0;
 
     Object.entries(progress).forEach(([courseId, data]) => {
-        const course = courseData.find(c => c.id === parseInt(courseId));
+        // Handle both string and integer IDs
+        const course = courseData.find(c => String(c.id) === String(courseId));
         if (course) {
             if (data.progress >= 100) {
                 completed++;
@@ -814,11 +694,25 @@ function debounce(func, wait) {
     };
 }
 
+// Reset welcome modal (for testing)
+function resetWelcomeModal() {
+    localStorage.removeItem('tradingBuddy_experienceLevel');
+    localStorage.removeItem('tradingBuddy_hubVisited');
+    userExperienceLevel = null;
+    isFirstVisit = true;
+    if (welcomeModal) {
+        welcomeModal.classList.remove('hidden');
+        welcomeModal.style.display = 'flex';
+    }
+    console.log('🔄 Welcome modal reset - refresh the page to see it again');
+}
+
 // Export for potential external use
 window.LearningHub = {
-    courseData,
-    learningPaths,
+    get courseData() { return courseData; },
+    get learningPaths() { return learningPaths; },
     openCourse,
     applyFilters,
-    resetFilters
+    resetFilters,
+    resetWelcomeModal
 };

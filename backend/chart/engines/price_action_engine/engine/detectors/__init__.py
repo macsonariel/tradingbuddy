@@ -1,4 +1,9 @@
-"""All detectors - FACT DETECTION ONLY."""
+"""All detectors - FACT DETECTION ONLY.
+
+NOTE: Core detectors are available in backend.chart.core.detectors
+These engine-specific detectors remain for backward compatibility
+and have engine-specific configurations.
+"""
 from .swings import (
     SwingDetector, SwingDetectorConfig, detect_swings,
     SwingClassifier, classify_swings,

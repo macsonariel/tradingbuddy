@@ -233,6 +233,9 @@ async function loadView(viewName) {
         // Initialize dashboard for home view (legacy support)
         // Dashboard scripts removed - using market-chart.js fragment instead
 
+        // Set data-route attribute for CSS styling
+        mainContent.setAttribute('data-route', viewName);
+
         // Update active menu items
         updateActiveMenu(viewName);
 

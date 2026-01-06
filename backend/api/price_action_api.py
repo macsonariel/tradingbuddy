@@ -255,3 +255,49 @@ async def get_annotations(
             detail=f"Error building annotations: {str(e)}"
         )
 
+
+@router.get("/api/price-action/narrative")
+async def get_pa_narrative(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    timeframe: str = Query("1h", description="Chart timeframe"),
+    periods: int = Query(100, description="Number of candles to analyze"),
+):
+    """
+    Get human-friendly Price Action narrative analysis.
+    
+    Returns scenario classification, trend analysis, key levels, and trading insights.
+    """
+    try:
+        from backend.chart.engines.price_action_engine.narrative import build_pa_narrative
+        
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+        if not candles:
+            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
+        
+        analyzer = PriceActionAnalyzer(symbol)
+        htf_list = ["4h", "1d", "1w", "1M"]
+        is_htf = timeframe in htf_list
+        
+        snapshot = analyzer.analyze_timeframe(candles, timeframe, is_htf=is_htf)
+        annotations = build_annotations(snapshot)
+        
+        current_price = snapshot.current_price
+        
+        # Build narrative
+        narrative = build_pa_narrative(annotations, symbol, timeframe, current_price)
+        
+        return {
+            "success": True,
+            "data": narrative.to_dict(),
+            "meta": {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "current_price": current_price,
+            }
+        }
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error building PA narrative: {str(e)}"
+        )

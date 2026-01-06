@@ -194,13 +194,219 @@ const PriceActionAPI = (function () {
         };
     }
 
+    /**
+     * Fetch importance-filtered elements from 8-layer pipeline
+     * Only returns elements that passed the importance scoring filter
+     * @param {string} symbol - Trading symbol
+     * @param {string} timeframe - Chart timeframe
+     * @param {number} periods - Number of candles
+     * @returns {Promise<Object>} Importance-filtered data with annotations
+     */
+    async function getImportant(symbol, timeframe, periods = 100) {
+        const url = `${API_BASE}/api/core/analyze-v2?symbol=${symbol}&timeframe=${timeframe}&periods=${periods}`;
+
+        try {
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+            }
+
+            const result = await response.json();
+
+            if (!result.success) {
+                throw new Error(result.detail || 'Importance analysis failed');
+            }
+
+            // Transform importance data to annotations format
+            return transformImportantToAnnotations(result.data);
+        } catch (error) {
+            console.error('PriceActionAPI.getImportant error:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Transform importance-scored data to annotations format for rendering
+     */
+    function transformImportantToAnnotations(data) {
+        const elements = data.important_elements || [];
+        const skeleton = data.skeleton || {};
+        const state = data.state || {};
+
+        // Separate elements by type
+        const swings = [];
+        const structure_breaks = [];
+        const protected_levels = [];
+        const fvgs = [];
+        const chochs = [];
+
+        elements.forEach(e => {
+            const type = e.type;
+            const visual = e.visual || {};
+            const score = e.importance_score;
+            const explanation = e.explanation || '';
+            const eData = e.data || {};  // Element position data from API
+
+            // Determine color based on type
+            const isBullish = type.includes('bullish') || type.includes('low');
+            const color = isBullish ? '#22c55e' : '#ef4444';
+
+            // Apply visual hierarchy
+            const opacity = visual.opacity || 0.8;
+            const thickness = visual.thickness || 2;
+
+            if (type.includes('external_high') || type.includes('external_low')) {
+                swings.push({
+                    id: eData.id || e.id,
+                    kind: eData.kind || (type.includes('high') ? 'high' : 'low'),
+                    degree: eData.degree || 'external',
+                    price: eData.price || 0,
+                    timestamp: eData.timestamp,
+                    index: eData.index,
+                    label: eData.label,
+                    importance_score: score,
+                    explanation: explanation,
+                    draw: {
+                        shape: 'circle',
+                        radius: 8,
+                        fill: color,
+                        stroke: '#ffffff',
+                        strokeWidth: 2,
+                        opacity: opacity,
+                    }
+                });
+            } else if (type.includes('internal_high') || type.includes('internal_low')) {
+                swings.push({
+                    id: eData.id || e.id,
+                    kind: eData.kind || (type.includes('high') ? 'high' : 'low'),
+                    degree: eData.degree || 'internal',
+                    price: eData.price || 0,
+                    timestamp: eData.timestamp,
+                    index: eData.index,
+                    label: eData.label,
+                    importance_score: score,
+                    explanation: explanation,
+                    draw: {
+                        shape: 'circle',
+                        radius: 5,
+                        fill: color,
+                        stroke: '#ffffff',
+                        strokeWidth: 1,
+                        opacity: opacity,
+                    }
+                });
+            } else if (type.includes('protected')) {
+                protected_levels.push({
+                    id: eData.id || e.id,
+                    kind: eData.kind || (type.includes('high') ? 'high' : 'low'),
+                    price: eData.price || 0,
+                    timestamp: eData.timestamp,
+                    index: eData.index,
+                    importance_score: score,
+                    explanation: explanation,
+                    draw: {
+                        shape: 'line',
+                        y: eData.price || 0,
+                        color: color,
+                        strokeWidth: thickness,
+                        dash: visual.style === 'dashed' ? [5, 5] : null,
+                        opacity: opacity,
+                        label: `Protected ${type.includes('high') ? 'High' : 'Low'}`,
+                    }
+                });
+            } else if (type.includes('structure_break')) {
+                structure_breaks.push({
+                    id: eData.id || e.id,
+                    type: type.includes('bullish') ? 'BOS ↑' : 'BOS ↓',
+                    direction: eData.direction || (type.includes('bullish') ? 'up' : 'down'),
+                    break_price: eData.price || 0,
+                    break_index: eData.index,
+                    break_timestamp: eData.timestamp,
+                    importance_score: score,
+                    explanation: explanation,
+                    draw: {
+                        shape: 'label',
+                        text: type.includes('bullish') ? '🟢 BOS' : '🔴 BOS',
+                        fill: color,
+                        opacity: opacity,
+                    }
+                });
+            } else if (type.includes('choch')) {
+                chochs.push({
+                    id: eData.id || e.id,
+                    type: type.includes('bullish') ? 'CHoCH ↑' : 'CHoCH ↓',
+                    direction: eData.direction || (type.includes('bullish') ? 'up' : 'down'),
+                    break_price: eData.price || 0,
+                    break_index: eData.index,
+                    break_timestamp: eData.timestamp,
+                    importance_score: score,
+                    explanation: explanation,
+                    draw: {
+                        shape: 'label',
+                        text: type.includes('bullish') ? '🟢⚡CHoCH' : '🔴⚡CHoCH',
+                        fill: color,
+                        fontSize: 14,
+                        fontWeight: 'bold',
+                        opacity: 1.0,
+                    }
+                });
+            } else if (type.includes('fvg')) {
+                fvgs.push({
+                    id: eData.id || e.id,
+                    direction: type.includes('bullish') ? 'bullish' : 'bearish',
+                    high: eData.high || eData.price,
+                    low: eData.low || eData.price,
+                    start_index: eData.start_index || eData.index,
+                    end_index: eData.end_index,
+                    start_timestamp: eData.start_timestamp || eData.timestamp,
+                    importance_score: score,
+                    explanation: explanation,
+                    draw: {
+                        shape: 'rect',
+                        fill: color,
+                        opacity: opacity * 0.3,
+                        stroke: color,
+                        strokeWidth: 1,
+                    }
+                });
+            }
+        });
+
+        return {
+            // Important-filtered elements
+            swings,
+            structure_breaks,
+            protected_levels,
+            fvgs,
+            character_changes: chochs,
+
+            // State info for display
+            state: state,
+            skeleton: skeleton,
+
+            // Current context
+            current_price: data.current_price,
+            current_section: data.current_section,
+
+            // Summary
+            summary: {
+                total_included: elements.length,
+                total_excluded: data.summary?.excluded_elements || 0,
+                market_state: state.market_state,
+                market_bias: state.market_bias,
+            }
+        };
+    }
+
     // Public API
     return {
         analyze,
         analyzeMTF,
         getSummary,
         getAnnotations,
-        transformToAnnotations
+        getImportant,
+        transformToAnnotations,
+        transformImportantToAnnotations
     };
 })();
 
@@ -208,3 +414,4 @@ const PriceActionAPI = (function () {
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = PriceActionAPI;
 }
+

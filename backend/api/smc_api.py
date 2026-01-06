@@ -68,6 +68,123 @@ async def get_smc_analysis(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@router.get("/api/smc/analyze")
+async def analyze_smc(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    timeframe: str = Query("1h", description="Chart timeframe"),
+    periods: int = Query(200, description="Number of candles to analyze"),
+):
+    """Get full SMC analysis with all data (for console/debugging).
+    
+    Returns complete Order Blocks, Breaker Blocks, Inducement, Kill Zones, and OTE Zones.
+    """
+    try:
+        # Fetch candle data using the price action adapter
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+        
+        if not candles:
+            raise HTTPException(status_code=404, detail=f"No candle data for {symbol}")
+        
+        # Run SMC analysis
+        analyzer = SMCAnalyzer(symbol)
+        snapshot = analyzer.analyze(candles, timeframe)
+        
+        # Convert order blocks to dicts
+        order_blocks = []
+        for ob in snapshot.order_blocks:
+            order_blocks.append({
+                "id": ob.id,
+                "high": ob.high,
+                "low": ob.low,
+                "direction": ob.direction,
+                "status": ob.status,
+                "strength": ob.strength,
+                "mitigated": ob.status == "mitigated",
+                "is_fresh": ob.is_fresh,
+                "mitigated_percent": ob.mitigated_percent,
+                "index": ob.index,
+                "timestamp": ob.timestamp,
+            })
+        
+        # Convert breaker blocks
+        breaker_blocks = []
+        for bb in snapshot.breaker_blocks:
+            breaker_blocks.append({
+                "high": bb.high,
+                "low": bb.low,
+                "direction": bb.direction,
+                "index": getattr(bb, 'index', 0),
+            })
+        
+        # Convert inducements
+        inducements = []
+        for ind in snapshot.inducements:
+            inducements.append({
+                "id": ind.id,
+                "price": ind.price,
+                "direction": ind.direction,
+                "swept": ind.swept,
+                "strength": ind.strength,
+                "index": ind.index,
+            })
+        
+        # Convert OTE zones
+        ote_zones = []
+        for ote in snapshot.ote_zones:
+            ote_zones.append({
+                "id": ote.id,
+                "high": ote.high,
+                "low": ote.low,
+                "direction": ote.direction,
+                "active": ote.active,
+                "midpoint": ote.midpoint,
+                "swing_high_price": ote.swing_high_price,
+                "swing_low_price": ote.swing_low_price,
+            })
+        
+        # Convert kill zones
+        kill_zones = []
+        for kz in snapshot.kill_zones:
+            kill_zones.append({
+                "id": kz.id,
+                "name": kz.name,
+                "display_name": kz.display_name,
+                "active": kz.active,
+                "start_hour_utc": kz.start_hour_utc,
+                "end_hour_utc": kz.end_hour_utc,
+            })
+        
+        return {
+            "success": True,
+            "data": {
+                "symbol": snapshot.symbol,
+                "timeframe": snapshot.timeframe,
+                "timestamp": snapshot.timestamp,
+                "current_price": snapshot.current_price,
+                "order_blocks": order_blocks,
+                "fresh_order_blocks": [ob for ob in order_blocks if not ob.get('mitigated')],
+                "breaker_blocks": breaker_blocks,
+                "inducements": inducements,
+                "active_inducements": [ind for ind in inducements if not ind.get('swept')],
+                "kill_zones": kill_zones,
+                "active_kill_zone": {
+                    "name": snapshot.active_kill_zone.name
+                } if snapshot.active_kill_zone else None,
+                "ote_zones": ote_zones,
+                "active_ote": ote_zones[-1] if ote_zones and not ote_zones[-1].get('invalidated') else None,
+            },
+            "meta": {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "periods": periods,
+                "current_price": candles[-1].close if candles else 0,
+            }
+        }
+        
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @router.get("/api/smc/annotations")
 async def get_smc_annotations(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
@@ -216,3 +333,92 @@ async def get_smc_annotations(
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/api/smc/narrative")
+async def get_smc_narrative(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    timeframe: str = Query("1h", description="Chart timeframe"),
+    periods: int = Query(200, description="Number of candles to analyze"),
+):
+    """
+    Get human-friendly SMC narrative analysis.
+    
+    Returns scenario classification using ICT/SMC terminology:
+    Order Blocks, OTE zones, Inducement, Kill Zones, and trading insights.
+    """
+    try:
+        from backend.chart.engines.smc_engine.narrative import build_smc_narrative
+        
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+        if not candles:
+            raise HTTPException(status_code=404, detail=f"No candle data for {symbol}")
+        
+        analyzer = SMCAnalyzer(symbol)
+        snapshot = analyzer.analyze(candles, timeframe)
+        
+        # Build data dict for narrative
+        data = {
+            "current_price": snapshot.current_price,
+            "order_blocks": [
+                {
+                    "low": ob.low,
+                    "high": ob.high,
+                    "direction": ob.direction,
+                    "mitigated": ob.status == "mitigated",
+                }
+                for ob in snapshot.order_blocks
+            ],
+            "breaker_blocks": [
+                {
+                    "low": bb.low,
+                    "high": bb.high,
+                    "direction": bb.direction,
+                }
+                for bb in snapshot.breaker_blocks
+            ],
+            "ote_zones": [
+                {
+                    "low": ote.low,
+                    "high": ote.high,
+                    "direction": ote.direction,
+                    "active": ote.active,
+                    "midpoint": ote.midpoint,
+                }
+                for ote in snapshot.ote_zones
+            ],
+            "inducements": [
+                {
+                    "price": ind.price,
+                    "direction": ind.direction,
+                    "swept": ind.swept,
+                }
+                for ind in snapshot.inducements
+            ],
+            "kill_zones": [
+                {
+                    "name": kz.name,
+                    "display_name": kz.display_name,
+                    "active": kz.active,
+                }
+                for kz in snapshot.kill_zones
+            ],
+        }
+        
+        narrative = build_smc_narrative(data, symbol, timeframe)
+        
+        return {
+            "success": True,
+            "data": narrative.to_dict(),
+            "meta": {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                "current_price": snapshot.current_price,
+            }
+        }
+        
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error building SMC narrative: {str(e)}"
+        )

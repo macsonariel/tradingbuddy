@@ -1,9 +1,9 @@
 """Price Action Engine Schemas
 
-All data contracts for the price action analysis engine.
-These are DATA CONTRACTS ONLY - NO LOGIC.
+These are engine-specific data contracts.
+Core schemas are available in backend.chart.core for universal use.
 """
-# Market
+# Engine-specific schemas (keep local)
 from .market import (
     Candle,
     TimeframeEnum,
@@ -14,7 +14,6 @@ from .market import (
     SessionContext,
 )
 
-# Structure
 from .structure import (
     SwingPoint,
     SwingKind,
@@ -26,10 +25,8 @@ from .structure import (
     ProtectedLevel,
 )
 
-# Range
 from .range import PriceRange
 
-# Liquidity
 from .liquidity import (
     LiquidityPool,
     LiquidityType,
@@ -37,10 +34,8 @@ from .liquidity import (
     SweepType,
 )
 
-# Imbalance
 from .imbalance import FairValueGap, FVGDirection
 
-# Snapshot
 from .snapshot import MarketSnapshot, MultiTimeframeSnapshot
 
 __all__ = [

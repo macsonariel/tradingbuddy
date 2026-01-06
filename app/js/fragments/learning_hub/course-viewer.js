@@ -1,31 +1,475 @@
 /* ============================================
    COURSE VIEWER - TradingBuddy
-   JavaScript Module
+   Dynamic Course Viewer with Service Integration
    ============================================ */
 
-// State
-let sidebarExpanded = true;
-let notesPanelVisible = false;
-let currentLessonId = 6;
-let currentModuleId = 2;
-let lessonProgress = {};
-let bookmarkedLessons = [];
+import { ContentLoader } from './content-loader.js';
 
-// Initialize on DOM ready
-document.addEventListener('DOMContentLoaded', () => {
-    initSidebar();
-    initModuleNavigation();
-    initLessonNavigation();
-    initNotes();
-    initBookmarks();
-    initProgress();
-    loadUserData();
-});
+// ============================================
+// STATE
+// ============================================
+const state = {
+    courseId: null,
+    lessonSlug: null,
+    course: null,
+    lessons: [],
+    currentLesson: null,
+    currentLessonIndex: 0,
+    userProgress: {},
+    sidebarExpanded: true,
+    notesPanelVisible: false
+};
+
+// ============================================
+// INITIALIZATION
+// ============================================
+export async function initCourseViewer() {
+    console.log('[CourseViewer] Initializing...');
+    
+    // Parse URL parameters
+    parseUrlParams();
+    
+    if (!state.courseId) {
+        showError('No course specified. Please select a course from the Learning Hub.');
+        return;
+    }
+    
+    try {
+        // Load course data
+        await loadCourseData();
+        
+        // Hide loading overlay
+        hideLoading();
+        
+        // Initialize UI components
+        initSidebar();
+        initNotes();
+        initNavigation();
+        
+        // Load the first or specified lesson
+        if (state.lessonSlug) {
+            const lessonIndex = state.lessons.findIndex(l => l.slug === state.lessonSlug);
+            if (lessonIndex >= 0) {
+                await navigateToLesson(lessonIndex);
+            } else {
+                await navigateToLesson(0);
+            }
+        } else {
+            await navigateToLesson(0);
+        }
+        
+        console.log('[CourseViewer] Initialized successfully');
+    } catch (error) {
+        console.error('[CourseViewer] Initialization error:', error);
+        showError(error.message || 'Failed to load course. Please try again.');
+    }
+}
+
+function parseUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    state.courseId = params.get('course') || 'intro-to-trading';
+    state.lessonSlug = params.get('lesson');
+    console.log('[CourseViewer] URL params - course:', state.courseId, 'lesson:', state.lessonSlug);
+}
+
+// ============================================
+// DATA LOADING
+// ============================================
+async function loadCourseData() {
+    console.log('[CourseViewer] Loading course data for:', state.courseId);
+    
+    // For now, we'll use mock data that matches our seed structure
+    // In production, this would fetch from Firebase
+    state.course = getMockCourseData(state.courseId);
+    
+    if (!state.course) {
+        throw new Error(`Course not found: ${state.courseId}`);
+    }
+    
+    // Flatten lessons from all sections
+    state.lessons = [];
+    state.course.sections.forEach(section => {
+        section.lessons.forEach(lesson => {
+            state.lessons.push({
+                ...lesson,
+                sectionTitle: section.title,
+                sectionSlug: section.slug
+            });
+        });
+    });
+    
+    // Load saved progress (try Firebase first, then localStorage)
+    await loadProgressFromFirebase() || loadProgressFromStorage();
+    
+    // Update UI with course info
+    updateCourseInfo();
+    renderSidebarNav();
+}
+
+function getMockCourseData(courseId) {
+    // Mock data matching our simplified seed structure
+    const courses = {
+        'intro-to-trading': {
+            id: 'intro-to-trading',
+            title: 'Introduction to Trading',
+            description: 'Learn the fundamentals of trading from the ground up.',
+            category: 'fundamentals',
+            level: 'beginner',
+            duration: '15 min',
+            sections: [
+                {
+                    slug: 'getting-started',
+                    title: 'Getting Started',
+                    lessons: [
+                        {
+                            slug: 'what-is-trading',
+                            title: 'What is Trading?',
+                            duration: '5 min',
+                            type: 'lesson',
+                            partCount: 1,
+                            completed: false
+                        },
+                        {
+                            slug: 'market-types',
+                            title: 'Understanding Market Types',
+                            duration: '5 min',
+                            type: 'lesson',
+                            partCount: 1,
+                            completed: false
+                        },
+                        {
+                            slug: 'trading-terminology',
+                            title: 'Essential Trading Terminology',
+                            duration: '5 min',
+                            type: 'lesson',
+                            partCount: 1,
+                            hasQuiz: true,
+                            completed: false
+                        }
+                    ]
+                }
+            ]
+        }
+    };
+    
+    return courses[courseId];
+}
+
+function updateCourseInfo() {
+    // Update sidebar course info
+    document.getElementById('courseTitleSidebar').textContent = state.course.title;
+    document.getElementById('courseCategoryPill').textContent = state.course.category;
+    document.getElementById('courseCategoryPill').className = `course-category-pill ${state.course.category}`;
+    document.getElementById('courseLevelPill').textContent = state.course.level;
+    document.getElementById('courseLevelPill').className = `course-level-pill ${state.course.level}`;
+    
+    // Update progress
+    updateProgressDisplay();
+}
+
+function updateProgressDisplay() {
+    const completedCount = state.lessons.filter(l => l.completed).length;
+    const totalCount = state.lessons.length;
+    const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+    
+    // Update progress circle
+    document.getElementById('progressCircleFill').style.strokeDasharray = `${progressPercent}, 100`;
+    document.getElementById('miniProgressCircleFill').style.strokeDasharray = `${progressPercent}, 100`;
+    document.getElementById('progressPercent').textContent = `${progressPercent}%`;
+    document.getElementById('progressText').textContent = `${completedCount} of ${totalCount} lessons completed`;
+    
+    // Calculate remaining time
+    const remainingLessons = state.lessons.filter(l => !l.completed);
+    const remainingMinutes = remainingLessons.reduce((sum, l) => {
+        const mins = parseInt(l.duration) || 5;
+        return sum + mins;
+    }, 0);
+    document.getElementById('timeRemaining').textContent = remainingMinutes > 0 ? `~${remainingMinutes}m remaining` : 'Complete!';
+}
+
+// ============================================
+// SIDEBAR RENDERING
+// ============================================
+function renderSidebarNav() {
+    const nav = document.getElementById('courseNav');
+    const miniNav = document.getElementById('miniNav');
+    
+    let navHtml = '';
+    let miniHtml = '';
+    
+    state.course.sections.forEach((section, sectionIndex) => {
+        const completedInSection = section.lessons.filter(l => l.completed).length;
+        const totalInSection = section.lessons.length;
+        const sectionComplete = completedInSection === totalInSection;
+        
+        navHtml += `
+            <div class="module-group" data-section="${section.slug}">
+                <div class="module-header ${sectionComplete ? '' : 'expanded'}" data-section-index="${sectionIndex}">
+                    <div class="module-info">
+                        <span class="module-number">Section ${sectionIndex + 1}</span>
+                        <span class="module-title">${section.title}</span>
+                    </div>
+                    <div class="module-meta">
+                        <span class="module-progress">${completedInSection}/${totalInSection}</span>
+                        ${sectionComplete ? `
+                            <svg class="module-check completed" width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                            </svg>
+                        ` : `
+                            <svg class="module-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <polyline points="6 9 12 15 18 9"/>
+                            </svg>
+                        `}
+                    </div>
+                </div>
+                <ul class="lesson-list expanded">
+                    ${section.lessons.map((lesson, lessonIndex) => {
+                        const globalIndex = state.lessons.findIndex(l => l.slug === lesson.slug);
+                        const isActive = globalIndex === state.currentLessonIndex;
+                        const isCompleted = lesson.completed;
+                        
+                        return `
+                            <li class="lesson-item ${isCompleted ? 'completed' : ''} ${isActive ? 'active' : ''}" 
+                                data-lesson-index="${globalIndex}" data-lesson-slug="${lesson.slug}">
+                                <span class="lesson-status ${isActive && !isCompleted ? 'current' : ''}">
+                                    ${isCompleted ? `
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                                            <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
+                                        </svg>
+                                    ` : isActive ? `
+                                        <span class="current-dot"></span>
+                                    ` : `
+                                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <circle cx="12" cy="12" r="10"/>
+                                        </svg>
+                                    `}
+                                </span>
+                                <span class="lesson-title">${lesson.title}</span>
+                                <span class="lesson-duration">${lesson.duration}</span>
+                            </li>
+                        `;
+                    }).join('')}
+                </ul>
+            </div>
+        `;
+        
+        // Mini nav button
+        miniHtml += `
+            <button class="mini-module-btn ${sectionComplete ? 'completed' : completedInSection > 0 ? 'in-progress' : ''}" 
+                    data-section-index="${sectionIndex}" 
+                    title="Section ${sectionIndex + 1}: ${section.title}">
+                ${sectionIndex + 1}
+            </button>
+        `;
+    });
+    
+    nav.innerHTML = navHtml;
+    miniNav.innerHTML = miniHtml;
+    
+    // Add click listeners to lesson items
+    nav.querySelectorAll('.lesson-item').forEach(item => {
+        item.addEventListener('click', () => {
+            const index = parseInt(item.dataset.lessonIndex);
+            navigateToLesson(index);
+        });
+    });
+    
+    // Add click listeners to section headers
+    nav.querySelectorAll('.module-header').forEach(header => {
+        header.addEventListener('click', () => {
+            header.classList.toggle('collapsed');
+        });
+    });
+    
+    // Add click listeners to mini nav
+    miniNav.querySelectorAll('.mini-module-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            expandSidebar();
+            const sectionIndex = parseInt(btn.dataset.sectionIndex);
+            scrollToSection(sectionIndex);
+        });
+    });
+}
+
+function scrollToSection(sectionIndex) {
+    const sectionHeader = document.querySelector(`.module-header[data-section-index="${sectionIndex}"]`);
+    if (sectionHeader) {
+        sectionHeader.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (sectionHeader.classList.contains('collapsed')) {
+            sectionHeader.classList.remove('collapsed');
+        }
+    }
+}
+
+// ============================================
+// LESSON NAVIGATION
+// ============================================
+async function navigateToLesson(index) {
+    if (index < 0 || index >= state.lessons.length) {
+        console.warn('[CourseViewer] Invalid lesson index:', index);
+        return;
+    }
+    
+    state.currentLessonIndex = index;
+    state.currentLesson = state.lessons[index];
+    
+    console.log('[CourseViewer] Navigating to lesson:', state.currentLesson.slug);
+    
+    // Update URL without reload
+    const newUrl = `?course=${state.courseId}&lesson=${state.currentLesson.slug}`;
+    window.history.pushState({}, '', newUrl);
+    
+    // Update sidebar active state
+    updateSidebarActiveState();
+    
+    // Update breadcrumb
+    updateBreadcrumb();
+    
+    // Update navigation buttons
+    updateNavigationButtons();
+    
+    // Load lesson content
+    await loadLessonContent();
+    
+    // Scroll content to top
+    document.querySelector('.content-scroll')?.scrollTo(0, 0);
+}
+
+function updateSidebarActiveState() {
+    // Remove active from all
+    document.querySelectorAll('.lesson-item').forEach(item => {
+        item.classList.remove('active');
+        const status = item.querySelector('.lesson-status');
+        if (status && !item.classList.contains('completed')) {
+            status.classList.remove('current');
+            status.innerHTML = `
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"/>
+                </svg>
+            `;
+        }
+    });
+    
+    // Add active to current
+    const currentItem = document.querySelector(`.lesson-item[data-lesson-index="${state.currentLessonIndex}"]`);
+    if (currentItem) {
+        currentItem.classList.add('active');
+        if (!currentItem.classList.contains('completed')) {
+            const status = currentItem.querySelector('.lesson-status');
+            if (status) {
+                status.classList.add('current');
+                status.innerHTML = '<span class="current-dot"></span>';
+            }
+        }
+    }
+}
+
+function updateBreadcrumb() {
+    document.getElementById('breadcrumbSection').textContent = state.currentLesson.sectionTitle;
+    document.getElementById('breadcrumbLesson').textContent = `Lesson ${state.currentLessonIndex + 1} of ${state.lessons.length}`;
+}
+
+function updateNavigationButtons() {
+    const prevBtn = document.getElementById('prevLesson');
+    const nextBtn = document.getElementById('nextLesson');
+    const completeBtn = document.getElementById('completeLesson');
+    
+    // Previous button
+    if (state.currentLessonIndex > 0) {
+        prevBtn.style.visibility = 'visible';
+        document.getElementById('prevLessonTitle').textContent = state.lessons[state.currentLessonIndex - 1].title;
+    } else {
+        prevBtn.style.visibility = 'hidden';
+    }
+    
+    // Next button
+    if (state.currentLessonIndex < state.lessons.length - 1) {
+        nextBtn.style.visibility = 'visible';
+        document.getElementById('nextLessonTitle').textContent = state.lessons[state.currentLessonIndex + 1].title;
+    } else {
+        nextBtn.style.visibility = 'hidden';
+    }
+    
+    // Complete button
+    if (state.currentLesson.completed) {
+        completeBtn.classList.add('completed');
+        document.getElementById('completeBtnText').textContent = 'Completed!';
+    } else {
+        completeBtn.classList.remove('completed');
+        document.getElementById('completeBtnText').textContent = 'Mark as Complete';
+    }
+}
+
+async function loadLessonContent() {
+    const contentArea = document.getElementById('lessonContent');
+    
+    // Show loading
+    contentArea.innerHTML = `
+        <div class="lesson-loading">
+            <div class="loading-spinner"></div>
+            <p>Loading lesson content...</p>
+        </div>
+    `;
+    
+    try {
+        // Build the content file path: {lessonSlug}/01-main.html
+        const contentFile = `${state.currentLesson.slug}/01-main.html`;
+        
+        // Fetch content from static files
+        const content = await ContentLoader.fetchLessonContent(
+            state.courseId,
+            contentFile
+        );
+        
+        if (content) {
+            contentArea.innerHTML = content;
+        } else {
+            // Fallback content if file not found
+            contentArea.innerHTML = `
+                <div class="lesson-content">
+                    <h1>${state.currentLesson.title}</h1>
+                    <div class="lesson-intro">
+                        <p>This lesson content is being prepared. Please check back soon!</p>
+                    </div>
+                    <div class="callout-box info">
+                        <div class="callout-icon">📚</div>
+                        <div class="callout-content">
+                            <strong>Lesson Duration:</strong> ${state.currentLesson.duration}
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        
+        // Add quiz preview if this lesson has a quiz
+        if (state.currentLesson.hasQuiz) {
+            contentArea.innerHTML += `
+                <div class="quiz-preview">
+                    <div class="quiz-icon">📝</div>
+                    <div class="quiz-content">
+                        <h3>Test Your Knowledge</h3>
+                        <p>Take a quick quiz to reinforce what you've learned!</p>
+                    </div>
+                    <button class="quiz-btn" id="startQuizBtn">Start Quiz</button>
+                </div>
+            `;
+        }
+        
+    } catch (error) {
+        console.error('[CourseViewer] Error loading content:', error);
+        contentArea.innerHTML = `
+            <div class="error-content">
+                <h2>Error Loading Content</h2>
+                <p>Failed to load lesson content. Please try again.</p>
+                <button class="btn-retry" onclick="location.reload()">Retry</button>
+            </div>
+        `;
+    }
+}
 
 // ============================================
 // SIDEBAR FUNCTIONALITY
 // ============================================
-
 function initSidebar() {
     const sidebarCollapseBtn = document.getElementById('sidebarCollapseBtn');
     const sidebarExpandBtn = document.getElementById('sidebarExpandBtn');
@@ -41,185 +485,77 @@ function initSidebar() {
     
     if (backBtn) {
         backBtn.addEventListener('click', () => {
-            // Navigate back to learning hub
-            console.log('Navigate back to Learning Hub');
-            // window.location.href = 'learning-hub.html';
+            window.location.href = '/html/fragments/learning-hub/learning-hub.html';
         });
+    }
+    
+    // Restore sidebar preference
+    const savedState = localStorage.getItem('tradingBuddy_sidebarExpanded');
+    if (savedState === 'false') {
+        collapseSidebar();
     }
 }
 
 function collapseSidebar() {
-    const courseSidebar = document.getElementById('courseSidebar');
-    const courseSidebarMini = document.getElementById('courseSidebarMini');
-    
-    courseSidebar.classList.add('collapsed');
-    courseSidebarMini.classList.add('visible');
-    sidebarExpanded = false;
-    
-    // Save preference
+    document.getElementById('courseSidebar').classList.add('collapsed');
+    document.getElementById('courseSidebarMini').classList.add('visible');
+    state.sidebarExpanded = false;
     localStorage.setItem('tradingBuddy_sidebarExpanded', 'false');
 }
 
 function expandSidebar() {
-    const courseSidebar = document.getElementById('courseSidebar');
-    const courseSidebarMini = document.getElementById('courseSidebarMini');
-    
-    courseSidebar.classList.remove('collapsed');
-    courseSidebarMini.classList.remove('visible');
-    sidebarExpanded = true;
-    
-    // Save preference
+    document.getElementById('courseSidebar').classList.remove('collapsed');
+    document.getElementById('courseSidebarMini').classList.remove('visible');
+    state.sidebarExpanded = true;
     localStorage.setItem('tradingBuddy_sidebarExpanded', 'true');
 }
 
 // ============================================
-// MODULE NAVIGATION
+// NAVIGATION BUTTONS
 // ============================================
-
-function initModuleNavigation() {
-    const moduleHeaders = document.querySelectorAll('.module-header');
-    
-    moduleHeaders.forEach(header => {
-        header.addEventListener('click', () => {
-            const moduleId = header.dataset.module;
-            toggleModule(header, moduleId);
-        });
-    });
-    
-    // Mini navigation buttons
-    const miniModuleBtns = document.querySelectorAll('.mini-module-btn');
-    miniModuleBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-            const moduleId = btn.dataset.module;
-            expandSidebar();
-            scrollToModule(moduleId);
-        });
-    });
-}
-
-function toggleModule(header, moduleId) {
-    const isCollapsed = header.classList.contains('collapsed');
-    
-    if (isCollapsed) {
-        header.classList.remove('collapsed');
-    } else {
-        header.classList.add('collapsed');
-    }
-}
-
-function scrollToModule(moduleId) {
-    const moduleHeader = document.querySelector(`.module-header[data-module="${moduleId}"]`);
-    if (moduleHeader) {
-        moduleHeader.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        
-        // Expand the module if collapsed
-        if (moduleHeader.classList.contains('collapsed')) {
-            moduleHeader.classList.remove('collapsed');
+function initNavigation() {
+    document.getElementById('prevLesson')?.addEventListener('click', () => {
+        if (state.currentLessonIndex > 0) {
+            navigateToLesson(state.currentLessonIndex - 1);
         }
-    }
-}
-
-// ============================================
-// LESSON NAVIGATION
-// ============================================
-
-function initLessonNavigation() {
-    const lessonItems = document.querySelectorAll('.lesson-item:not(.locked)');
-    
-    lessonItems.forEach(item => {
-        item.addEventListener('click', () => {
-            const lessonId = item.dataset.lesson;
-            navigateToLesson(lessonId);
-        });
     });
     
-    // Previous/Next buttons
-    const prevBtn = document.getElementById('prevLesson');
-    const nextBtn = document.getElementById('nextLesson');
-    const completeBtn = document.getElementById('completeLesson');
-    
-    if (prevBtn) {
-        prevBtn.addEventListener('click', goToPreviousLesson);
-    }
-    
-    if (nextBtn) {
-        nextBtn.addEventListener('click', goToNextLesson);
-    }
-    
-    if (completeBtn) {
-        completeBtn.addEventListener('click', markLessonComplete);
-    }
-}
-
-function navigateToLesson(lessonId) {
-    // Update active state
-    document.querySelectorAll('.lesson-item').forEach(item => {
-        item.classList.remove('active');
+    document.getElementById('nextLesson')?.addEventListener('click', () => {
+        if (state.currentLessonIndex < state.lessons.length - 1) {
+            navigateToLesson(state.currentLessonIndex + 1);
+        }
     });
     
-    const targetLesson = document.querySelector(`.lesson-item[data-lesson="${lessonId}"]`);
-    if (targetLesson) {
-        targetLesson.classList.add('active');
-        currentLessonId = parseInt(lessonId);
-        
-        // Update current dot
-        document.querySelectorAll('.lesson-status').forEach(status => {
-            status.classList.remove('current');
-            status.innerHTML = `
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/>
-                </svg>
-            `;
-        });
-        
-        const activeStatus = targetLesson.querySelector('.lesson-status');
-        if (activeStatus && !targetLesson.classList.contains('completed')) {
-            activeStatus.classList.add('current');
-            activeStatus.innerHTML = '<span class="current-dot"></span>';
-        }
-        
-        // In a real app, this would load the lesson content
-        console.log('Navigating to lesson:', lessonId);
-        
-        // Scroll content to top
-        const contentScroll = document.querySelector('.content-scroll');
-        if (contentScroll) {
-            contentScroll.scrollTop = 0;
-        }
-    }
-}
-
-function goToPreviousLesson() {
-    const allLessons = Array.from(document.querySelectorAll('.lesson-item:not(.locked)'));
-    const currentIndex = allLessons.findIndex(item => parseInt(item.dataset.lesson) === currentLessonId);
-    
-    if (currentIndex > 0) {
-        const prevLesson = allLessons[currentIndex - 1];
-        navigateToLesson(prevLesson.dataset.lesson);
-    }
-}
-
-function goToNextLesson() {
-    const allLessons = Array.from(document.querySelectorAll('.lesson-item:not(.locked)'));
-    const currentIndex = allLessons.findIndex(item => parseInt(item.dataset.lesson) === currentLessonId);
-    
-    if (currentIndex < allLessons.length - 1) {
-        const nextLesson = allLessons[currentIndex + 1];
-        navigateToLesson(nextLesson.dataset.lesson);
-    }
+    document.getElementById('completeLesson')?.addEventListener('click', markLessonComplete);
+    document.getElementById('retryBtn')?.addEventListener('click', () => location.reload());
 }
 
 function markLessonComplete() {
-    const completeBtn = document.getElementById('completeLesson');
-    const currentLessonItem = document.querySelector(`.lesson-item[data-lesson="${currentLessonId}"]`);
+    if (state.currentLesson.completed) return;
     
-    if (currentLessonItem && !currentLessonItem.classList.contains('completed')) {
-        // Mark as completed
-        currentLessonItem.classList.add('completed');
-        currentLessonItem.classList.remove('active');
-        
-        // Update status icon
-        const status = currentLessonItem.querySelector('.lesson-status');
+    // Mark as completed in state
+    state.currentLesson.completed = true;
+    
+    // Update the lesson in the lessons array
+    const lessonInSection = state.course.sections
+        .flatMap(s => s.lessons)
+        .find(l => l.slug === state.currentLesson.slug);
+    if (lessonInSection) {
+        lessonInSection.completed = true;
+    }
+    
+    // Save progress to localStorage (will be synced to Firebase when available)
+    saveProgressToStorage();
+    
+    // Try to save to Firebase if available
+    saveProgressToFirebase();
+    
+    // Update UI
+    const currentItem = document.querySelector(`.lesson-item[data-lesson-index="${state.currentLessonIndex}"]`);
+    if (currentItem) {
+        currentItem.classList.add('completed');
+        currentItem.classList.remove('active');
+        const status = currentItem.querySelector('.lesson-status');
         if (status) {
             status.classList.remove('current');
             status.innerHTML = `
@@ -228,415 +564,217 @@ function markLessonComplete() {
                 </svg>
             `;
         }
-        
-        // Update button state
-        completeBtn.classList.add('completed');
-        completeBtn.innerHTML = `
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                <polyline points="22 4 12 14.01 9 11.01"/>
-            </svg>
-            Completed!
-        `;
-        
-        // Save progress
-        lessonProgress[currentLessonId] = { completed: true, completedAt: new Date().toISOString() };
-        saveUserData();
-        
-        // Update overall progress
-        updateOverallProgress();
-        
-        // Unlock next lesson if needed
-        unlockNextLesson();
-        
-        // Auto-advance after a short delay
+    }
+    
+    // Update complete button
+    const completeBtn = document.getElementById('completeLesson');
+    completeBtn.classList.add('completed');
+    document.getElementById('completeBtnText').textContent = 'Completed!';
+    
+    // Update progress
+    updateProgressDisplay();
+    renderSidebarNav(); // Re-render to update section progress
+    
+    // Auto-advance after a short delay
+    if (state.currentLessonIndex < state.lessons.length - 1) {
         setTimeout(() => {
-            goToNextLesson();
+            navigateToLesson(state.currentLessonIndex + 1);
         }, 1000);
     }
-}
-
-function unlockNextLesson() {
-    const nextLocked = document.querySelector('.lesson-item.locked');
-    if (nextLocked) {
-        nextLocked.classList.remove('locked');
-        const status = nextLocked.querySelector('.lesson-status');
-        if (status) {
-            status.innerHTML = `
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <circle cx="12" cy="12" r="10"/>
-                </svg>
-            `;
-        }
-    }
-}
-
-function updateOverallProgress() {
-    const totalLessons = document.querySelectorAll('.lesson-item').length;
-    const completedLessons = document.querySelectorAll('.lesson-item.completed').length;
-    const progressPercent = Math.round((completedLessons / totalLessons) * 100);
     
-    // Update progress circle
-    const progressCircle = document.querySelector('.progress-circle-fill');
-    if (progressCircle) {
-        progressCircle.style.strokeDasharray = `${progressPercent}, 100`;
-    }
-    
-    // Update progress text
-    const progressPercentText = document.querySelector('.progress-percent');
-    if (progressPercentText) {
-        progressPercentText.textContent = `${progressPercent}%`;
-    }
-    
-    const progressText = document.querySelector('.progress-text');
-    if (progressText) {
-        progressText.textContent = `${completedLessons} of ${totalLessons} lessons completed`;
-    }
-    
-    // Update module progress indicators
-    updateModuleProgress();
-}
-
-function updateModuleProgress() {
-    document.querySelectorAll('.module-group').forEach(group => {
-        const moduleHeader = group.querySelector('.module-header');
-        const lessons = group.querySelectorAll('.lesson-item');
-        const completedLessons = group.querySelectorAll('.lesson-item.completed');
-        
-        const progressText = moduleHeader.querySelector('.module-progress');
-        if (progressText) {
-            progressText.textContent = `${completedLessons.length}/${lessons.length}`;
-        }
-        
-        // Show check mark if module complete
-        if (completedLessons.length === lessons.length && lessons.length > 0) {
-            const checkmark = moduleHeader.querySelector('.module-check');
-            const chevron = moduleHeader.querySelector('.module-chevron');
-            
-            if (checkmark) checkmark.classList.add('completed');
-            if (chevron) chevron.style.display = 'none';
-        }
-    });
-    
-    // Update mini navigation
-    document.querySelectorAll('.mini-module-btn').forEach((btn, index) => {
-        const moduleGroup = document.querySelectorAll('.module-group')[index];
-        if (moduleGroup) {
-            const lessons = moduleGroup.querySelectorAll('.lesson-item');
-            const completedLessons = moduleGroup.querySelectorAll('.lesson-item.completed');
-            
-            btn.classList.remove('completed', 'in-progress');
-            
-            if (completedLessons.length === lessons.length && lessons.length > 0) {
-                btn.classList.add('completed');
-            } else if (completedLessons.length > 0) {
-                btn.classList.add('in-progress');
-            }
-        }
-    });
+    console.log('[CourseViewer] Lesson completed:', state.currentLesson.slug);
 }
 
 // ============================================
 // NOTES FUNCTIONALITY
 // ============================================
-
 function initNotes() {
     const notesBtn = document.getElementById('notesBtn');
     const notesCloseBtn = document.getElementById('notesCloseBtn');
-    const notesPanel = document.getElementById('notesPanel');
-    const notesTextarea = document.querySelector('.notes-textarea');
-    const notesSaveBtn = document.querySelector('.notes-save-btn');
+    const notesSaveBtn = document.getElementById('notesSaveBtn');
     
     if (notesBtn) {
-        notesBtn.addEventListener('click', toggleNotes);
+        notesBtn.addEventListener('click', toggleNotesPanel);
     }
     
     if (notesCloseBtn) {
-        notesCloseBtn.addEventListener('click', closeNotes);
-    }
-    
-    if (notesTextarea) {
-        // Auto-save on input
-        let saveTimeout;
-        notesTextarea.addEventListener('input', () => {
-            clearTimeout(saveTimeout);
-            saveTimeout = setTimeout(() => {
-                saveNotes();
-            }, 1000);
-        });
+        notesCloseBtn.addEventListener('click', closeNotesPanel);
     }
     
     if (notesSaveBtn) {
         notesSaveBtn.addEventListener('click', saveNotes);
     }
     
-    // Load saved notes
+    // Load notes for current lesson
     loadNotes();
 }
 
-function toggleNotes() {
-    const notesPanel = document.getElementById('notesPanel');
-    const notesBtn = document.getElementById('notesBtn');
-    
-    notesPanelVisible = !notesPanelVisible;
-    
-    if (notesPanelVisible) {
-        notesPanel.classList.add('visible');
-        notesBtn.classList.add('active');
-    } else {
-        notesPanel.classList.remove('visible');
-        notesBtn.classList.remove('active');
-    }
+function toggleNotesPanel() {
+    const panel = document.getElementById('notesPanel');
+    panel.classList.toggle('visible');
+    state.notesPanelVisible = panel.classList.contains('visible');
 }
 
-function closeNotes() {
-    const notesPanel = document.getElementById('notesPanel');
-    const notesBtn = document.getElementById('notesBtn');
-    
-    notesPanel.classList.remove('visible');
-    notesBtn.classList.remove('active');
-    notesPanelVisible = false;
-}
-
-function saveNotes() {
-    const notesTextarea = document.querySelector('.notes-textarea');
-    const notesSaved = document.querySelector('.notes-saved');
-    
-    if (notesTextarea) {
-        const notes = notesTextarea.value;
-        const notesData = JSON.parse(localStorage.getItem('tradingBuddy_lessonNotes') || '{}');
-        notesData[currentLessonId] = notes;
-        localStorage.setItem('tradingBuddy_lessonNotes', JSON.stringify(notesData));
-        
-        // Show saved indicator
-        if (notesSaved) {
-            notesSaved.textContent = 'Saved!';
-            setTimeout(() => {
-                notesSaved.textContent = 'Auto-saved';
-            }, 2000);
-        }
-    }
+function closeNotesPanel() {
+    document.getElementById('notesPanel').classList.remove('visible');
+    state.notesPanelVisible = false;
 }
 
 function loadNotes() {
-    const notesTextarea = document.querySelector('.notes-textarea');
-    
-    if (notesTextarea) {
-        const notesData = JSON.parse(localStorage.getItem('tradingBuddy_lessonNotes') || '{}');
-        notesTextarea.value = notesData[currentLessonId] || '';
+    const key = `notes_${state.courseId}_${state.currentLesson?.slug || 'default'}`;
+    const savedNotes = localStorage.getItem(key);
+    const textarea = document.getElementById('notesTextarea');
+    if (textarea && savedNotes) {
+        textarea.value = savedNotes;
+    }
+}
+
+function saveNotes() {
+    const key = `notes_${state.courseId}_${state.currentLesson?.slug || 'default'}`;
+    const textarea = document.getElementById('notesTextarea');
+    if (textarea) {
+        localStorage.setItem(key, textarea.value);
+        document.getElementById('notesSavedStatus').textContent = 'Saved!';
+        setTimeout(() => {
+            document.getElementById('notesSavedStatus').textContent = 'Auto-saved';
+        }, 2000);
     }
 }
 
 // ============================================
-// BOOKMARKS FUNCTIONALITY
+// UI HELPERS
 // ============================================
-
-function initBookmarks() {
-    const bookmarkBtn = document.getElementById('bookmarkBtn');
-    
-    if (bookmarkBtn) {
-        bookmarkBtn.addEventListener('click', toggleBookmark);
-        updateBookmarkState();
+function hideLoading() {
+    const overlay = document.getElementById('loadingOverlay');
+    if (overlay) {
+        overlay.style.opacity = '0';
+        setTimeout(() => {
+            overlay.style.display = 'none';
+        }, 300);
     }
 }
 
-function toggleBookmark() {
-    const bookmarkBtn = document.getElementById('bookmarkBtn');
-    const index = bookmarkedLessons.indexOf(currentLessonId);
-    
-    if (index > -1) {
-        // Remove bookmark
-        bookmarkedLessons.splice(index, 1);
-        bookmarkBtn.classList.remove('active');
-    } else {
-        // Add bookmark
-        bookmarkedLessons.push(currentLessonId);
-        bookmarkBtn.classList.add('active');
-    }
-    
-    saveUserData();
-}
-
-function updateBookmarkState() {
-    const bookmarkBtn = document.getElementById('bookmarkBtn');
-    
-    if (bookmarkBtn) {
-        if (bookmarkedLessons.includes(currentLessonId)) {
-            bookmarkBtn.classList.add('active');
-        } else {
-            bookmarkBtn.classList.remove('active');
-        }
-    }
+function showError(message) {
+    document.getElementById('loadingOverlay').style.display = 'none';
+    const errorOverlay = document.getElementById('errorOverlay');
+    document.getElementById('errorMessage').textContent = message;
+    errorOverlay.style.display = 'flex';
 }
 
 // ============================================
-// PROGRESS TRACKING
+// PROGRESS PERSISTENCE
 // ============================================
-
-function initProgress() {
-    // Initialize progress circle gradient
-    const svgs = document.querySelectorAll('.progress-circle svg, .mini-progress-ring svg');
-    svgs.forEach(svg => {
-        if (!svg.querySelector('defs')) {
-            const defs = document.createElementNS('http://www.w3.org/2000/svg', 'defs');
-            defs.innerHTML = `
-                <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                    <stop offset="0%" style="stop-color:#2563eb"/>
-                    <stop offset="100%" style="stop-color:#7c3aed"/>
-                </linearGradient>
-            `;
-            svg.insertBefore(defs, svg.firstChild);
-        }
-    });
+function saveProgressToStorage() {
+    const progressKey = `courseProgress_${state.courseId}`;
+    const completedLessons = state.lessons
+        .filter(l => l.completed)
+        .map(l => l.slug);
     
-    // Apply gradient to fill paths
-    document.querySelectorAll('.progress-circle-fill').forEach(path => {
-        path.style.stroke = 'url(#progressGradient)';
-    });
-}
-
-// ============================================
-// DATA PERSISTENCE
-// ============================================
-
-function saveUserData() {
-    const userData = {
-        lessonProgress,
-        bookmarkedLessons,
-        currentLessonId,
-        lastAccessed: new Date().toISOString()
+    const progressData = {
+        courseId: state.courseId,
+        completedLessons: completedLessons,
+        currentLesson: state.currentLesson?.slug,
+        lastUpdated: new Date().toISOString(),
+        progressPercent: Math.round((completedLessons.length / state.lessons.length) * 100)
     };
     
-    localStorage.setItem('tradingBuddy_courseData', JSON.stringify(userData));
+    localStorage.setItem(progressKey, JSON.stringify(progressData));
+    console.log('[CourseViewer] Progress saved to localStorage:', progressData);
 }
 
-function loadUserData() {
-    const savedData = localStorage.getItem('tradingBuddy_courseData');
+function loadProgressFromStorage() {
+    const progressKey = `courseProgress_${state.courseId}`;
+    const saved = localStorage.getItem(progressKey);
     
-    if (savedData) {
-        const userData = JSON.parse(savedData);
-        lessonProgress = userData.lessonProgress || {};
-        bookmarkedLessons = userData.bookmarkedLessons || [];
-        
-        // Apply saved progress to UI
-        Object.keys(lessonProgress).forEach(lessonId => {
-            if (lessonProgress[lessonId].completed) {
-                const lessonItem = document.querySelector(`.lesson-item[data-lesson="${lessonId}"]`);
-                if (lessonItem) {
-                    lessonItem.classList.add('completed');
-                    const status = lessonItem.querySelector('.lesson-status');
-                    if (status) {
-                        status.innerHTML = `
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                                <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-                            </svg>
-                        `;
-                    }
-                }
-            }
-        });
-        
-        updateOverallProgress();
-        updateBookmarkState();
-    }
-    
-    // Load sidebar preference
-    const sidebarPref = localStorage.getItem('tradingBuddy_sidebarExpanded');
-    if (sidebarPref === 'false') {
-        collapseSidebar();
-    }
-}
-
-// ============================================
-// CHART PLACEHOLDER INTERACTIONS
-// ============================================
-
-document.querySelectorAll('.chart-control-btn.expand').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const chartContainer = btn.closest('.chart-container');
-        if (chartContainer) {
-            chartContainer.classList.toggle('expanded');
+    if (saved) {
+        try {
+            const progressData = JSON.parse(saved);
             
-            // In a real app, this would trigger full-screen chart view
-            console.log('Toggle chart expansion');
+            // Mark completed lessons
+            progressData.completedLessons.forEach(lessonSlug => {
+                const lesson = state.lessons.find(l => l.slug === lessonSlug);
+                if (lesson) {
+                    lesson.completed = true;
+                }
+                
+                // Also update in sections
+                state.course.sections.forEach(section => {
+                    const sectionLesson = section.lessons.find(l => l.slug === lessonSlug);
+                    if (sectionLesson) {
+                        sectionLesson.completed = true;
+                    }
+                });
+            });
+            
+            console.log('[CourseViewer] Progress loaded from localStorage:', progressData);
+            return progressData;
+        } catch (e) {
+            console.error('[CourseViewer] Error parsing saved progress:', e);
         }
-    });
-});
-
-// ============================================
-// QUIZ PREVIEW
-// ============================================
-
-const quizBtn = document.querySelector('.quiz-btn');
-if (quizBtn) {
-    quizBtn.addEventListener('click', () => {
-        console.log('Start quiz for lesson:', currentLessonId);
-        // In a real app, this would open the quiz modal or navigate to quiz page
-    });
-}
-
-// ============================================
-// KEYBOARD SHORTCUTS
-// ============================================
-
-document.addEventListener('keydown', (e) => {
-    // Don't trigger shortcuts when typing in textarea
-    if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT') return;
-    
-    switch (e.key) {
-        case 'ArrowLeft':
-            if (e.ctrlKey || e.metaKey) {
-                goToPreviousLesson();
-            }
-            break;
-        case 'ArrowRight':
-            if (e.ctrlKey || e.metaKey) {
-                goToNextLesson();
-            }
-            break;
-        case 'b':
-            if (e.ctrlKey || e.metaKey) {
-                e.preventDefault();
-                toggleBookmark();
-            }
-            break;
-        case 'n':
-            if (e.ctrlKey || e.metaKey) {
-                e.preventDefault();
-                toggleNotes();
-            }
-            break;
-        case 'Escape':
-            closeNotes();
-            break;
     }
-});
-
-// ============================================
-// SCROLL PROGRESS INDICATOR
-// ============================================
-
-const contentScroll = document.querySelector('.content-scroll');
-if (contentScroll) {
-    contentScroll.addEventListener('scroll', () => {
-        const scrollTop = contentScroll.scrollTop;
-        const scrollHeight = contentScroll.scrollHeight - contentScroll.clientHeight;
-        const scrollPercent = Math.round((scrollTop / scrollHeight) * 100);
-        
-        // Could update a reading progress indicator here
-        // console.log('Reading progress:', scrollPercent + '%');
-    });
+    return null;
 }
 
-// ============================================
-// EXPORT FOR EXTERNAL USE
-// ============================================
+async function saveProgressToFirebase() {
+    // Check if Firebase service is available
+    if (typeof window.firestoreService === 'undefined') {
+        console.log('[CourseViewer] Firestore not available, progress saved locally only');
+        return;
+    }
+    
+    try {
+        const completedLessons = state.lessons
+            .filter(l => l.completed)
+            .map(l => l.slug);
+        
+        const progressData = {
+            courseId: state.courseId,
+            completedLessons: completedLessons,
+            currentLesson: state.currentLesson?.slug,
+            currentLessonIndex: state.currentLessonIndex,
+            progressPercent: Math.round((completedLessons.length / state.lessons.length) * 100),
+            status: completedLessons.length === state.lessons.length ? 'completed' : 'in-progress'
+        };
+        
+        // Save using the Firestore service (use updateCourseProgress method)
+        await window.firestoreService.updateCourseProgress(state.courseId, progressData);
+        console.log('[CourseViewer] Progress saved to Firebase:', progressData);
+    } catch (error) {
+        console.error('[CourseViewer] Error saving progress to Firebase:', error);
+    }
+}
 
-window.CourseViewer = {
-    navigateToLesson,
-    markLessonComplete,
-    toggleNotes,
-    toggleBookmark,
-    expandSidebar,
-    collapseSidebar
-};
+async function loadProgressFromFirebase() {
+    if (typeof window.firestoreService === 'undefined') {
+        return null;
+    }
+    
+    try {
+        const progressData = await window.firestoreService.getCourseProgress(state.courseId);
+        if (progressData && progressData.completedLessons) {
+            // Mark completed lessons
+            progressData.completedLessons.forEach(lessonSlug => {
+                const lesson = state.lessons.find(l => l.slug === lessonSlug);
+                if (lesson) {
+                    lesson.completed = true;
+                }
+                
+                state.course.sections.forEach(section => {
+                    const sectionLesson = section.lessons.find(l => l.slug === lessonSlug);
+                    if (sectionLesson) {
+                        sectionLesson.completed = true;
+                    }
+                });
+            });
+            
+            console.log('[CourseViewer] Progress loaded from Firebase:', progressData);
+            return progressData;
+        }
+    } catch (error) {
+        console.error('[CourseViewer] Error loading progress from Firebase:', error);
+    }
+    return null;
+}
+
+// Export for use in HTML
+export { navigateToLesson, markLessonComplete };

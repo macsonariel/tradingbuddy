@@ -38,7 +38,7 @@
             box-sizing: border-box !important;
         }
 
-        /* Main content: fills parent, scrolls internally if needed */
+        /* Main content: fills parent, no overflow by default */
         #main-content {
             flex: 1 !important;
             padding: 5px !important;
@@ -49,6 +49,23 @@
             overflow: hidden !important;
             display: flex !important;
             flex-direction: column !important;
+        }
+
+        /* Route-specific overflow handling - Enable scrolling for specific routes */
+        #main-content[data-route="learning-hub"],
+        #main-content[data-route="concepts"],
+        #main-content[data-route="journal"],
+        #main-content[data-route="settings"] {
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        /* Ensure home and chart routes maintain their layout */
+        #main-content[data-route="home"],
+        #main-content[data-route="new-analysis"],
+        #main-content[data-route="live-chart"] {
+            overflow: hidden !important;
         }
 
         /* Generic container/content resets */

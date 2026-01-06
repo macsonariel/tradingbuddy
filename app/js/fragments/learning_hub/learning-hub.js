@@ -602,9 +602,12 @@ function openCourse(courseId) {
     const course = courseData.find(c => String(c.id) === String(courseId));
     if (course) {
         console.log('Opening course:', course.title);
-        // TODO: Navigate to course detail page
-        // For now, simulate starting a course
-        startCourse(courseId);
+        
+        // Get the course slug (use slug if available, otherwise fall back to id)
+        const courseSlug = course.slug || course.id;
+        
+        // Navigate to course viewer with the course slug (absolute path)
+        window.location.href = `/html/fragments/learning-hub/course-viewer.html?course=${courseSlug}`;
     }
 }
 

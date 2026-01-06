@@ -63,6 +63,10 @@ app.mount("/js", StaticFiles(directory=os.path.join(app_root, "js")), name="js")
 app.mount("/script", StaticFiles(directory=os.path.join(app_root, "js")), name="script")  # Alias for backwards compatibility
 app.mount("/img", StaticFiles(directory=os.path.join(app_root, "img")), name="img")
 
+# Mount static content directory for lesson HTML content
+static_root = os.path.join(project_root, "static")
+app.mount("/static", StaticFiles(directory=static_root), name="static")
+
 # Mount backend directories for auth and chart
 backend_auth = os.path.join(project_root, "backend", "auth")
 app.mount("/backend/auth", StaticFiles(directory=backend_auth), name="backend_auth")
@@ -96,6 +100,22 @@ try:
     print("SMC API router loaded successfully")
 except ImportError as e:
     print(f"Warning: Could not import smc_api: {e}")
+
+# Include Core API router
+try:
+    from backend.api import core_api
+    app.include_router(core_api.router)
+    print("Core API router loaded successfully")
+except ImportError as e:
+    print(f"Warning: Could not import core_api: {e}")
+
+# Include Narrative API router
+try:
+    from backend.api import narrative_api
+    app.include_router(narrative_api.router)
+    print("Narrative API router loaded successfully")
+except ImportError as e:
+    print(f"Warning: Could not import narrative_api: {e}")
 
 
 

@@ -286,6 +286,59 @@ export async function getCourse(courseId) {
 }
 
 /**
+ * Get course by slug
+ */
+export async function getCourseBySlug(slug) {
+    if (!isFirestoreAvailable()) return null;
+    
+    try {
+        const coursesRef = collection(db, 'courses');
+        const snapshot = await getDocs(coursesRef);
+        const course = snapshot.docs
+            .map(doc => ({ id: doc.id, ...doc.data() }))
+            .find(c => c.slug === slug);
+        return course || null;
+    } catch (error) {
+        console.error('Error fetching course by slug:', error);
+        return null;
+    }
+}
+
+/**
+ * Get course lessons (sections > lessons > parts structure)
+ */
+export async function getCourseLessons(courseId) {
+    if (!isFirestoreAvailable()) return null;
+    
+    try {
+        const lessonsRef = collection(db, 'courseLessons');
+        const snapshot = await getDocs(lessonsRef);
+        const courseLessons = snapshot.docs
+            .map(doc => ({ id: doc.id, ...doc.data() }))
+            .find(cl => cl.courseId === String(courseId));
+        return courseLessons || null;
+    } catch (error) {
+        console.error('Error fetching course lessons:', error);
+        return null;
+    }
+}
+
+/**
+ * Get quiz by ID
+ */
+export async function getQuiz(quizId) {
+    if (!isFirestoreAvailable()) return null;
+    
+    try {
+        const quizDoc = await getDoc(doc(db, 'quizzes', quizId));
+        return quizDoc.exists() ? { id: quizDoc.id, ...quizDoc.data() } : null;
+    } catch (error) {
+        console.error('Error fetching quiz:', error);
+        return null;
+    }
+}
+
+/**
  * Get user's learning progress
  */
 export async function getLearningProgress(uid = getCurrentUserId()) {
@@ -316,7 +369,7 @@ export async function getCourseProgress(courseId, uid = getCurrentUserId()) {
 }
 
 /**
- * Update course progress
+ * Update course progress (legacy - use startCourse/markPartComplete instead)
  */
 export async function updateCourseProgress(courseId, progressData, uid = getCurrentUserId()) {
     if (!uid) return { success: false, error: 'Not authenticated' };
@@ -332,18 +385,473 @@ export async function updateCourseProgress(courseId, progressData, uid = getCurr
             });
         } else {
             await setDoc(progressRef, {
-                courseId: Number(courseId),
+                courseId: String(courseId),
                 status: 'in_progress',
                 progressPercent: 0,
-                lessonsCompleted: [],
                 startedAt: serverTimestamp(),
                 lastAccessedAt: serverTimestamp(),
+                currentPosition: null,
+                lessonProgress: {},
                 ...progressData
             });
         }
         return { success: true };
     } catch (error) {
         console.error('Error updating course progress:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Start a course (first time opening)
+ * Creates initial progress document with first lesson position
+ */
+export async function startCourse(courseId, firstLessonId, firstPartId, sectionId, uid = getCurrentUserId()) {
+    if (!uid) return { success: false, error: 'Not authenticated' };
+    
+    try {
+        const progressRef = doc(db, 'users', uid, 'courseProgress', String(courseId));
+        const learningProgressRef = doc(db, 'users', uid, 'learningProgress', 'progress');
+        
+        // Create course progress
+        await setDoc(progressRef, {
+            courseId: String(courseId),
+            status: 'in_progress',
+            progressPercent: 0,
+            startedAt: serverTimestamp(),
+            lastAccessedAt: serverTimestamp(),
+            completedAt: null,
+            timeSpent: 0,
+            currentPosition: {
+                sectionId: sectionId,
+                lessonId: firstLessonId,
+                partId: firstPartId
+            },
+            lessonProgress: {}
+        });
+        
+        // Update global learning progress
+        const learningDoc = await getDoc(learningProgressRef);
+        if (learningDoc.exists()) {
+            await updateDoc(learningProgressRef, {
+                totalCoursesStarted: (learningDoc.data().totalCoursesStarted || 0) + 1,
+                lastActiveAt: serverTimestamp()
+            });
+        } else {
+            await setDoc(learningProgressRef, {
+                experienceLevel: null,
+                totalCoursesStarted: 1,
+                totalCoursesCompleted: 0,
+                totalPartsCompleted: 0,
+                totalTimeSpent: 0,
+                lastActiveAt: serverTimestamp()
+            });
+        }
+        
+        return { success: true };
+    } catch (error) {
+        console.error('Error starting course:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Update current position in a course
+ */
+export async function updateCurrentPosition(courseId, sectionId, lessonId, partId, uid = getCurrentUserId()) {
+    if (!uid) return { success: false, error: 'Not authenticated' };
+    
+    try {
+        const progressRef = doc(db, 'users', uid, 'courseProgress', String(courseId));
+        
+        await updateDoc(progressRef, {
+            currentPosition: { sectionId, lessonId, partId },
+            lastAccessedAt: serverTimestamp()
+        });
+        
+        return { success: true };
+    } catch (error) {
+        console.error('Error updating current position:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Mark a part as complete and calculate progress
+ * @param {string} courseId 
+ * @param {string} lessonId 
+ * @param {string} partId 
+ * @param {Object} courseLessons - The course lessons structure for calculating progress
+ */
+export async function markPartComplete(courseId, lessonId, partId, courseLessons, uid = getCurrentUserId()) {
+    if (!uid) return { success: false, error: 'Not authenticated' };
+    
+    try {
+        const progressRef = doc(db, 'users', uid, 'courseProgress', String(courseId));
+        const learningProgressRef = doc(db, 'users', uid, 'learningProgress', 'progress');
+        
+        // Get current progress
+        const progressDoc = await getDoc(progressRef);
+        if (!progressDoc.exists()) {
+            return { success: false, error: 'Course not started' };
+        }
+        
+        const currentProgress = progressDoc.data();
+        const lessonProgress = currentProgress.lessonProgress || {};
+        
+        // Initialize lesson progress if needed
+        if (!lessonProgress[lessonId]) {
+            lessonProgress[lessonId] = {
+                status: 'in_progress',
+                completedParts: [],
+                completedAt: null
+            };
+        }
+        
+        // Add part to completed if not already there
+        if (!lessonProgress[lessonId].completedParts.includes(partId)) {
+            lessonProgress[lessonId].completedParts.push(partId);
+        }
+        
+        // Check if all content parts in lesson are complete
+        const lesson = findLesson(courseLessons, lessonId);
+        if (lesson) {
+            const contentParts = lesson.parts.filter(p => p.type === 'content');
+            const allPartsComplete = contentParts.every(
+                p => lessonProgress[lessonId].completedParts.includes(p.id)
+            );
+            
+            if (allPartsComplete) {
+                lessonProgress[lessonId].status = 'completed';
+                lessonProgress[lessonId].completedAt = new Date().toISOString();
+            }
+        }
+        
+        // Calculate new overall progress
+        const newProgressPercent = calculateProgressPercent(courseLessons, lessonProgress);
+        const isCourseComplete = newProgressPercent >= 100;
+        
+        // Get next position
+        const nextPosition = getNextPosition(courseLessons, lessonId, partId);
+        
+        // Update course progress
+        await updateDoc(progressRef, {
+            progressPercent: newProgressPercent,
+            status: isCourseComplete ? 'completed' : 'in_progress',
+            completedAt: isCourseComplete ? serverTimestamp() : null,
+            lastAccessedAt: serverTimestamp(),
+            currentPosition: nextPosition || currentProgress.currentPosition,
+            lessonProgress: lessonProgress
+        });
+        
+        // Update global learning progress
+        const learningDoc = await getDoc(learningProgressRef);
+        const updates = {
+            totalPartsCompleted: (learningDoc.data()?.totalPartsCompleted || 0) + 1,
+            lastActiveAt: serverTimestamp()
+        };
+        
+        if (isCourseComplete) {
+            updates.totalCoursesCompleted = (learningDoc.data()?.totalCoursesCompleted || 0) + 1;
+        }
+        
+        await updateDoc(learningProgressRef, updates);
+        
+        return {
+            success: true,
+            progressPercent: newProgressPercent,
+            lessonProgress: lessonProgress[lessonId],
+            isLessonComplete: lessonProgress[lessonId].status === 'completed',
+            isCourseComplete: isCourseComplete,
+            nextPosition: nextPosition
+        };
+    } catch (error) {
+        console.error('Error marking part complete:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+// ==========================================
+// HELPER FUNCTIONS FOR PROGRESS
+// ==========================================
+
+/**
+ * Find a lesson within course lessons structure
+ */
+function findLesson(courseLessons, lessonId) {
+    if (!courseLessons?.sections) return null;
+    for (const section of courseLessons.sections) {
+        const lesson = section.lessons.find(l => l.id === lessonId);
+        if (lesson) return lesson;
+    }
+    return null;
+}
+
+/**
+ * Calculate overall course progress percentage
+ */
+function calculateProgressPercent(courseLessons, lessonProgress) {
+    if (!courseLessons?.sections) return 0;
+    
+    let totalParts = 0;
+    let completedParts = 0;
+    
+    for (const section of courseLessons.sections) {
+        for (const lesson of section.lessons) {
+            const contentParts = lesson.parts.filter(p => p.type === 'content');
+            totalParts += contentParts.length;
+            
+            const progress = lessonProgress[lesson.id];
+            if (progress?.completedParts) {
+                completedParts += progress.completedParts.filter(
+                    partId => contentParts.some(p => p.id === partId)
+                ).length;
+            }
+        }
+    }
+    
+    if (totalParts === 0) return 0;
+    return Math.round((completedParts / totalParts) * 100);
+}
+
+/**
+ * Get next position after completing a part
+ */
+function getNextPosition(courseLessons, currentLessonId, currentPartId) {
+    if (!courseLessons?.sections) return null;
+    
+    const allItems = [];
+    
+    // Flatten structure
+    for (const section of courseLessons.sections) {
+        for (const lesson of section.lessons) {
+            for (const part of lesson.parts) {
+                if (part.type === 'content') {
+                    allItems.push({
+                        sectionId: section.id,
+                        lessonId: lesson.id,
+                        partId: part.id
+                    });
+                }
+            }
+        }
+    }
+    
+    // Find current index
+    const currentIndex = allItems.findIndex(
+        item => item.lessonId === currentLessonId && item.partId === currentPartId
+    );
+    
+    // Return next item or null if at end
+    if (currentIndex >= 0 && currentIndex < allItems.length - 1) {
+        return allItems[currentIndex + 1];
+    }
+    return null;
+}
+
+// ==========================================
+// LESSON NOTES
+// ==========================================
+
+/**
+ * Get note for a specific lesson
+ */
+export async function getNote(lessonId, uid = getCurrentUserId()) {
+    if (!uid) return '';
+    
+    try {
+        const noteDoc = await getDoc(doc(db, 'users', uid, 'lessonNotes', lessonId));
+        return noteDoc.exists() ? noteDoc.data().content : '';
+    } catch (error) {
+        console.error('Error fetching note:', error);
+        return '';
+    }
+}
+
+/**
+ * Save note for a lesson
+ */
+export async function saveNote(lessonId, courseId, content, uid = getCurrentUserId()) {
+    if (!uid) return { success: false, error: 'Not authenticated' };
+    
+    try {
+        const noteRef = doc(db, 'users', uid, 'lessonNotes', lessonId);
+        
+        if (content.trim() === '') {
+            // Delete note if empty
+            await deleteDoc(noteRef);
+        } else {
+            await setDoc(noteRef, {
+                lessonId,
+                courseId,
+                content,
+                updatedAt: serverTimestamp()
+            });
+        }
+        return { success: true };
+    } catch (error) {
+        console.error('Error saving note:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Get all notes, optionally filtered by course
+ */
+export async function getAllNotes(courseId = null, uid = getCurrentUserId()) {
+    if (!uid) return {};
+    
+    try {
+        const notesRef = collection(db, 'users', uid, 'lessonNotes');
+        let q = notesRef;
+        
+        if (courseId) {
+            q = query(notesRef, where('courseId', '==', String(courseId)));
+        }
+        
+        const snapshot = await getDocs(q);
+        
+        const notes = {};
+        snapshot.forEach(doc => {
+            notes[doc.id] = doc.data();
+        });
+        return notes;
+    } catch (error) {
+        console.error('Error fetching all notes:', error);
+        return {};
+    }
+}
+
+// ==========================================
+// BOOKMARKS
+// ==========================================
+
+/**
+ * Get user's bookmarks
+ */
+export async function getBookmarks(uid = getCurrentUserId()) {
+    if (!uid) return { courses: [], lessons: [] };
+    
+    try {
+        const bookmarksDoc = await getDoc(doc(db, 'users', uid, 'bookmarks', 'data'));
+        if (!bookmarksDoc.exists()) return { courses: [], lessons: [] };
+        return bookmarksDoc.data();
+    } catch (error) {
+        console.error('Error fetching bookmarks:', error);
+        return { courses: [], lessons: [] };
+    }
+}
+
+/**
+ * Toggle course bookmark
+ */
+export async function toggleCourseBookmark(courseId, uid = getCurrentUserId()) {
+    if (!uid) return { success: false, error: 'Not authenticated' };
+    
+    try {
+        const bookmarksRef = doc(db, 'users', uid, 'bookmarks', 'data');
+        const bookmarksDoc = await getDoc(bookmarksRef);
+        const currentBookmarks = bookmarksDoc.exists() ? bookmarksDoc.data().courses || [] : [];
+        
+        const isBookmarked = currentBookmarks.includes(courseId);
+        const newBookmarks = isBookmarked
+            ? currentBookmarks.filter(id => id !== courseId)
+            : [...currentBookmarks, courseId];
+        
+        await setDoc(bookmarksRef, { courses: newBookmarks }, { merge: true });
+        
+        return { success: true, isBookmarked: !isBookmarked };
+    } catch (error) {
+        console.error('Error toggling course bookmark:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Toggle lesson bookmark
+ */
+export async function toggleLessonBookmark(lessonId, uid = getCurrentUserId()) {
+    if (!uid) return { success: false, error: 'Not authenticated' };
+    
+    try {
+        const bookmarksRef = doc(db, 'users', uid, 'bookmarks', 'data');
+        const bookmarksDoc = await getDoc(bookmarksRef);
+        const currentBookmarks = bookmarksDoc.exists() ? bookmarksDoc.data().lessons || [] : [];
+        
+        const isBookmarked = currentBookmarks.includes(lessonId);
+        const newBookmarks = isBookmarked
+            ? currentBookmarks.filter(id => id !== lessonId)
+            : [...currentBookmarks, lessonId];
+        
+        await setDoc(bookmarksRef, { lessons: newBookmarks }, { merge: true });
+        
+        return { success: true, isBookmarked: !isBookmarked };
+    } catch (error) {
+        console.error('Error toggling lesson bookmark:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+// ==========================================
+// QUIZ ATTEMPTS
+// ==========================================
+
+/**
+ * Get quiz attempts for a specific quiz
+ */
+export async function getQuizAttempts(quizId, uid = getCurrentUserId()) {
+    if (!uid) return [];
+    
+    try {
+        const attemptsRef = collection(db, 'users', uid, 'quizAttempts');
+        const q = query(
+            attemptsRef,
+            where('quizId', '==', quizId),
+            orderBy('attemptNumber', 'desc')
+        );
+        const snapshot = await getDocs(q);
+        return snapshot.docs.map(doc => doc.data());
+    } catch (error) {
+        console.error('Error fetching quiz attempts:', error);
+        return [];
+    }
+}
+
+/**
+ * Save a quiz attempt
+ */
+export async function saveQuizAttempt(quizId, courseId, lessonId, score, maxScore, answers, timeSpent, uid = getCurrentUserId()) {
+    if (!uid) return { success: false, error: 'Not authenticated' };
+    
+    try {
+        // Get previous attempts count
+        const attempts = await getQuizAttempts(quizId, uid);
+        const attemptNumber = attempts.length + 1;
+        
+        // Get quiz to check passing score
+        const quiz = await getQuiz(quizId);
+        const percentage = Math.round((score / maxScore) * 100);
+        const passed = percentage >= (quiz?.passingScore || 70);
+        
+        const attemptId = `${quizId}_${attemptNumber}`;
+        
+        await setDoc(doc(db, 'users', uid, 'quizAttempts', attemptId), {
+            quizId,
+            courseId,
+            lessonId,
+            attemptNumber,
+            score,
+            maxScore,
+            percentage,
+            passed,
+            answers,
+            timeSpent,
+            completedAt: serverTimestamp()
+        });
+        
+        return { success: true, attemptId, percentage, passed };
+    } catch (error) {
+        console.error('Error saving quiz attempt:', error);
         return { success: false, error: error.message };
     }
 }
@@ -457,13 +965,31 @@ const firestoreService = {
     updateTrade,
     deleteTrade,
     getJournalStats,
-    // Learning
+    // Learning - Courses
     getCourses,
     getCourse,
+    getCourseBySlug,
+    getCourseLessons,
+    getQuiz,
     getLearningPaths,
+    // Learning - Progress
     getLearningProgress,
     getCourseProgress,
     updateCourseProgress,
+    startCourse,
+    updateCurrentPosition,
+    markPartComplete,
+    // Learning - Notes
+    getNote,
+    saveNote,
+    getAllNotes,
+    // Learning - Bookmarks
+    getBookmarks,
+    toggleCourseBookmark,
+    toggleLessonBookmark,
+    // Learning - Quizzes
+    getQuizAttempts,
+    saveQuizAttempt,
     // Watchlist
     getWatchlist,
     addToWatchlist,

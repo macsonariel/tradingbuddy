@@ -1,0 +1,53 @@
+"""Core Schemas Package - Neutral Market Structure Data Models.
+
+This package contains all data models using neutral terminology.
+Concept-specific aliases (SMC, ICT, Wyckoff) are mapped in their
+respective concept packages.
+
+Canonical Naming:
+- SwingPoint (External/Internal degree)
+- StructureBreak (BOS in concepts)
+- CharacterChange (CHoCH in concepts)
+- ImpulseLeg / CorrectiveLeg
+- TrendingStructure / RangingStructure / TransitionalStructure
+"""
+
+from .swing import (
+    SwingPoint, SwingDegree, SwingKind
+)
+from .structure import (
+    StructureBreak, CharacterChange, StructureEvent
+)
+from .leg import (
+    Leg, LegType, ImpulseLeg, CorrectiveLeg
+)
+from .state import (
+    StructuralState, TrendingStructure, RangingStructure,
+    TransitionalStructure, ExpandingStructure, ContractingStructure
+)
+from .liquidity import (
+    LiquidityPool, LiquiditySweep, FairValueGap
+)
+from .range import (
+    PriceRange, ProtectedLevel
+)
+from .candle import Candle
+from .snapshot import MarketSnapshot
+
+__all__ = [
+    # Swings
+    "SwingPoint", "SwingDegree", "SwingKind",
+    # Structure events
+    "StructureBreak", "CharacterChange", "StructureEvent",
+    # Legs
+    "Leg", "LegType", "ImpulseLeg", "CorrectiveLeg",
+    # States
+    "StructuralState", "TrendingStructure", "RangingStructure",
+    "TransitionalStructure", "ExpandingStructure", "ContractingStructure",
+    # Liquidity
+    "LiquidityPool", "LiquiditySweep", "FairValueGap",
+    # Range
+    "PriceRange", "ProtectedLevel",
+    # Base
+    "Candle", "MarketSnapshot"
+]

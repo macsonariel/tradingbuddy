@@ -41,23 +41,18 @@
 │   │   │
 │   │   └── /lessons/
 │   │       │
-│   │       ├── /intro-to-trading/            # Course: Introduction to Trading
-│   │       │   ├── /what-is-trading/
-│   │       │   │   └── 01-main.html
-│   │       │   ├── /market-types/
-│   │       │   │   ├── 01-forex.html
-│   │       │   │   ├── 02-stocks.html
-│   │       │   │   └── 03-crypto.html
-│   │       │   ├── /trading-terminology/
-│   │       │   │   ├── 01-basic-terms.html
-│   │       │   │   └── 02-order-types.html
-│   │       │   ├── /retail-vs-institutional/
-│   │       │   │   └── 01-main.html
-│   │       │   ├── /brokers-exchanges/
-│   │       │   │   └── 01-main.html
-│   │       │   ├── /choosing-broker/
-│   │       │   │   └── 01-main.html
-│   │       │   ├── /demo-accounts/
+│   │       ├── /introduction-to-trading/     # Course: Introduction to Trading
+│   │       │   ├── /lessons/
+│   │       │   │   ├── /chapter_1/           # What is Trading (4 lessons)
+│   │       │   │   ├── /chapter_2/           # Understanding Crypto Markets (5 lessons)
+│   │       │   │   ├── /chapter_3/           # Trading Mindset (4 lessons)
+│   │       │   │   ├── /chapter_4/           # Risk Management (5 lessons)
+│   │       │   │   └── /chapter_5/           # Getting Started (5 lessons)
+│   │       │   ├── /quizzes/                 # Section quizzes
+│   │       │   ├── /sections/                # Section overview pages
+│   │       │   ├── /components/              # Interactive calculators
+│   │       │   ├── /assets/                  # Images, videos, downloads
+│   │       │   └── /styles/                  # Course-specific CSS
 │   │       │   │   └── 01-main.html
 │   │       │   └── /course-summary/
 │   │       │       └── 01-main.html

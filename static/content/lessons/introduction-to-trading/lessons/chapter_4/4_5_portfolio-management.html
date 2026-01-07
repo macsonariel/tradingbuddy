@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4.5 - Building a Risk Management Plan</title>
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-tertiary: #1a1a24;
+            --text-primary: #e4e4e7;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent-cyan: #22d3ee;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --accent-yellow: #eab308;
+            --accent-blue: #3b82f6;
+            --border-color: #27272a;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg-primary); color: var(--text-primary); line-height: 1.7; padding: 2rem; max-width: 900px; margin: 0 auto; }
+        .lesson-header { margin-bottom: 3rem; padding-bottom: 2rem; border-bottom: 1px solid var(--border-color); }
+        .lesson-number { color: var(--accent-blue); font-size: 0.9rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+        .lesson-title { font-size: 2.2rem; font-weight: 700; margin-bottom: 1rem; background: linear-gradient(135deg, var(--text-primary), var(--accent-blue)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .lesson-meta { display: flex; gap: 2rem; color: var(--text-muted); font-size: 0.9rem; }
+        h2 { font-size: 1.5rem; color: var(--text-primary); margin: 2.5rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-color); }
+        h3 { font-size: 1.2rem; color: var(--accent-blue); margin: 2rem 0 1rem; }
+        p { margin-bottom: 1.2rem; color: var(--text-secondary); }
+        .concept-box { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .concept-box.blue { border-left: 4px solid var(--accent-blue); }
+        .concept-box.green { border-left: 4px solid var(--accent-green); }
+        .concept-box h4 { color: var(--text-primary); font-size: 1.1rem; margin-bottom: 0.75rem; }
+        .key-point { background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(34, 211, 238, 0.1)); border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+        .key-point h4 { color: var(--accent-blue); margin-bottom: 0.75rem; }
+        ul, ol { margin: 1rem 0 1.5rem 1.5rem; color: var(--text-secondary); }
+        li { margin-bottom: 0.75rem; }
+        .warning-box { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .warning-box h4 { color: var(--accent-red); margin-bottom: 0.75rem; }
+        .pro-tip { background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .pro-tip h4 { color: var(--accent-green); margin-bottom: 0.75rem; }
+        
+        .plan-section {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+        }
+        .plan-section h4 {
+            color: var(--accent-cyan);
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        .plan-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin: 0.5rem 0;
+        }
+        .plan-label { color: var(--text-secondary); }
+        .plan-value { color: var(--accent-green); font-weight: 600; font-family: 'Monaco', monospace; }
+        
+        .rule-card {
+            background: var(--bg-tertiary);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+            border-left: 4px solid var(--accent-yellow);
+        }
+        .rule-card h4 { color: var(--accent-yellow); margin-bottom: 0.75rem; }
+        
+        .checklist {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+        }
+        .checklist h4 { color: var(--text-primary); margin-bottom: 1rem; }
+        .checklist-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+            padding: 0.75rem 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .checklist-item:last-child { border-bottom: none; }
+        .checkbox {
+            width: 20px;
+            height: 20px;
+            border: 2px solid var(--accent-green);
+            border-radius: 4px;
+            flex-shrink: 0;
+            margin-top: 2px;
+        }
+        
+        .template-box {
+            background: var(--bg-tertiary);
+            border: 2px solid var(--accent-blue);
+            border-radius: 12px;
+            padding: 2rem;
+            margin: 2rem 0;
+        }
+        .template-box h3 { color: var(--accent-blue); margin-bottom: 1.5rem; text-align: center; }
+        
+        .summary-box { background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary)); border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem; margin-top: 3rem; }
+        .summary-box h3 { color: var(--text-primary); margin-bottom: 1rem; }
+        .next-lesson { display: flex; justify-content: space-between; align-items: center; margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--border-color); }
+        .next-lesson a { color: var(--accent-blue); text-decoration: none; }
+    </style>
+</head>
+<body>
+    <article>
+        <header class="lesson-header">
+            <div class="lesson-number">Section 4 • Lesson 5</div>
+            <h1 class="lesson-title">Building a Risk Management Plan</h1>
+            <p style="color: var(--text-secondary); font-size: 1.1rem; margin-bottom: 1rem;">Putting It All Together Into a System</p>
+            <div class="lesson-meta">
+                <span>📚 10 min read</span>
+                <span>📊 Beginner</span>
+                <span>🎯 Practical Application</span>
+            </div>
+        </header>
+
+        <section>
+            <p>You've learned the individual components of risk management: position sizing, stop losses, take profits, and risk-to-reward ratios. Now it's time to combine them into a complete, written <strong>Risk Management Plan</strong>—a set of rules you'll follow on every single trade.</p>
+            <p>A written plan removes emotion from decision-making. When you're in the heat of a trade, you won't have to think—you'll just follow your rules.</p>
+        </section>
+
+        <section>
+            <h2>Why You Need a Written Plan</h2>
+            <ul>
+                <li><strong>Removes emotional decisions:</strong> Rules are decided in advance, not in the moment</li>
+                <li><strong>Creates consistency:</strong> Every trade follows the same risk parameters</li>
+                <li><strong>Enables review:</strong> You can evaluate if you followed your plan</li>
+                <li><strong>Builds discipline:</strong> Breaking rules becomes obvious and measurable</li>
+                <li><strong>Survives bad days:</strong> When emotions run high, the plan keeps you safe</li>
+            </ul>
+            <div class="key-point">
+                <h4>💡 The Professional Standard</h4>
+                <p>Every professional trader and fund manager operates with a written risk management policy. It's not optional—it's the foundation that makes everything else possible. Your plan doesn't need to be complex, but it does need to exist and be followed.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>Core Components of Your Plan</h2>
+            
+            <div class="plan-section">
+                <h4>📊 1. Per-Trade Risk Rules</h4>
+                <div class="plan-item">
+                    <span class="plan-label">Maximum risk per trade</span>
+                    <span class="plan-value">1% of account</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">Minimum R:R ratio</span>
+                    <span class="plan-value">1:1.5</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">Stop loss requirement</span>
+                    <span class="plan-value">Always (no mental stops)</span>
+                </div>
+            </div>
+            
+            <div class="plan-section">
+                <h4>📈 2. Portfolio Risk Rules</h4>
+                <div class="plan-item">
+                    <span class="plan-label">Maximum open positions</span>
+                    <span class="plan-value">5 trades</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">Maximum total risk exposure</span>
+                    <span class="plan-value">5% of account</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">Correlated position limit</span>
+                    <span class="plan-value">2 similar trades max</span>
+                </div>
+            </div>
+            
+            <div class="plan-section">
+                <h4>🛑 3. Daily/Weekly Loss Limits</h4>
+                <div class="plan-item">
+                    <span class="plan-label">Daily loss limit</span>
+                    <span class="plan-value">3% (stop trading for day)</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">Weekly loss limit</span>
+                    <span class="plan-value">6% (stop trading for week)</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">Monthly loss limit</span>
+                    <span class="plan-value">10% (review entire strategy)</span>
+                </div>
+            </div>
+            
+            <div class="plan-section">
+                <h4>🔄 4. Recovery Rules</h4>
+                <div class="plan-item">
+                    <span class="plan-label">After hitting daily limit</span>
+                    <span class="plan-value">No trading until next day</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">After 5 consecutive losses</span>
+                    <span class="plan-value">Reduce size to 0.5%</span>
+                </div>
+                <div class="plan-item">
+                    <span class="plan-label">Return to normal sizing</span>
+                    <span class="plan-value">After 2 winning trades</span>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Circuit Breakers: Automatic Stops</h2>
+            <p><strong>Circuit breakers</strong> are automatic rules that force you to stop trading when things go wrong. They protect you from yourself during losing streaks when emotions are most likely to take over.</p>
+            
+            <div class="rule-card">
+                <h4>🚨 Daily Circuit Breaker</h4>
+                <p>If I lose 3% of my account in a single day, I stop trading for the rest of the day. No exceptions. I close my trading platform and do something else.</p>
+            </div>
+            
+            <div class="rule-card">
+                <h4>🚨 Consecutive Loss Circuit Breaker</h4>
+                <p>If I have 3 losing trades in a row, I take a 30-minute break before my next trade. If I have 5 losses in a row, I'm done for the day.</p>
+            </div>
+            
+            <div class="rule-card">
+                <h4>🚨 Emotional Circuit Breaker</h4>
+                <p>If I notice I'm angry, frustrated, or desperate to "make it back," I stop trading immediately. Emotions and trading don't mix.</p>
+            </div>
+            
+            <div class="warning-box">
+                <h4>⚠️ Why Circuit Breakers Matter</h4>
+                <p>Most catastrophic trading losses happen after a string of smaller losses, when traders try to "get even." Circuit breakers prevent a bad day from becoming a disaster. They're not admitting defeat—they're protecting your capital to trade another day.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>Pre-Trade Checklist</h2>
+            <p>Before entering any trade, run through this checklist:</p>
+            
+            <div class="checklist">
+                <h4>✅ Entry Checklist</h4>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>I have identified my exact entry price</span>
+                </div>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>I have set my stop loss at an invalidation point</span>
+                </div>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>I have set my take profit target</span>
+                </div>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>My R:R ratio is at least 1:1.5</span>
+                </div>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>I have calculated position size (risking only 1%)</span>
+                </div>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>This trade fits within my total portfolio risk limit</span>
+                </div>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>I am not over my daily loss limit</span>
+                </div>
+                <div class="checklist-item">
+                    <div class="checkbox"></div>
+                    <span>I am emotionally calm and thinking clearly</span>
+                </div>
+            </div>
+            
+            <p>If you can't check every box, don't take the trade. It's that simple.</p>
+        </section>
+
+        <section>
+            <h2>Sample Risk Management Plan Template</h2>
+            
+            <div class="template-box">
+                <h3>📋 My Risk Management Plan</h3>
+                
+                <div class="plan-section" style="margin: 1.5rem 0;">
+                    <h4>Per-Trade Rules</h4>
+                    <p style="color: var(--text-secondary);">• Maximum risk per trade: ___% of account<br>
+                    • Minimum R:R ratio: 1:___<br>
+                    • Stop loss: Always required (hard stop, not mental)<br>
+                    • Position sizing method: Fixed percentage</p>
+                </div>
+                
+                <div class="plan-section" style="margin: 1.5rem 0;">
+                    <h4>Portfolio Rules</h4>
+                    <p style="color: var(--text-secondary);">• Maximum open positions: ___<br>
+                    • Maximum total exposure: ___% of account<br>
+                    • Correlated trades: Maximum ___ in same sector/asset</p>
+                </div>
+                
+                <div class="plan-section" style="margin: 1.5rem 0;">
+                    <h4>Loss Limits (Circuit Breakers)</h4>
+                    <p style="color: var(--text-secondary);">• Daily loss limit: ___% → Stop trading for day<br>
+                    • Weekly loss limit: ___% → Stop trading for week<br>
+                    • Consecutive losses: ___ losses → Take break / reduce size</p>
+                </div>
+                
+                <div class="plan-section" style="margin: 1.5rem 0;">
+                    <h4>My Commitment</h4>
+                    <p style="color: var(--text-secondary);">I commit to following this plan on every trade. I understand that breaking these rules puts my trading capital at risk. I will review my adherence to this plan weekly.</p>
+                    <p style="color: var(--text-muted); margin-top: 1rem;">Signed: _______________ Date: _______________</p>
+                </div>
+            </div>
+            
+            <div class="pro-tip">
+                <h4>💡 Make It Real</h4>
+                <p>Print your risk management plan and keep it next to your trading setup. Some traders tape it to their monitor. Having it visible serves as a constant reminder and makes violations obvious. Digital versions work too—just make sure it's always accessible.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>Weekly Risk Review</h2>
+            <p>At the end of each week, review your risk management performance:</p>
+            <ol>
+                <li><strong>Did I follow my position sizing rules?</strong> Check every trade.</li>
+                <li><strong>Did I honor my stop losses?</strong> Any moved or ignored?</li>
+                <li><strong>Did I respect my daily/weekly limits?</strong> Any circuit breakers triggered?</li>
+                <li><strong>What was my actual R:R on completed trades?</strong> Compare to planned R:R.</li>
+                <li><strong>Did emotions influence any decisions?</strong> Note patterns.</li>
+            </ol>
+            <p>This review helps you identify where you're strong and where you need more discipline. Over time, following your plan becomes automatic.</p>
+        </section>
+
+        <section>
+            <h2>Adapting Your Plan</h2>
+            <p>Your risk management plan isn't set in stone. As you gain experience, you may adjust:</p>
+            <ul>
+                <li><strong>Risk percentage:</strong> Start at 0.5-1%, possibly increase to 1-2% after consistent profitability</li>
+                <li><strong>Loss limits:</strong> Adjust based on your strategy's typical drawdowns</li>
+                <li><strong>Position limits:</strong> May change as account grows or strategy evolves</li>
+            </ul>
+            <div class="warning-box">
+                <h4>⚠️ Change Slowly</h4>
+                <p>Never increase risk in response to losses ("I need bigger wins to recover"). Only adjust your plan during calm review periods, not in the heat of trading. Document why you're changing and evaluate the results over at least 20-30 trades.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>Practical Exercise</h2>
+            <div class="concept-box blue">
+                <h4>📝 Create Your Risk Management Plan</h4>
+                <ol style="margin-top: 0.75rem;">
+                    <li>Copy the template above into a document</li>
+                    <li>Fill in your specific values based on your account size and risk tolerance</li>
+                    <li>Print it or save it somewhere you'll see it before every trade</li>
+                    <li>Commit to following it for at least 30 trades before making any changes</li>
+                    <li>Create a simple spreadsheet to track your adherence</li>
+                </ol>
+                <p style="margin-top: 1rem; color: var(--text-muted);">This is your homework before you start trading. Don't skip it—it's more important than learning any strategy.</p>
+            </div>
+        </section>
+
+        <section class="summary-box">
+            <h3>📋 Key Takeaways</h3>
+            <ul>
+                <li><strong>Write your plan down:</strong> A plan in your head isn't a plan—it's a vague intention</li>
+                <li><strong>Include all components:</strong> Per-trade risk, portfolio risk, loss limits, recovery rules</li>
+                <li><strong>Use circuit breakers:</strong> Automatic rules that stop you before small losses become big ones</li>
+                <li><strong>Pre-trade checklist:</strong> Every trade must pass all criteria before entry</li>
+                <li><strong>Weekly review:</strong> Evaluate your adherence to the plan, not just your P&L</li>
+                <li><strong>Adjust slowly:</strong> Only change your plan during calm review periods, not during trading</li>
+                <li><strong>Make it visible:</strong> Keep your plan where you can see it while trading</li>
+            </ul>
+        </section>
+
+        <nav class="next-lesson">
+            <a href="#">← Previous: Risk-to-Reward Ratios</a>
+            <a href="#">Next: Section 4 Quiz →</a>
+        </nav>
+    </article>
+</body>
+</html>

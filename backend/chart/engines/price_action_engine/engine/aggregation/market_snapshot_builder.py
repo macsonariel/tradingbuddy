@@ -10,6 +10,9 @@ from .structure_aggregator import StructureAggregator
 from .liquidity_aggregator import LiquidityAggregator
 from .range_aggregator import RangeAggregator
 
+# Import event tracker from core
+from backend.chart.engines.core.trackers import collect_recent_events
+
 
 class MarketSnapshotBuilder:
     """Build final market snapshot.
@@ -35,7 +38,8 @@ class MarketSnapshotBuilder:
         liquidity_pools: List[LiquidityPool],
         sweeps: List[LiquiditySweep],
         fvgs: List[FairValueGap],
-        volatility_state: str = "normal"
+        volatility_state: str = "normal",
+        current_index: Optional[int] = None
     ) -> MarketSnapshot:
         """Build complete market snapshot."""
         # Get active range
@@ -44,6 +48,16 @@ class MarketSnapshotBuilder:
         
         # Determine value zone
         value_zone = self._determine_value_zone(current_price, active_range)
+        
+        # Collect recent events ("What just happened?")
+        recent_events = collect_recent_events(
+            structure_breaks=structure_breaks,
+            character_changes=None,  # PA engine doesn't have separate CHoCH list
+            sweeps=sweeps,
+            fvgs=fvgs,
+            max_events=10,
+            current_index=current_index
+        )
         
         return MarketSnapshot(
             symbol=symbol,
@@ -58,6 +72,7 @@ class MarketSnapshotBuilder:
             liquidity_pools=liquidity_pools,
             recent_sweeps=self.liquidity_agg.get_recent_sweeps(sweeps),
             fair_value_gaps=fvgs,
+            recent_events=recent_events,
             in_range=in_range,
             value_zone=value_zone,
             volatility_state=volatility_state

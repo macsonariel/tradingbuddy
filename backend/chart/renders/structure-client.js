@@ -168,7 +168,7 @@ function normalizeTimestampClient(ts) {
 function animateEnter(selection, delay = 0) {
     // Store reference to ensure visibility after animation
     const node = selection.node();
-    
+
     return selection
         .attr('opacity', 0)
         .transition()
@@ -176,11 +176,11 @@ function animateEnter(selection, delay = 0) {
         .delay(delay)
         .ease(d3.easeQuadOut)
         .attr('opacity', 1)
-        .on('end', function() {
+        .on('end', function () {
             // Ensure opacity is set after transition completes
             d3.select(this).attr('opacity', 1);
         })
-        .on('interrupt', function() {
+        .on('interrupt', function () {
             // If transition is interrupted, still show the element
             d3.select(this).attr('opacity', 1);
         });
@@ -198,10 +198,10 @@ function animateStaggered(selection, baseDelay = 0) {
         .delay((d, i) => baseDelay + i * CLIENT_ANIMATION.stagger)
         .ease(d3.easeQuadOut)
         .attr('opacity', 1)
-        .on('end', function() {
+        .on('end', function () {
             d3.select(this).attr('opacity', 1);
         })
-        .on('interrupt', function() {
+        .on('interrupt', function () {
             d3.select(this).attr('opacity', 1);
         });
 }
@@ -210,21 +210,21 @@ function animateStaggered(selection, baseDelay = 0) {
  * Update existing phase positions and sizes during pan/zoom
  */
 function updateExistingPhases(phasesLayer, xScale, yScale) {
-    phasesLayer.selectAll('.client-phase-group').each(function() {
+    phasesLayer.selectAll('.client-phase-group').each(function () {
         const phaseGroup = d3.select(this);
         const rect = phaseGroup.select('.client-phase-rect');
-        
+
         // Get stored data attributes
         const startMs = parseFloat(rect.attr('data-start-ms'));
         const endMs = parseFloat(rect.attr('data-end-ms'));
         const storedHigh = parseFloat(rect.attr('data-high'));
         const storedLow = parseFloat(rect.attr('data-low'));
-        
+
         // Calculate new positions using stored price range
         const x0 = xScale(new Date(startMs));
         const x1 = xScale(new Date(endMs));
         const width = Math.max(1, x1 - x0);
-        
+
         let yTop, yBottom, height;
         if (!isNaN(storedHigh) && !isNaN(storedLow)) {
             // Use stored price range for consistent height
@@ -238,23 +238,23 @@ function updateExistingPhases(phasesLayer, xScale, yScale) {
             yBottom = yScale(yDomain[0]);
             height = Math.abs(yBottom - yTop);
         }
-        
+
         // Update rectangle position and size
         rect.attr('x', x0)
             .attr('y', yTop)
             .attr('width', width)
             .attr('height', height);
-        
+
         // Update label positions if they exist
         const labelBg = phaseGroup.select('.client-phase-label-bg');
         const labelText = phaseGroup.select('.client-phase-label');
-        
+
         if (!labelBg.empty() && !labelText.empty()) {
             const labelPadding = { y: 6 };
             const textWidth = parseFloat(labelBg.attr('width')) || 0;
             const labelX = x0 + (width / 2); // Center horizontally
             const labelY = yTop + labelPadding.y + 12;
-            
+
             // Check if there's still enough space for label
             if (width > 60 && height > 20) {
                 labelBg.attr('x', labelX - (textWidth / 2)).attr('y', labelY - 14).style('display', null);
@@ -281,12 +281,12 @@ function getPriceRangeForPhase(chartData, startMs, endMs) {
 
     for (let i = 0; i < chartData.x.length; i++) {
         const candleTime = normalizeTimestampClient(chartData.x[i]);
-        
+
         if (candleTime >= startMs && candleTime <= endMs) {
             foundCandles = true;
             const high = chartData.high[i];
             const low = chartData.low[i];
-            
+
             if (typeof high === 'number' && high > maxPrice) maxPrice = high;
             if (typeof low === 'number' && low < minPrice) minPrice = low;
         }
@@ -299,7 +299,7 @@ function getPriceRangeForPhase(chartData, startMs, endMs) {
     // Add small padding (2% of range) to make the highlight slightly larger than candles
     const range = maxPrice - minPrice;
     const padding = range * 0.02;
-    
+
     return {
         high: maxPrice + padding,
         low: minPrice - padding
@@ -365,7 +365,7 @@ function renderPhasesClient(group, phases, timeframe, xScale, yScale, chartData)
             const lastCandleMs = (chartData && chartData.x && chartData.x.length)
                 ? normalizeTimestampClient(chartData.x[chartData.x.length - 1])
                 : NaN;
-            
+
             if (phase.is_active && !isNaN(lastCandleMs)) {
                 endMs = lastCandleMs;
             } else {
@@ -376,7 +376,7 @@ function renderPhasesClient(group, phases, timeframe, xScale, yScale, chartData)
         // Calculate price bounds - always use chart data for accurate candle coverage
         let yTop, yBottom, height;
         let actualHigh, actualLow;  // Store the actual price values for data attributes
-        
+
         const priceRange = getPriceRangeForPhase(chartData, startMs, endMs);
         if (priceRange) {
             actualHigh = priceRange.high;
@@ -513,7 +513,7 @@ function renderStructureEventLabelsClient(group, events, xScale, yScale) {
         if (isNaN(x) || isNaN(y)) return;
 
         const isBullish = event.direction === 'bullish';
-        
+
         let color, label;
         if (type === 'CHoCH') {
             color = isBullish ? CLIENT_COLORS.choch.bullish : CLIENT_COLORS.choch.bearish;
@@ -607,7 +607,7 @@ function renderSwingZigZagClient(group, swings, xScale, yScale) {
 
     // First, create ALL elements immediately (so they exist for pan/zoom updates)
     // Then animate them for visual effect
-    
+
     // Create all line segments first
     for (let i = 0; i < pathPoints.length - 1; i++) {
         const p1 = pathPoints[i];
@@ -677,7 +677,7 @@ function renderSwingZigZagClient(group, swings, xScale, yScale) {
     // Now animate the elements (optional visual polish)
     // This animation can be safely interrupted without losing elements
     const animationId = ++currentAnimationId;
-    
+
     // Animate lines with stagger
     zigzagGroup.selectAll('.client-zigzag-line')
         .attr('opacity', 0)
@@ -690,7 +690,7 @@ function renderSwingZigZagClient(group, swings, xScale, yScale) {
     // Animate points with stagger after lines
     const lineCount = pathPoints.length - 1;
     const pointsDelay = lineCount * 30 + 100;
-    
+
     zigzagGroup.selectAll('.client-swing-point-group')
         .attr('opacity', 0)
         .transition()
@@ -730,30 +730,30 @@ function findAlignedLTFCandle(swing, htfTimeframe, chartData) {
 
     const htfTimestampMs = normalizeTimestampClient(swing.timestamp);
     const htfDuration = getHTFCandleDurationMs(htfTimeframe);
-    
+
     // HTF timestamp is the candle OPEN time, so search forward from there
     const htfStartMs = htfTimestampMs;
     const htfEndMs = htfTimestampMs + htfDuration;
-    
+
     const isHigh = swing.type === 'high' || swing.type === 'HH' || swing.type === 'LH';
     const targetPrice = swing.price;
     const priceTolerance = targetPrice * 0.0005; // 0.05% tolerance for float comparison
-    
+
     let bestMatch = null;
     let bestMatchIndex = -1;
     let closestPriceDiff = Infinity;
-    
+
     // Search LTF candles within the HTF candle's time range
     for (let i = 0; i < chartData.x.length; i++) {
         const candleTimeMs = normalizeTimestampClient(chartData.x[i]);
-        
+
         // Check if candle is within HTF period
         // Allow small buffer before for edge cases
         const buffer = htfDuration * 0.1; // 10% buffer before HTF start
         if (candleTimeMs >= htfStartMs - buffer && candleTimeMs < htfEndMs) {
             const candlePrice = isHigh ? chartData.high[i] : chartData.low[i];
             const priceDiff = Math.abs(candlePrice - targetPrice);
-            
+
             // Check if this candle's high/low matches the swing price closely
             if (priceDiff <= priceTolerance) {
                 // Found close match - use the one closest to target price
@@ -765,34 +765,34 @@ function findAlignedLTFCandle(swing, htfTimeframe, chartData) {
             }
         }
     }
-    
+
     // If no exact match, find the candle with the most extreme price in the HTF period
     if (!bestMatch) {
         let extremePrice = isHigh ? -Infinity : Infinity;
         let extremeIndex = -1;
-        
+
         for (let i = 0; i < chartData.x.length; i++) {
             const candleTimeMs = normalizeTimestampClient(chartData.x[i]);
-            
+
             // Search within HTF candle period
             if (candleTimeMs >= htfStartMs && candleTimeMs < htfEndMs) {
                 const candlePrice = isHigh ? chartData.high[i] : chartData.low[i];
-                
+
                 if (isHigh ? candlePrice > extremePrice : candlePrice < extremePrice) {
                     extremePrice = candlePrice;
                     extremeIndex = i;
                 }
             }
         }
-        
+
         if (extremeIndex >= 0) {
-            bestMatch = { 
-                timestamp: normalizeTimestampClient(chartData.x[extremeIndex]), 
+            bestMatch = {
+                timestamp: normalizeTimestampClient(chartData.x[extremeIndex]),
                 price: targetPrice // Keep original swing price for y-position
             };
         }
     }
-    
+
     return bestMatch;
 }
 
@@ -813,7 +813,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
     sortedSwings.forEach((swing) => {
         let timestampMs = normalizeTimestampClient(swing.timestamp);
         let price = swing.price;
-        
+
         // Try to find the aligned LTF candle for this HTF swing
         if (chartData && chartData.x && chartData.x.length > 0) {
             const aligned = findAlignedLTFCandle(swing, htfTimeframe, chartData);
@@ -822,7 +822,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
                 // Keep original price for accurate y-position
             }
         }
-        
+
         const x = xScale(new Date(timestampMs));
         const y = yScale(price);
         if (!isNaN(x) && !isNaN(y)) {
@@ -834,7 +834,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
 
     // Create gradient and glow definitions
     const defs = htfGroup.append('defs');
-    
+
     // Purple gradient
     const gradient = defs.append('linearGradient')
         .attr('id', 'htf-purple-gradient')
@@ -842,22 +842,22 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
         .attr('y1', '0%')
         .attr('x2', '100%')
         .attr('y2', '0%');
-    
+
     gradient.append('stop')
         .attr('offset', '0%')
         .attr('stop-color', '#8b5cf6')
         .attr('stop-opacity', 0.8);
-    
+
     gradient.append('stop')
         .attr('offset', '50%')
         .attr('stop-color', '#a855f7')
         .attr('stop-opacity', 1);
-    
+
     gradient.append('stop')
         .attr('offset', '100%')
         .attr('stop-color', '#8b5cf6')
         .attr('stop-opacity', 0.8);
-    
+
     // Glow filter
     const filter = defs.append('filter')
         .attr('id', 'htf-glow')
@@ -865,11 +865,11 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
         .attr('y', '-50%')
         .attr('width', '200%')
         .attr('height', '200%');
-    
+
     filter.append('feGaussianBlur')
         .attr('stdDeviation', '2')
         .attr('result', 'coloredBlur');
-    
+
     const feMerge = filter.append('feMerge');
     feMerge.append('feMergeNode').attr('in', 'coloredBlur');
     feMerge.append('feMergeNode').attr('in', 'SourceGraphic');
@@ -896,7 +896,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
     pathPoints.forEach((point, index) => {
         const swing = point.swing;
         const isHigh = swing.type === 'high' || swing.type === 'HH' || swing.type === 'LH';
-        
+
         // Determine swing label (full text: Higher High, Lower Low, etc.)
         let swingLabel = '';
         let abbreviation = '';
@@ -907,7 +907,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
             if (index > 0) {
                 const prevSwing = pathPoints[index - 1].swing;
                 const prevIsHigh = prevSwing.type === 'high' || prevSwing.type === 'HH' || prevSwing.type === 'LH';
-                
+
                 if (isHigh) {
                     // Current is high - compare with previous high
                     const prevHighPrice = prevIsHigh ? prevSwing.price : (index > 1 ? pathPoints[index - 2].swing.price : swing.price);
@@ -921,7 +921,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
                 abbreviation = isHigh ? 'H' : 'L';
             }
         }
-        
+
         // Convert abbreviation to full text
         const labelMap = {
             'HH': 'Higher High',
@@ -932,7 +932,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
             'L': 'Low'
         };
         swingLabel = labelMap[abbreviation] || abbreviation;
-        
+
         // Create a group for the swing point (circle + label)
         const swingGroup = htfGroup.append('g')
             .attr('class', 'client-htf-swing-group')
@@ -941,7 +941,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
             .attr('data-label', swingLabel)
             .attr('data-abbrev', abbreviation)
             .attr('data-type', isHigh ? 'high' : 'low');
-        
+
         // Circle at swing point
         swingGroup.append('circle')
             .attr('class', 'client-htf-circle')
@@ -953,7 +953,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
             .attr('stroke-width', 1)
             .attr('filter', 'url(#htf-glow)')
             .attr('opacity', 0.8);
-        
+
         // Label for swing type (initially hidden, shown when price hits)
         const labelY = isHigh ? point.y - 12 : point.y + 18;
         swingGroup.append('text')
@@ -968,7 +968,7 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
             .attr('opacity', 0)  // Hidden by default
             .text(swingLabel);
     });
-    
+
     // Return pathPoints for orchestrator to use in animation
     return pathPoints;
 }
@@ -980,23 +980,23 @@ function renderHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
  */
 function checkSwingPointHits(currentPrice, tolerance = 0.001) {
     if (typeof d3 === 'undefined') return;
-    
+
     const swingGroups = d3.selectAll('.client-htf-swing-group');
-    
-    swingGroups.each(function() {
+
+    swingGroups.each(function () {
         const group = d3.select(this);
         const swingPrice = parseFloat(group.attr('data-price'));
         const swingLabel = group.attr('data-label');
         const swingType = group.attr('data-type');
-        
+
         if (!swingPrice || isNaN(swingPrice)) return;
-        
+
         const priceDiff = Math.abs(currentPrice - swingPrice) / swingPrice;
         const isHit = priceDiff <= tolerance;
-        
+
         const circle = group.select('.client-htf-circle');
         const label = group.select('.client-htf-label');
-        
+
         if (isHit) {
             // Price hit this swing point - light it up!
             circle
@@ -1007,7 +1007,7 @@ function checkSwingPointHits(currentPrice, tolerance = 0.001) {
                 .attr('stroke', swingType === 'high' ? '#16a34a' : '#dc2626')
                 .attr('stroke-width', 2)
                 .attr('opacity', 1);
-            
+
             // Show the label with animation
             label
                 .transition()
@@ -1024,7 +1024,7 @@ function checkSwingPointHits(currentPrice, tolerance = 0.001) {
                 .attr('stroke', '#8b5cf6')
                 .attr('stroke-width', 1)
                 .attr('opacity', 0.8);
-            
+
             label
                 .transition()
                 .duration(200)
@@ -1040,16 +1040,16 @@ function checkSwingPointHits(currentPrice, tolerance = 0.001) {
  */
 function lightUpSwingPoint(index, showLabel = true) {
     if (typeof d3 === 'undefined') return;
-    
+
     const swingGroups = d3.selectAll('.client-htf-swing-group');
     const targetGroup = d3.select(swingGroups.nodes()[index]);
-    
+
     if (targetGroup.empty()) return;
-    
+
     const swingType = targetGroup.attr('data-type');
     const circle = targetGroup.select('.client-htf-circle');
     const label = targetGroup.select('.client-htf-label');
-    
+
     // Pulse animation for the circle
     circle
         .transition()
@@ -1063,7 +1063,7 @@ function lightUpSwingPoint(index, showLabel = true) {
         .duration(300)
         .attr('r', 6)
         .attr('stroke-width', 2);
-    
+
     if (showLabel) {
         label
             .transition()
@@ -1079,7 +1079,7 @@ function lightUpSwingPoint(index, showLabel = true) {
  */
 function resetAllSwingPoints() {
     if (typeof d3 === 'undefined') return;
-    
+
     d3.selectAll('.client-htf-circle')
         .transition()
         .duration(200)
@@ -1088,7 +1088,7 @@ function resetAllSwingPoints() {
         .attr('stroke', '#8b5cf6')
         .attr('stroke-width', 1)
         .attr('opacity', 0.8);
-    
+
     d3.selectAll('.client-htf-label')
         .transition()
         .duration(200)
@@ -1245,7 +1245,7 @@ function renderUniversalStructureClient(pipelineData, chartData, overlay, xScale
             count: tfPhases.length
         }))
     });
-    
+
     console.log('[Structure Client] Render config:', {
         showHTFSwings,
         selectedTimeframe,
@@ -1362,7 +1362,7 @@ function updatePhaseRectanglesClient(overlay, phases, xScale, yScale, chartData)
         }
         return;
     }
-    
+
     updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale, chartData);
 }
 
@@ -1381,21 +1381,21 @@ function updatePhaseRectsInLayer(phasesLayer, phases, xScale, yScale, chartData)
         ? normalizeTimestampClient(chartData.x[chartData.x.length - 1])
         : NaN;
 
-    phasesLayer.selectAll('.client-phase-group').each(function(d, i) {
+    phasesLayer.selectAll('.client-phase-group').each(function (d, i) {
         const phase = phases[i];
         if (!phase) return;
 
         const phaseGroup = d3.select(this);
         const rect = phaseGroup.select('.client-phase-rect');
-        
+
         if (rect.empty()) return;
-        
+
         const startMs = normalizeTimestampClient(phase.start_timestamp);
         if (isNaN(startMs)) return;
 
         // Check if this is an active phase that should extend to chart edge
         const isActive = rect.attr('data-is-active') === 'true' || phase.is_active;
-        
+
         let endMs;
         if (isActive) {
             // Active phases should end at the last known candle (so they align exactly)
@@ -1496,10 +1496,10 @@ function updateSwingZigZagClient(group, swings, xScale, yScale) {
     });
 
     // Update line segments - set final positions immediately
-    zigzagGroup.selectAll('.client-zigzag-line').each(function() {
+    zigzagGroup.selectAll('.client-zigzag-line').each(function () {
         const line = d3.select(this);
         const index = parseInt(line.attr('data-index'), 10);
-        
+
         if (!isNaN(index) && index < pathPoints.length - 1) {
             // Recalculate positions based on new scales
             const p1 = pathPoints[index];
@@ -1517,22 +1517,22 @@ function updateSwingZigZagClient(group, swings, xScale, yScale) {
     });
 
     // Update swing point groups
-    zigzagGroup.selectAll('.client-swing-point-group').each(function() {
+    zigzagGroup.selectAll('.client-swing-point-group').each(function () {
         const pointGroup = d3.select(this);
         const index = parseInt(pointGroup.attr('data-index'), 10);
-        
+
         if (!isNaN(index) && pathPoints[index]) {
             const point = pathPoints[index];
             const isHigh = point.swing.type === 'high';
             const labelOffset = isHigh ? -14 : 14;
-            
+
             // Update circle position
             pointGroup.select('.client-swing-circle')
                 .attr('cx', point.x)
                 .attr('cy', point.y)
                 .attr('data-x', point.x)
                 .attr('data-y', point.y);
-            
+
             // Update label position
             pointGroup.select('.client-swing-label')
                 .attr('x', point.x)
@@ -1540,7 +1540,7 @@ function updateSwingZigZagClient(group, swings, xScale, yScale) {
                 .attr('data-x', point.x)
                 .attr('data-y', point.y)
                 .attr('data-offset', labelOffset);
-            
+
             // Make sure it's visible
             pointGroup.attr('opacity', 1);
         }
@@ -1566,7 +1566,7 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
     sortedSwings.forEach((swing) => {
         let timestampMs = normalizeTimestampClient(swing.timestamp);
         let price = swing.price;
-        
+
         // Align to LTF candle where swing actually occurred
         if (chartData && chartData.x && chartData.x.length > 0) {
             const aligned = findAlignedLTFCandle(swing, htfTimeframe, chartData);
@@ -1574,7 +1574,7 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
                 timestampMs = aligned.timestamp;
             }
         }
-        
+
         const x = xScale(new Date(timestampMs));
         const y = yScale(price);
         if (!isNaN(x) && !isNaN(y)) {
@@ -1583,10 +1583,10 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
     });
 
     // Update HTF line segments by data-index attribute
-    htfGroup.selectAll('.client-htf-line').each(function() {
+    htfGroup.selectAll('.client-htf-line').each(function () {
         const line = d3.select(this);
         const index = parseInt(line.attr('data-index'), 10);
-        
+
         if (!isNaN(index) && index < pathPoints.length - 1) {
             line.attr('x1', pathPoints[index].x)
                 .attr('y1', pathPoints[index].y)
@@ -1596,19 +1596,19 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
     });
 
     // Update HTF swing groups (circle + label) by data-index attribute
-    htfGroup.selectAll('.client-htf-swing-group').each(function() {
+    htfGroup.selectAll('.client-htf-swing-group').each(function () {
         const swingGroup = d3.select(this);
         const index = parseInt(swingGroup.attr('data-index'), 10);
-        
+
         if (!isNaN(index) && pathPoints[index]) {
             const point = pathPoints[index];
             const isHigh = point.swing.type === 'high' || point.swing.type === 'HH' || point.swing.type === 'LH';
-            
+
             // Update circle position
             swingGroup.select('.client-htf-circle')
                 .attr('cx', point.x)
                 .attr('cy', point.y);
-            
+
             // Update label position (use same offset as render: -12 for high, +18 for low)
             const labelY = isHigh ? point.y - 12 : point.y + 18;
             swingGroup.select('.client-htf-label')
@@ -1621,26 +1621,26 @@ function updateHTFZigZagClient(group, htfSwings, xScale, yScale, htfTimeframe = 
     const extensionLine = htfGroup.select('.client-htf-extension-line');
     if (!extensionLine.empty() && pathPoints.length > 0 && chartData && chartData.x && chartData.x.length > 0) {
         const lastPoint = pathPoints[pathPoints.length - 1];
-        
+
         // Get current candle position
         const currentCandleIndex = chartData.x.length - 1;
         const currentTime = normalizeTimestampClient(chartData.x[currentCandleIndex]);
         const currentPrice = chartData.close[currentCandleIndex];
         const currentX = xScale(new Date(currentTime));
         const currentY = yScale(currentPrice);
-        
+
         if (!isNaN(currentX) && !isNaN(currentY)) {
             extensionLine
                 .attr('x1', lastPoint.x)
                 .attr('y1', lastPoint.y)
                 .attr('x2', currentX)
                 .attr('y2', currentY);
-            
+
             // Update current price marker
             htfGroup.select('.client-htf-current-marker')
                 .attr('cx', currentX)
                 .attr('cy', currentY);
-            
+
             // Update "NOW" label
             htfGroup.select('.client-htf-current-label')
                 .attr('x', currentX)
@@ -1676,7 +1676,7 @@ function updateStructureEventLabelsClient(group, events, xScale, yScale) {
     }
 
     const selected = Array.from(byTrigger.values());
-    
+
     // Create a map of timestamp to event for efficient lookup
     const eventsByTimestamp = new Map();
     selected.forEach((event, index) => {
@@ -1686,13 +1686,13 @@ function updateStructureEventLabelsClient(group, events, xScale, yScale) {
         }
     });
 
-    eventsGroup.selectAll('.client-event').each(function() {
+    eventsGroup.selectAll('.client-event').each(function () {
         const elem = d3.select(this);
-        
+
         // Try to get timestamp from data attribute
         const dataTs = elem.attr('data-timestamp');
         let event = null;
-        
+
         if (dataTs) {
             const tsMs = parseInt(dataTs, 10);
             const match = eventsByTimestamp.get(tsMs);
@@ -1700,7 +1700,7 @@ function updateStructureEventLabelsClient(group, events, xScale, yScale) {
                 event = match.event;
             }
         }
-        
+
         // Fallback to index-based matching
         if (!event) {
             const dataIndex = parseInt(elem.attr('data-index'), 10);
@@ -1708,7 +1708,7 @@ function updateStructureEventLabelsClient(group, events, xScale, yScale) {
                 event = selected[dataIndex];
             }
         }
-        
+
         if (!event) return;
 
         const tsMs = normalizeTimestampClient(event.timestamp);
@@ -1738,7 +1738,7 @@ function updateKeyLevelsClient(group, keyLevels, xScale, yScale) {
     const xStart = Math.min(xRange[0], xRange[1]);
     const xEnd = Math.max(xRange[0], xRange[1]);
 
-    levelsGroup.selectAll('.client-key-level').each(function(d, i) {
+    levelsGroup.selectAll('.client-key-level').each(function (d, i) {
         const level = keyLevels[i];
         if (!level) return;
 
@@ -1757,11 +1757,11 @@ function updateKeyLevelsClient(group, keyLevels, xScale, yScale) {
         if (!isHTF) {
             const labelX = xEnd - 8;
             const priceText = level.price.toFixed(2);
-            
+
             levelGroup.select('rect')
                 .attr('x', labelX - priceText.length * 6 - 6)
                 .attr('y', y - 10);
-            
+
             levelGroup.select('text')
                 .attr('x', labelX)
                 .attr('y', y + 4);
@@ -1776,7 +1776,7 @@ function updateKeyLevelsClient(group, keyLevels, xScale, yScale) {
 function cancelStructureAnimations() {
     // Increment to stop any ongoing sequential animations
     currentAnimationId++;
-    
+
     // Interrupt all transitions and make elements visible
     if (typeof d3 !== 'undefined') {
         d3.selectAll('.client-zigzag-group *').interrupt();
@@ -1795,10 +1795,10 @@ if (typeof window !== 'undefined') {
     window.disableAllStructureDrawings = disableAllStructureDrawings;
     window.enableStructureDrawings = enableStructureDrawings;
     window.getStructureDrawConfig = getStructureDrawConfig;
-    
+
     // Animation control
     window.cancelStructureAnimations = cancelStructureAnimations;
-    
+
     // Render functions
     window.renderUniversalStructureClient = renderUniversalStructureClient;
     window.updateUniversalStructureClient = updateUniversalStructureClient;
@@ -1813,7 +1813,7 @@ if (typeof window !== 'undefined') {
     window.renderKeyLevelsClient = renderKeyLevelsClient;
     window.updateKeyLevelsClient = updateKeyLevelsClient;
     window.getHTFForTimeframeClient = getHTFForTimeframeClient;
-    
+
     // Swing point interaction functions
     window.checkSwingPointHits = checkSwingPointHits;
     window.lightUpSwingPoint = lightUpSwingPoint;

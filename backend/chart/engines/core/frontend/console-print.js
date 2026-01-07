@@ -758,11 +758,10 @@ const ConsolePrint = (function () {
 %c  ConsolePrint.narrative()      %c- Core human-friendly narrative
 %c  ConsolePrint.paNarrative()    %c- PA human-friendly narrative
 %c  ConsolePrint.smcNarrative()   %c- SMC human-friendly narrative
-%c  ConsolePrint.importance()     %c- 🆕 8-Layer Pipeline with Importance Scoring
 %c  ConsolePrint.all()            %c- All analyses
 
 %c  Optional parameters:
-%c  ConsolePrint.importance('BTCUSDT', '1h', 100)
+%c  ConsolePrint.smcNarrative('BTCUSDT', '1h', 100)
         `,
             'font-weight: bold; font-size: 14px; color: #3b82f6',
             'color: #22c55e', 'color: #94a3b8',
@@ -771,7 +770,6 @@ const ConsolePrint = (function () {
             'color: #22c55e', 'color: #94a3b8',
             'color: #22c55e', 'color: #94a3b8',
             'color: #22c55e', 'color: #94a3b8',
-            'color: #8b5cf6', 'color: #94a3b8',
             'color: #22c55e', 'color: #94a3b8',
             'color: #f59e0b',
             'color: #94a3b8'
@@ -928,147 +926,6 @@ const ConsolePrint = (function () {
         }
     }
 
-    /**
-     * Print 8-Layer Pipeline Analysis with Importance Scoring
-     */
-    async function printImportance(symbol, timeframe, periods) {
-        const params = { ...getChartParams(), ...(symbol && { symbol }), ...(timeframe && { timeframe }), ...(periods && { periods }) };
-
-        console.log('\n');
-        console.log('%c═══════════════════════════════════════════════════════════════════════', 'color: #8b5cf6');
-        console.log('%c            🎯 8-LAYER PIPELINE - IMPORTANCE SCORING                   ', 'font-size: 16px; font-weight: bold; color: #8b5cf6; background: #1e293b; padding: 4px;');
-        console.log('%c═══════════════════════════════════════════════════════════════════════', 'color: #8b5cf6');
-
-        try {
-            const response = await fetch(`/api/core/analyze-v2?symbol=${params.symbol}&timeframe=${params.timeframe}&periods=${params.periods}`);
-            const result = await response.json();
-            const data = result.data;
-
-            if (!data) {
-                console.error('❌ No data returned from API');
-                return null;
-            }
-
-            // Market State (Layer 5)
-            console.log('%c\n🔮 MARKET STATE', 'font-weight: bold; color: #f59e0b');
-            const state = data.state;
-            const stateEmoji = state.market_state === 'STRUCTURE_SHIFT' ? '⚡' :
-                state.market_state === 'PULLBACK' ? '↩️' :
-                    state.market_state === 'CONTINUATION' ? '➡️' :
-                        state.market_state === 'RANGING' ? '↔️' : '❓';
-            const biasEmoji = state.market_bias === 'BULLISH' ? '🟢' :
-                state.market_bias === 'BEARISH' ? '🔴' : '⚪';
-
-            console.log(`   ${stateEmoji} State:      ${state.market_state}`);
-            console.log(`   ${biasEmoji} Bias:       ${state.market_bias}`);
-            console.log(`   📊 Phase:      ${state.market_phase}`);
-            console.log(`   🎯 Confidence: ${(state.confidence * 100).toFixed(0)}%`);
-            console.log(`   💬 Reason:     ${state.reason}`);
-
-            // Structure Skeleton (Layer 1)
-            console.log('%c\n🦴 STRUCTURE SKELETON', 'font-weight: bold; color: #22c55e');
-            const skeleton = data.skeleton;
-            if (skeleton) {
-                console.log(`   External High:     ${skeleton.external_high?.toLocaleString() || 'N/A'}`);
-                console.log(`   External Low:      ${skeleton.external_low?.toLocaleString() || 'N/A'}`);
-                console.log(`   Structural Bias:   ${skeleton.structural_bias?.toUpperCase()}`);
-                console.log(`   Range Size:        ${skeleton.range_size?.toLocaleString()}`);
-                console.log(`   Equilibrium:       ${skeleton.equilibrium?.toLocaleString()}`);
-                console.log(`   Premium Zone:      ${skeleton.premium_zone?.[0]?.toLocaleString()} - ${skeleton.premium_zone?.[1]?.toLocaleString()}`);
-                console.log(`   Discount Zone:     ${skeleton.discount_zone?.[0]?.toLocaleString()} - ${skeleton.discount_zone?.[1]?.toLocaleString()}`);
-            }
-
-            // Current Section (Layer 2)
-            if (data.current_section) {
-                console.log('%c\n📑 CURRENT SECTION', 'font-weight: bold; color: #3b82f6');
-                const section = data.current_section;
-                console.log(`   Type:      ${section.section_type?.toUpperCase()}`);
-                console.log(`   Direction: ${section.direction?.toUpperCase()}`);
-                console.log(`   Momentum:  ${section.momentum}`);
-                console.log(`   Length:    ${section.length} candles`);
-                console.log(`   Start:     ${section.start_event}`);
-                console.log(`   End:       ${section.end_event}`);
-            }
-
-            // Summary Stats
-            console.log('%c\n📊 FILTERING SUMMARY', 'font-weight: bold; color: #14b8a6');
-            const summary = data.summary;
-            const filterRate = ((summary.excluded_elements / summary.total_elements) * 100).toFixed(0);
-            console.log(`   Total Detected:    ${summary.total_elements}`);
-            console.log(`   ✅ Included:        ${summary.included_elements}`);
-            console.log(`   ❌ Filtered Out:    ${summary.excluded_elements} (${filterRate}% reduction)`);
-
-            // Important Elements (Layer 6-8)
-            console.log('%c\n⭐ IMPORTANT ELEMENTS (Ranked by Score)', 'font-weight: bold; color: #ec4899');
-            const elements = data.important_elements || [];
-
-            if (elements.length === 0) {
-                console.log('   No elements passed importance threshold');
-            } else {
-                // Group by visual priority
-                const critical = elements.filter(e => e.visual?.priority === 'critical');
-                const high = elements.filter(e => e.visual?.priority === 'high');
-                const medium = elements.filter(e => e.visual?.priority === 'medium');
-                const low = elements.filter(e => e.visual?.priority === 'low');
-
-                if (critical.length > 0) {
-                    console.log('\n   🔥 CRITICAL:');
-                    critical.forEach(e => {
-                        console.log(`      [${e.importance_score.toFixed(1)}] ${e.type}`);
-                        console.log(`           ${e.explanation}`);
-                    });
-                }
-
-                if (high.length > 0) {
-                    console.log('\n   ⚡ HIGH:');
-                    high.forEach(e => {
-                        console.log(`      [${e.importance_score.toFixed(1)}] ${e.type}`);
-                        console.log(`           ${e.explanation}`);
-                    });
-                }
-
-                if (medium.length > 0) {
-                    console.log('\n   📌 MEDIUM:');
-                    medium.forEach(e => {
-                        console.log(`      [${e.importance_score.toFixed(1)}] ${e.type}`);
-                        console.log(`           ${e.explanation}`);
-                    });
-                }
-
-                if (low.length > 0) {
-                    console.log('\n   📎 LOW:');
-                    low.forEach(e => {
-                        console.log(`      [${e.importance_score.toFixed(1)}] ${e.type} - ${e.explanation}`);
-                    });
-                }
-            }
-
-            // Score Breakdown (for first element)
-            if (elements.length > 0) {
-                console.log('%c\n📊 SCORE BREAKDOWN (Top Element)', 'font-weight: bold; color: #a855f7');
-                const top = elements[0];
-                console.log(`   Element:              ${top.type}`);
-                console.log(`   Final Score:          ${top.importance_score}`);
-                console.log(`   Lifecycle:            ${top.lifecycle}`);
-                if (top.dimensions) {
-                    console.log(`   Structural Relevance: ${top.dimensions.structural_relevance} (40%)`);
-                    console.log(`   Recency:              ${top.dimensions.recency} (25%)`);
-                    console.log(`   Validation:           ${top.dimensions.validation} (20%)`);
-                    console.log(`   Proximity:            ${top.dimensions.proximity} (15%)`);
-                }
-            }
-
-            console.log('%c\n═══════════════════════════════════════════════════════════════════════', 'color: #8b5cf6');
-            console.log('%c💡 Tip: Only elements that can be explained in one sentence are shown!', 'color: #94a3b8; font-style: italic');
-
-            return data;
-        } catch (error) {
-            console.error('❌ Error fetching importance data:', error);
-            console.log('%c💡 Tip: Make sure the /api/core/analyze-v2 endpoint exists', 'color: #f59e0b');
-            return null;
-        }
-    }
-
     // Public API
     return {
         core: printCore,
@@ -1077,7 +934,6 @@ const ConsolePrint = (function () {
         narrative: printNarrative,
         paNarrative: printPANarrative,
         smcNarrative: printSMCNarrative,
-        importance: printImportance,
         all: printAll,
         help: help
     };
@@ -1085,4 +941,3 @@ const ConsolePrint = (function () {
 
 // Log availability on load
 console.log('%c✅ ConsolePrint loaded! Type ConsolePrint.help() for usage.', 'color: #22c55e; font-weight: bold');
-

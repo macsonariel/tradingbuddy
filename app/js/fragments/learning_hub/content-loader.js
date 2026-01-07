@@ -8,7 +8,7 @@
  * Handles loading static HTML content for lessons
  * 
  * Content is stored at: /static/content/lessons/{courseSlug}/{lessonSlug}/{partFile}
- * Example: /static/content/lessons/intro-to-trading/market-types/01-forex.html
+ * Example: /static/content/lessons/introduction-to-trading/lessons/chapter_1/1_1_defining-trading.html
  */
 
 const ContentLoader = (function() {

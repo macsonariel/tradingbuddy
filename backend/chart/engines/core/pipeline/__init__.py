@@ -1,49 +1,205 @@
-"""Core Pipeline Package.
+"""Core Pipeline - Orchestrates all detection stages.
 
-Provides the 8-layer analysis pipeline:
-1. Structure Skeleton
-2. Structural Sections
-3. Internal Structure
-4. Events
-5. Market State
-6. Importance Scoring
-7. Interpretation
-8. Visualization
+This module provides the core analysis pipeline that runs all
+detectors and produces a MarketSnapshot containing all detected facts.
 """
-from backend.chart.engines.core.pipeline.pipeline import (
-    Pipeline,
-    AnalysisResult,
-    run_pipeline,
-    run_legacy_pipeline,
+from typing import List
+from dataclasses import dataclass
+
+from backend.chart.engines.core.schemas import (
+    Candle, MarketSnapshot, SwingPoint, StructureBreak, CharacterChange,
+    Leg, ProtectedLevel, PriceRange, LiquidityPool, LiquiditySweep, FairValueGap
 )
-from backend.chart.engines.core.pipeline.skeleton import (
-    StructureSkeleton,
-    build_skeleton,
+from backend.chart.engines.core.detectors import (
+    detect_swings, score_swings, classify_swings,
+    detect_structure_events, detect_legs, track_levels,
+    detect_liquidity, detect_fvgs, detect_ranges,
 )
-from backend.chart.engines.core.pipeline.sections import (
-    StructuralSection,
-    SectionType,
-    segment_by_structure,
-    get_current_section,
-    get_section_by_index,
-)
+from backend.chart.engines.core.trackers import collect_recent_events
+from backend.chart.engines.core.analyzers import analyze_actionable, analyze_market
 
 
-__all__ = [
-    # Pipeline
-    "Pipeline",
-    "AnalysisResult",
-    "run_pipeline",
-    "run_legacy_pipeline",
+class Pipeline:
+    """Core analysis pipeline.
     
-    # Skeleton
-    "StructureSkeleton",
-    "build_skeleton",
+    Runs all detection stages in the correct order and produces
+    a complete MarketSnapshot.
     
-    # Sections
-    "StructuralSection",
-    "SectionType",
-    "segment_by_structure",
-    "get_current_section",
-    "get_section_by_index",
-]
+    Stage Order:
+    1. Swings (no dependencies)
+    2. Structure (depends on swings)  
+    3. Levels (depends on swings, structure)
+    4. Legs (depends on swings)
+    5. Liquidity (depends on swings)
+    6. FVGs (no dependencies)
+    7. Ranges (no dependencies)
+    8. Recent Events (depends on structure, sweeps, fvgs)
+    9. Actionable Context (depends on all levels + bias)
+    """
+    
+    def run(
+        self,
+        candles: List[Candle],
+        symbol: str,
+        timeframe: str
+    ) -> MarketSnapshot:
+        """Run the full analysis pipeline.
+        
+        Args:
+            candles: Input candle data
+            symbol: Trading symbol (e.g., "BTCUSDT")
+            timeframe: Timeframe string (e.g., "1h")
+            
+        Returns:
+            MarketSnapshot with all detected elements
+        """
+        if not candles:
+            return MarketSnapshot(
+                symbol=symbol,
+                timeframe=timeframe,
+                timestamp=0,
+                current_price=0.0
+            )
+        
+        # Get current price and timestamp
+        current_price = candles[-1].close
+        timestamp = candles[-1].timestamp
+        current_index = len(candles) - 1
+        
+        # Stage 1: Swings
+        swings = detect_swings(candles, timeframe)
+        swings = score_swings(candles, swings)
+        swings = classify_swings(swings)
+        
+        # Stage 2: Structure (depends on swings)
+        structure_breaks, character_changes = detect_structure_events(
+            candles, swings, timeframe
+        )
+        
+        # Stage 3: Levels (depends on swings, structure)
+        protected_levels = track_levels(
+            swings, structure_breaks, candles, timeframe
+        )
+        
+        # Stage 4: Legs (depends on swings)
+        legs = detect_legs(candles, swings, timeframe)
+        
+        # Stage 5: Liquidity (depends on swings)
+        liquidity_pools, sweeps = detect_liquidity(candles, swings, timeframe)
+        
+        # Stage 6: FVGs (no dependencies)
+        fvgs = detect_fvgs(candles, timeframe)
+        
+        # Stage 7: Ranges (no dependencies)
+        ranges = detect_ranges(candles, timeframe)
+        
+        # Find external swings (highest/lowest significance)
+        external_high = None
+        external_low = None
+        external_swings = [s for s in swings if s.degree == "external"]
+        if external_swings:
+            highs = [s for s in external_swings if s.kind == "high"]
+            lows = [s for s in external_swings if s.kind == "low"]
+            if highs:
+                external_high = max(highs, key=lambda s: s.price)
+            if lows:
+                external_low = min(lows, key=lambda s: s.price)
+        
+        # Determine bias from recent structure
+        bias = self._determine_bias(structure_breaks, character_changes)
+        
+        # Stage 8: Collect recent events ("What just happened?")
+        recent_events = collect_recent_events(
+            structure_breaks=structure_breaks,
+            character_changes=character_changes,
+            sweeps=sweeps,
+            fvgs=fvgs,
+            max_events=10,
+            current_index=current_index
+        )
+        
+        # Stage 9: Actionable context ("What matters now?")
+        actionable = analyze_actionable(
+            current_price=current_price,
+            bias=bias,
+            structure_breaks=structure_breaks,
+            character_changes=character_changes,
+            protected_levels=protected_levels,
+            fair_value_gaps=fvgs,
+            liquidity_pools=liquidity_pools
+        )
+        
+        # Build snapshot first (needed for Stage 10)
+        snapshot = MarketSnapshot(
+            symbol=symbol,
+            timeframe=timeframe,
+            timestamp=timestamp,
+            current_price=current_price,
+            swings=swings,
+            external_high=external_high,
+            external_low=external_low,
+            structure_breaks=structure_breaks,
+            character_changes=character_changes,
+            legs=legs,
+            protected_levels=protected_levels,
+            ranges=ranges,
+            liquidity_pools=liquidity_pools,
+            recent_sweeps=sweeps,
+            fair_value_gaps=fvgs,
+            bias=bias,
+            recent_events=recent_events,
+            actionable=actionable
+        )
+        
+        # Stage 10: Market analysis (Q1-Q9 answers)
+        analysis = analyze_market(snapshot)
+        snapshot.analysis = analysis
+        
+        return snapshot
+    
+    def _determine_bias(
+        self,
+        structure_breaks: List[StructureBreak],
+        character_changes: List[CharacterChange]
+    ) -> str:
+        """Determine market bias from structure events."""
+        # Character changes take precedence (reversals)
+        if character_changes:
+            latest_cc = character_changes[-1]
+            return "bullish" if latest_cc.direction == "up" else "bearish"
+        
+        # Otherwise use structure breaks
+        if structure_breaks:
+            # Count recent breaks
+            recent = structure_breaks[-5:]  # Last 5
+            bullish = sum(1 for sb in recent if sb.direction == "up")
+            bearish = sum(1 for sb in recent if sb.direction == "down")
+            
+            if bullish > bearish:
+                return "bullish"
+            elif bearish > bullish:
+                return "bearish"
+        
+        return "neutral"
+
+
+def run_pipeline(
+    candles: List[Candle],
+    symbol: str,
+    timeframe: str
+) -> MarketSnapshot:
+    """Functional API for running the core pipeline.
+    
+    Args:
+        candles: Input candle data
+        symbol: Trading symbol
+        timeframe: Timeframe string
+        
+    Returns:
+        MarketSnapshot with all detected elements
+    """
+    pipeline = Pipeline()
+    return pipeline.run(candles, symbol, timeframe)
+
+
+__all__ = ["Pipeline", "run_pipeline"]

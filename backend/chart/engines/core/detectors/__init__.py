@@ -19,6 +19,13 @@ from .level_tracker import LevelTracker, track_levels
 from .liquidity_detector import LiquidityDetector, detect_liquidity
 from .fvg_detector import FVGDetector, detect_fvgs
 from .range_detector import RangeDetector, detect_ranges
+from .zone_detector import (
+    SupplyDemandDetector, detect_supply_demand_zones,
+    update_zone_status, ZoneDetectorConfig
+)
+from .pattern_detector import (
+    CandlestickPatternDetector, detect_patterns, PatternDetectorConfig
+)
 
 __all__ = [
     # Swings
@@ -37,4 +44,9 @@ __all__ = [
     "FVGDetector", "detect_fvgs",
     # Ranges
     "RangeDetector", "detect_ranges",
+    # Supply/Demand Zones
+    "SupplyDemandDetector", "detect_supply_demand_zones",
+    "update_zone_status", "ZoneDetectorConfig",
+    # Candlestick Patterns
+    "CandlestickPatternDetector", "detect_patterns", "PatternDetectorConfig",
 ]

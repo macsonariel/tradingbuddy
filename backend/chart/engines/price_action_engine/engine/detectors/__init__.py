@@ -23,6 +23,10 @@ from .liquidity import (
     LiquiditySweepDetector, SweepDetectorConfig, detect_liquidity_sweeps,
 )
 from .imbalance import FVGDetector, FVGDetectorConfig, detect_fvgs
+from .zones import (
+    SupplyDemandDetector, detect_supply_demand_zones,
+    update_zone_status, ZoneDetectorConfig,
+)
 
 __all__ = [
     # Swings
@@ -41,4 +45,7 @@ __all__ = [
     "LiquiditySweepDetector", "SweepDetectorConfig", "detect_liquidity_sweeps",
     # Imbalance
     "FVGDetector", "FVGDetectorConfig", "detect_fvgs",
+    # Supply/Demand Zones
+    "SupplyDemandDetector", "detect_supply_demand_zones",
+    "update_zone_status", "ZoneDetectorConfig",
 ]

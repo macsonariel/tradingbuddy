@@ -67,7 +67,7 @@ export async function initCourseViewer() {
 
 function parseUrlParams() {
     const params = new URLSearchParams(window.location.search);
-    state.courseId = params.get('course') || 'intro-to-trading';
+    state.courseId = params.get('course') || 'introduction-to-trading';
     state.lessonSlug = params.get('lesson');
     console.log('[CourseViewer] URL params - course:', state.courseId, 'lesson:', state.lessonSlug);
 }
@@ -107,42 +107,235 @@ async function loadCourseData() {
 }
 
 function getMockCourseData(courseId) {
-    // Mock data matching our simplified seed structure
+    // Mock data matching our seed structure - 5 sections, 22 lessons
     const courses = {
-        'intro-to-trading': {
-            id: 'intro-to-trading',
+        'introduction-to-trading': {
+            id: 'introduction-to-trading',
             title: 'Introduction to Trading',
-            description: 'Learn the fundamentals of trading from the ground up.',
+            description: 'Master the fundamentals of trading cryptocurrency markets.',
             category: 'fundamentals',
             level: 'beginner',
-            duration: '15 min',
+            duration: '2 hours',
             sections: [
+                // Section 1: What is Trading (4 lessons)
+                {
+                    slug: 'what-is-trading',
+                    title: 'What is Trading?',
+                    lessons: [
+                        {
+                            slug: '1-1-defining-trading',
+                            title: 'Defining Trading',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_1/1_1_defining-trading.html',
+                            completed: false
+                        },
+                        {
+                            slug: '1-2-why-people-trade',
+                            title: 'Why People Trade',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_1/1_2_why-people-trade.html',
+                            completed: false
+                        },
+                        {
+                            slug: '1-3-types-of-markets',
+                            title: 'Types of Markets',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_1/1_3_types-of-markets.html',
+                            completed: false
+                        },
+                        {
+                            slug: '1-4-trading-styles-timeframes',
+                            title: 'Trading Styles & Timeframes',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_1/1_4_trading-styles-timeframes.html',
+                            hasQuiz: true,
+                            completed: false
+                        }
+                    ]
+                },
+                // Section 2: Understanding Crypto Markets (5 lessons)
+                {
+                    slug: 'understanding-crypto-markets',
+                    title: 'Understanding Crypto Markets',
+                    lessons: [
+                        {
+                            slug: '2-1-cryptocurrency-basics',
+                            title: 'Cryptocurrency Basics',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_2/2_1_cryptocurrency-basics.html',
+                            completed: false
+                        },
+                        {
+                            slug: '2-2-how-crypto-markets-work',
+                            title: 'How Crypto Markets Work',
+                            duration: '7 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_2/2_2_how-crypto-markets-work.html',
+                            completed: false
+                        },
+                        {
+                            slug: '2-3-spot-vs-derivatives',
+                            title: 'Spot vs Derivatives',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_2/2_3_spot-vs-derivatives.html',
+                            completed: false
+                        },
+                        {
+                            slug: '2-4-intro-perpetual-futures',
+                            title: 'Intro to Perpetual Futures',
+                            duration: '7 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_2/2_4_intro-perpetual-futures.html',
+                            completed: false
+                        },
+                        {
+                            slug: '2-5-leverage-and-margin',
+                            title: 'Leverage and Margin',
+                            duration: '8 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_2/2_5_leverage-and-margin.html',
+                            hasQuiz: true,
+                            completed: false
+                        }
+                    ]
+                },
+                // Section 3: Trading Mindset (4 lessons)
+                {
+                    slug: 'trading-mindset',
+                    title: 'Trading Mindset',
+                    lessons: [
+                        {
+                            slug: '3-1-common-trading-mistakes',
+                            title: 'Common Trading Mistakes',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_3/3_1_common-trading-mistakes.html',
+                            completed: false
+                        },
+                        {
+                            slug: '3-2-learning-journey',
+                            title: 'The Learning Journey',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_3/3_2_learning-journey.html',
+                            completed: false
+                        },
+                        {
+                            slug: '3-3-dealing-with-emotions',
+                            title: 'Dealing With Emotions',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_3/3_3_dealing-with-emotions.html',
+                            completed: false
+                        },
+                        {
+                            slug: '3-4-developing-good-habits',
+                            title: 'Developing Good Habits',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_3/3_4_developing-good-habits.html',
+                            hasQuiz: true,
+                            completed: false
+                        }
+                    ]
+                },
+                // Section 4: Risk Management (5 lessons)
+                {
+                    slug: 'risk-management',
+                    title: 'Risk Management',
+                    lessons: [
+                        {
+                            slug: '4-1-why-risk-management-matters',
+                            title: 'Why Risk Management Matters',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_4/4_1_why-risk-management-matters.html',
+                            completed: false
+                        },
+                        {
+                            slug: '4-2-position-sizing',
+                            title: 'Position Sizing',
+                            duration: '7 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_4/4_2_position-sizing.html',
+                            completed: false
+                        },
+                        {
+                            slug: '4-3-stop-losses',
+                            title: 'Stop Losses',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_4/4_3_stop-losses.html',
+                            completed: false
+                        },
+                        {
+                            slug: '4-4-risk-reward-ratios',
+                            title: 'Risk/Reward Ratios',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_4/4_4_risk-reward-ratios.html',
+                            completed: false
+                        },
+                        {
+                            slug: '4-5-portfolio-management',
+                            title: 'Portfolio Management',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_4/4_5_portfolio-management.html',
+                            hasQuiz: true,
+                            completed: false
+                        }
+                    ]
+                },
+                // Section 5: Getting Started (5 lessons)
                 {
                     slug: 'getting-started',
                     title: 'Getting Started',
                     lessons: [
                         {
-                            slug: 'what-is-trading',
-                            title: 'What is Trading?',
-                            duration: '5 min',
+                            slug: '5-1-choosing-trading-platform',
+                            title: 'Choosing a Trading Platform',
+                            duration: '6 min',
                             type: 'lesson',
-                            partCount: 1,
+                            contentFile: 'lessons/chapter_5/5_1_choosing-trading-platform.html',
                             completed: false
                         },
                         {
-                            slug: 'market-types',
-                            title: 'Understanding Market Types',
-                            duration: '5 min',
+                            slug: '5-2-platform-navigation',
+                            title: 'Platform Navigation',
+                            duration: '7 min',
                             type: 'lesson',
-                            partCount: 1,
+                            contentFile: 'lessons/chapter_5/5_2_platform-navigation.html',
                             completed: false
                         },
                         {
-                            slug: 'trading-terminology',
-                            title: 'Essential Trading Terminology',
+                            slug: '5-3-first-trade',
+                            title: 'Your First Trade',
+                            duration: '8 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_5/5_3_first-trade.html',
+                            completed: false
+                        },
+                        {
+                            slug: '5-4-understanding-trading-costs',
+                            title: 'Understanding Trading Costs',
                             duration: '5 min',
                             type: 'lesson',
-                            partCount: 1,
+                            contentFile: 'lessons/chapter_5/5_4_understanding-trading-costs.html',
+                            completed: false
+                        },
+                        {
+                            slug: '5-5-building-learning-plan',
+                            title: 'Building Your Learning Plan',
+                            duration: '5 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_5/5_5_building-learning-plan.html',
                             hasQuiz: true,
                             completed: false
                         }
@@ -412,8 +605,8 @@ async function loadLessonContent() {
     `;
     
     try {
-        // Build the content file path: {lessonSlug}/01-main.html
-        const contentFile = `${state.currentLesson.slug}/01-main.html`;
+        // Use contentFile from lesson data, or fallback to legacy path format
+        const contentFile = state.currentLesson.contentFile || `${state.currentLesson.slug}/01-main.html`;
         
         // Fetch content from static files
         const content = await ContentLoader.fetchLessonContent(

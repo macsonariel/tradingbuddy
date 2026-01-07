@@ -1,6 +1,6 @@
 """Snapshot - Complete market analysis snapshot."""
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Any, TYPE_CHECKING
 
 from .swing import SwingPoint
 from .structure import StructureBreak, CharacterChange
@@ -8,6 +8,10 @@ from .leg import Leg
 from .state import StructuralState
 from .liquidity import LiquidityPool, LiquiditySweep, FairValueGap
 from .range import PriceRange, ProtectedLevel
+
+if TYPE_CHECKING:
+    from .events import RecentEvent
+    from .actionable import ActionableContext
 
 
 @dataclass
@@ -51,6 +55,15 @@ class MarketSnapshot:
     structural_state: Optional[StructuralState] = None
     bias: str = "neutral"       # "bullish", "bearish", "neutral"
     
+    # Recent events - "What just happened?"
+    recent_events: List = field(default_factory=list)  # List[RecentEvent]
+    
+    # Actionable context - "What matters now?"
+    actionable: Optional[Any] = None  # ActionableContext
+    
+    # Market analysis - consolidated Q1-Q9 answers
+    analysis: Optional[Any] = None  # MarketAnalysis
+    
     @property
     def has_bullish_bias(self) -> bool:
         return self.bias == "bullish"
@@ -78,3 +91,26 @@ class MarketSnapshot:
     def unfilled_gaps(self) -> List[FairValueGap]:
         """Get unfilled FVGs."""
         return [g for g in self.fair_value_gaps if not g.filled]
+    
+    @property
+    def latest_event(self) -> Optional['RecentEvent']:
+        """Get the most recent significant event."""
+        if self.recent_events:
+            return self.recent_events[0]
+        return None
+    
+    @property
+    def what_just_happened(self) -> str:
+        """Get a description of what just happened."""
+        if self.recent_events:
+            return self.recent_events[0].description
+        return "No recent significant events"
+    
+    @property
+    def what_matters_now(self) -> str:
+        """Get the current thesis from actionable context."""
+        if self.actionable:
+            return self.actionable.current_thesis
+        return "No actionable context available"
+
+

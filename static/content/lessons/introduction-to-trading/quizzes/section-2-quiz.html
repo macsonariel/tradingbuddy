@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Section 2 Quiz: Understanding Financial Markets</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .quiz-container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 800px;
+            width: 100%;
+            padding: 40px;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .quiz-header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .quiz-header h1 {
+            color: #667eea;
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+
+        .quiz-header p {
+            color: #666;
+            font-size: 16px;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            margin-bottom: 30px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        .question-card {
+            display: none;
+            animation: slideIn 0.3s ease;
+        }
+
+        .question-card.active {
+            display: block;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .question-number {
+            color: #667eea;
+            font-weight: bold;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .question-text {
+            font-size: 20px;
+            color: #333;
+            margin-bottom: 25px;
+            line-height: 1.6;
+        }
+
+        .options {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .option {
+            padding: 18px 25px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: white;
+            font-size: 16px;
+        }
+
+        .option:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+            transform: translateX(5px);
+        }
+
+        .option.selected {
+            border-color: #667eea;
+            background: #f0f3ff;
+        }
+
+        .option.correct {
+            border-color: #10b981;
+            background: #d1fae5;
+        }
+
+        .option.incorrect {
+            border-color: #ef4444;
+            background: #fee2e2;
+        }
+
+        .option.disabled {
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+
+        .feedback {
+            margin-top: 20px;
+            padding: 20px;
+            border-radius: 12px;
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .feedback.show {
+            display: block;
+        }
+
+        .feedback.correct {
+            background: #d1fae5;
+            border: 2px solid #10b981;
+            color: #065f46;
+        }
+
+        .feedback.incorrect {
+            background: #fee2e2;
+            border: 2px solid #ef4444;
+            color: #991b1b;
+        }
+
+        .feedback-title {
+            font-weight: bold;
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .feedback-text {
+            line-height: 1.6;
+        }
+
+        .button-container {
+            display: flex;
+            gap: 15px;
+            margin-top: 30px;
+        }
+
+        .btn {
+            flex: 1;
+            padding: 15px 30px;
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-primary:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-secondary {
+            background: #e0e0e0;
+            color: #666;
+        }
+
+        .btn-secondary:hover {
+            background: #d0d0d0;
+        }
+
+        .results-container {
+            display: none;
+            text-align: center;
+        }
+
+        .results-container.show {
+            display: block;
+        }
+
+        .score-circle {
+            width: 200px;
+            height: 200px;
+            border-radius: 50%;
+            margin: 0 auto 30px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 48px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .score-circle.pass {
+            background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        }
+
+        .score-circle.fail {
+            background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+        }
+
+        .score-label {
+            font-size: 18px;
+            margin-top: 10px;
+        }
+
+        .results-message {
+            font-size: 24px;
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .results-details {
+            background: #f8f9ff;
+            padding: 25px;
+            border-radius: 12px;
+            margin: 25px 0;
+            text-align: left;
+        }
+
+        .detail-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 0;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .detail-row:last-child {
+            border-bottom: none;
+        }
+
+        .detail-label {
+            color: #666;
+            font-weight: 500;
+        }
+
+        .detail-value {
+            color: #333;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .quiz-container {
+                padding: 25px;
+            }
+
+            .quiz-header h1 {
+                font-size: 24px;
+            }
+
+            .question-text {
+                font-size: 18px;
+            }
+
+            .option {
+                padding: 15px 20px;
+                font-size: 14px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="quiz-container">
+        <div class="quiz-header">
+            <h1>Section 2 Quiz</h1>
+            <p>Understanding Financial Markets</p>
+        </div>
+
+        <div class="progress-bar">
+            <div class="progress-fill" id="progressFill"></div>
+        </div>
+
+        <div id="quizContent">
+            <!-- Questions will be dynamically inserted here -->
+        </div>
+
+        <div class="results-container" id="resultsContainer">
+            <div class="score-circle" id="scoreCircle">
+                <div>
+                    <span id="scorePercent">0</span>%
+                </div>
+                <div class="score-label">Your Score</div>
+            </div>
+            <div class="results-message" id="resultsMessage"></div>
+            <div class="results-details">
+                <div class="detail-row">
+                    <span class="detail-label">Questions Correct:</span>
+                    <span class="detail-value" id="correctCount">0</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Questions Incorrect:</span>
+                    <span class="detail-value" id="incorrectCount">0</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Total Questions:</span>
+                    <span class="detail-value" id="totalCount">0</span>
+                </div>
+                <div class="detail-row">
+                    <span class="detail-label">Passing Score:</span>
+                    <span class="detail-value">70%</span>
+                </div>
+            </div>
+            <div class="button-container">
+                <button class="btn btn-primary" onclick="location.reload()">Retake Quiz</button>
+                <button class="btn btn-secondary" onclick="reviewAnswers()">Review Answers</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const questions = [
+            {
+                question: "What is the bid-ask spread?",
+                options: [
+                    "The difference between the highest bid and lowest ask price",
+                    "The total volume available in the order book",
+                    "The fee charged by the broker for each trade",
+                    "The difference between opening and closing prices"
+                ],
+                correct: 0,
+                explanation: "The bid-ask spread is the gap between the highest price a buyer is willing to pay (bid) and the lowest price a seller is willing to accept (ask). This represents the cost of immediate execution and varies based on liquidity."
+            },
+            {
+                question: "What is the main difference between a market maker and a market taker?",
+                options: [
+                    "Market makers use technical analysis while takers use fundamental analysis",
+                    "Market makers add liquidity with limit orders; takers remove liquidity with market orders",
+                    "Market makers trade stocks while takers trade futures",
+                    "Market makers have larger accounts than takers"
+                ],
+                correct: 1,
+                explanation: "Market makers add liquidity to the order book by placing limit orders that wait to be filled, typically paying lower fees. Market takers remove liquidity by executing market orders immediately against existing orders, paying higher fees."
+            },
+            {
+                question: "Which factor does NOT directly affect liquidity?",
+                options: [
+                    "Trading volume",
+                    "Order book depth",
+                    "The trader's personal account size",
+                    "Bid-ask spread width"
+                ],
+                correct: 2,
+                explanation: "Liquidity is determined by market-wide factors: high trading volume, deep order books, and tight bid-ask spreads. An individual trader's account size doesn't affect market liquidity, though liquidity greatly affects the trader's execution quality."
+            },
+            {
+                question: "What is slippage in trading?",
+                options: [
+                    "The fees charged by the broker",
+                    "When your order executes at a different price than expected",
+                    "The daily change in market price",
+                    "The difference between entry and exit prices"
+                ],
+                correct: 1,
+                explanation: "Slippage occurs when your order executes at a worse price than you anticipated. It's common in fast-moving markets, with large orders, or in illiquid markets where your order 'eats through' multiple price levels."
+            },
+            {
+                question: "Which type of market participant typically has the largest impact on price movements?",
+                options: [
+                    "Retail traders",
+                    "Individual day traders",
+                    "Institutional investors",
+                    "High-frequency traders"
+                ],
+                correct: 2,
+                explanation: "Institutional investors (pension funds, mutual funds, endowments) manage billions of dollars and have the largest market impact. Their orders are so large they must accumulate/distribute slowly, often creating sustained trends."
+            },
+            {
+                question: "What does the VIX (Volatility Index) measure?",
+                options: [
+                    "The total trading volume in the stock market",
+                    "Expected volatility in the S&P 500 over the next 30 days",
+                    "The number of trades per day",
+                    "The average profit of retail traders"
+                ],
+                correct: 1,
+                explanation: "The VIX measures expected volatility in the S&P 500 over the next 30 days, derived from options prices. Known as the 'fear index,' high VIX (>25) indicates fear/uncertainty, while low VIX (<15) suggests complacency."
+            },
+            {
+                question: "Which economic indicator directly measures inflation?",
+                options: [
+                    "GDP (Gross Domestic Product)",
+                    "Unemployment Rate",
+                    "CPI (Consumer Price Index)",
+                    "PMI (Purchasing Managers Index)"
+                ],
+                correct: 2,
+                explanation: "The CPI (Consumer Price Index) measures the change in prices paid by consumers for goods and services, making it the primary indicator of inflation. High CPI readings often lead to central bank interest rate hikes."
+            },
+            {
+                question: "What typically happens during a 'flight to safety' in markets?",
+                options: [
+                    "All assets rise together",
+                    "Capital flows from risky assets into safe havens like bonds and gold",
+                    "Trading volume decreases to zero",
+                    "Only technology stocks rise"
+                ],
+                correct: 1,
+                explanation: "During crises, investors sell riskier assets (stocks, commodities) and buy safe havens (US Treasuries, gold, USD, JPY). This 'flight to safety' causes stock correlations to spike as everything falls together."
+            },
+            {
+                question: "What is the main difference between spot markets and derivatives markets?",
+                options: [
+                    "Spot markets are faster than derivatives markets",
+                    "Spot markets involve owning the actual asset; derivatives are contracts based on the asset",
+                    "Spot markets are only for stocks; derivatives are only for commodities",
+                    "Spot markets have no fees while derivatives do"
+                ],
+                correct: 1,
+                explanation: "In spot markets, you buy and own the actual asset (stocks, gold, currency). In derivatives markets, you trade contracts whose value is derived from an underlying asset, but you don't own the asset itself."
+            },
+            {
+                question: "What is a key characteristic of futures contracts?",
+                options: [
+                    "They never expire",
+                    "They have expiration dates and must be closed or rolled",
+                    "They can only be used for currencies",
+                    "They don't allow short selling"
+                ],
+                correct: 1,
+                explanation: "Futures contracts have specific expiration dates (monthly or quarterly). Before expiration, traders must either close the position or 'roll' it to the next contract. This distinguishes futures from spot positions which can be held indefinitely."
+            },
+            {
+                question: "What does 10x leverage mean?",
+                options: [
+                    "You can trade 10 different assets simultaneously",
+                    "You can control a $10,000 position with $1,000 of your capital",
+                    "You earn 10% profit on every trade",
+                    "You can trade 10 times per day"
+                ],
+                correct: 1,
+                explanation: "10x leverage means you can control a position 10 times larger than your capital. With $1,000, you control $10,000. The broker provides the remaining $9,000, but both profits AND losses are calculated on the full $10,000 position."
+            },
+            {
+                question: "What is margin in leveraged trading?",
+                options: [
+                    "The profit you make on each trade",
+                    "The collateral required to open and maintain a leveraged position",
+                    "The difference between bid and ask prices",
+                    "The fee charged by the broker"
+                ],
+                correct: 1,
+                explanation: "Margin is the collateral you must deposit to open and maintain a leveraged position. Initial margin is required to open the position, while maintenance margin is the minimum needed to keep it open before facing liquidation."
+            },
+            {
+                question: "If you use 20x leverage, what percentage move against you would result in liquidation?",
+                options: [
+                    "50% move",
+                    "20% move",
+                    "10% move",
+                    "5% move"
+                ],
+                correct: 3,
+                explanation: "With 20x leverage, a 5% price move against you equals 100% of your capital (5% × 20 = 100%). The liquidation formula is: Liquidation distance = 100% ÷ Leverage. So 100% ÷ 20 = 5%."
+            },
+            {
+                question: "What is the recommended leverage for beginner traders?",
+                options: [
+                    "1x-2x maximum",
+                    "10x-20x for faster profits",
+                    "50x to maximize opportunities",
+                    "100x to become profitable quickly"
+                ],
+                correct: 0,
+                explanation: "Beginners should use 1-2x leverage maximum. This provides a 50-100% price move buffer before liquidation, allowing time to learn without catastrophic losses. Most professional traders never exceed 5x leverage on average."
+            },
+            {
+                question: "According to the Pattern Day Trading (PDT) rule in the US, what is required to execute 4+ day trades within 5 business days?",
+                options: [
+                    "A special license from the SEC",
+                    "At least $25,000 minimum account balance",
+                    "Permission from your broker",
+                    "Completion of a trading course"
+                ],
+                correct: 1,
+                explanation: "The PDT rule requires traders executing 4+ day trades within 5 business days to maintain a $25,000 minimum balance in their margin account. This rule only applies to US stock trading; futures and forex are not subject to it."
+            }
+        ];
+
+        let currentQuestion = 0;
+        let score = 0;
+        let answeredQuestions = 0;
+        let userAnswers = [];
+
+        function initQuiz() {
+            renderQuestion();
+            updateProgress();
+        }
+
+        function renderQuestion() {
+            const quizContent = document.getElementById('quizContent');
+            const q = questions[currentQuestion];
+
+            const questionHTML = `
+                <div class="question-card active">
+                    <div class="question-number">Question ${currentQuestion + 1} of ${questions.length}</div>
+                    <div class="question-text">${q.question}</div>
+                    <div class="options" id="options">
+                        ${q.options.map((option, index) => `
+                            <div class="option" onclick="selectOption(${index})" data-index="${index}">
+                                ${option}
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div class="feedback" id="feedback"></div>
+                    <div class="button-container">
+                        ${currentQuestion > 0 ? '<button class="btn btn-secondary" onclick="previousQuestion()">Previous</button>' : ''}
+                        <button class="btn btn-primary" id="submitBtn" onclick="submitAnswer()" disabled>
+                            ${currentQuestion === questions.length - 1 ? 'Finish Quiz' : 'Next Question'}
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            quizContent.innerHTML = questionHTML;
+
+            // Restore previous answer if exists
+            if (userAnswers[currentQuestion] !== undefined) {
+                const options = document.querySelectorAll('.option');
+                options[userAnswers[currentQuestion]].classList.add('selected');
+                document.getElementById('submitBtn').disabled = false;
+            }
+        }
+
+        function selectOption(index) {
+            if (userAnswers[currentQuestion] !== undefined) return; // Already answered
+
+            const options = document.querySelectorAll('.option');
+            options.forEach(opt => opt.classList.remove('selected'));
+            options[index].classList.add('selected');
+
+            document.getElementById('submitBtn').disabled = false;
+        }
+
+        function submitAnswer() {
+            const selectedOption = document.querySelector('.option.selected');
+            if (!selectedOption) return;
+
+            const selectedIndex = parseInt(selectedOption.dataset.index);
+            const q = questions[currentQuestion];
+            const isCorrect = selectedIndex === q.correct;
+
+            // Store user answer
+            userAnswers[currentQuestion] = selectedIndex;
+
+            if (answeredQuestions <= currentQuestion) {
+                if (isCorrect) score++;
+                answeredQuestions++;
+            }
+
+            // Show feedback
+            const feedback = document.getElementById('feedback');
+            feedback.className = 'feedback show ' + (isCorrect ? 'correct' : 'incorrect');
+            feedback.innerHTML = `
+                <div class="feedback-title">${isCorrect ? '✅ Correct!' : '❌ Incorrect'}</div>
+                <div class="feedback-text">${q.explanation}</div>
+            `;
+
+            // Highlight correct/incorrect
+            const options = document.querySelectorAll('.option');
+            options.forEach((opt, idx) => {
+                opt.classList.add('disabled');
+                if (idx === q.correct) {
+                    opt.classList.add('correct');
+                } else if (idx === selectedIndex && !isCorrect) {
+                    opt.classList.add('incorrect');
+                }
+            });
+
+            // Update button
+            const submitBtn = document.getElementById('submitBtn');
+            submitBtn.textContent = currentQuestion === questions.length - 1 ? 'View Results' : 'Next Question';
+            submitBtn.onclick = () => {
+                if (currentQuestion === questions.length - 1) {
+                    showResults();
+                } else {
+                    nextQuestion();
+                }
+            };
+        }
+
+        function nextQuestion() {
+            if (currentQuestion < questions.length - 1) {
+                currentQuestion++;
+                renderQuestion();
+                updateProgress();
+            }
+        }
+
+        function previousQuestion() {
+            if (currentQuestion > 0) {
+                currentQuestion--;
+                renderQuestion();
+                updateProgress();
+            }
+        }
+
+        function updateProgress() {
+            const progress = ((currentQuestion + 1) / questions.length) * 100;
+            document.getElementById('progressFill').style.width = progress + '%';
+        }
+
+        function showResults() {
+            const percentage = Math.round((score / questions.length) * 100);
+            const passed = percentage >= 70;
+
+            document.getElementById('quizContent').style.display = 'none';
+            document.getElementById('resultsContainer').classList.add('show');
+
+            const scoreCircle = document.getElementById('scoreCircle');
+            scoreCircle.className = 'score-circle ' + (passed ? 'pass' : 'fail');
+            
+            document.getElementById('scorePercent').textContent = percentage;
+            document.getElementById('resultsMessage').textContent = passed 
+                ? '🎉 Congratulations! You passed!' 
+                : 'Keep learning! You can retake the quiz.';
+            
+            document.getElementById('correctCount').textContent = score + ' / ' + questions.length;
+            document.getElementById('incorrectCount').textContent = (questions.length - score) + ' / ' + questions.length;
+            document.getElementById('totalCount').textContent = questions.length;
+        }
+
+        function reviewAnswers() {
+            currentQuestion = 0;
+            document.getElementById('resultsContainer').classList.remove('show');
+            document.getElementById('quizContent').style.display = 'block';
+            renderQuestion();
+            updateProgress();
+        }
+
+        // Initialize quiz on page load
+        initQuiz();
+    </script>
+</body>
+</html>

@@ -31,8 +31,14 @@ from .liquidity import (
 from .range import (
     PriceRange, ProtectedLevel
 )
+from .zone import (
+    SupplyDemandZone, ZoneType, ZoneStatus
+)
 from .candle import Candle
 from .snapshot import MarketSnapshot
+from .events import RecentEvent, EventType
+from .actionable import ActionableLevel, ActionableContext
+from .analysis import MarketAnalysis
 
 __all__ = [
     # Swings
@@ -48,6 +54,14 @@ __all__ = [
     "LiquidityPool", "LiquiditySweep", "FairValueGap",
     # Range
     "PriceRange", "ProtectedLevel",
+    # Zones
+    "SupplyDemandZone", "ZoneType", "ZoneStatus",
     # Base
-    "Candle", "MarketSnapshot"
+    "Candle", "MarketSnapshot",
+    # Events
+    "RecentEvent", "EventType",
+    # Actionable
+    "ActionableLevel", "ActionableContext",
+    # Analysis
+    "MarketAnalysis"
 ]

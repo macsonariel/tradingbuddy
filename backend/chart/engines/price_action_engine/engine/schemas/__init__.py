@@ -38,6 +38,13 @@ from .imbalance import FairValueGap, FVGDirection
 
 from .snapshot import MarketSnapshot, MultiTimeframeSnapshot
 
+# Re-export from core for supply/demand zones
+from backend.chart.engines.core.schemas.zone import (
+    SupplyDemandZone,
+    ZoneType,
+    ZoneStatus,
+)
+
 __all__ = [
     # Market
     "Candle",
@@ -69,4 +76,8 @@ __all__ = [
     # Snapshot
     "MarketSnapshot",
     "MultiTimeframeSnapshot",
+    # Supply/Demand Zones (from core)
+    "SupplyDemandZone",
+    "ZoneType",
+    "ZoneStatus",
 ]

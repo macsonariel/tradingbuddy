@@ -26,7 +26,7 @@ courses = [
     # Fundamentals - Beginner
     {
         "id": "1",
-        "slug": "intro-to-trading",
+        "slug": "introduction-to-trading",
         "title": "Introduction to Trading",
         "description": "Learn the basics of financial markets, how trading works, and essential terminology every trader should know.",
         "category": "fundamentals",

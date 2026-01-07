@@ -7,6 +7,9 @@ from backend.chart.engines.price_action_engine.engine.schemas import (
 )
 from backend.chart.engines.price_action_engine.engine.detectors.ranges import detect_compression
 from backend.chart.engines.price_action_engine.engine.detectors.imbalance import detect_fvgs
+from backend.chart.engines.core.trackers import collect_recent_events
+from backend.chart.engines.core.analyzers import analyze_actionable, analyze_market, analyze_legs
+from backend.chart.engines.core.detectors import detect_patterns
 
 
 def build_htf_snapshot(
@@ -18,22 +21,10 @@ def build_htf_snapshot(
     protected_levels: List[ProtectedLevel],
     ranges: List[PriceRange]
 ) -> MarketSnapshot:
-    """Build complete HTF snapshot.
-    
-    Args:
-        symbol: Trading symbol
-        timeframe: HTF timeframe
-        candles: HTF candles
-        swings: Detected swings
-        structure_breaks: Detected structure breaks
-        protected_levels: Tracked protected levels
-        ranges: Detected ranges
-        
-    Returns:
-        Complete MarketSnapshot
-    """
+    """Build complete HTF snapshot."""
     current_price = candles[-1].close if candles else 0.0
     timestamp = candles[-1].timestamp if candles else 0
+    current_index = len(candles) - 1 if candles else 0
     
     # Detect FVGs
     fvgs = detect_fvgs(candles, timeframe)
@@ -53,7 +44,52 @@ def build_htf_snapshot(
         elif current_price <= active_range.discount_zone:
             value_zone = "discount"
     
-    return MarketSnapshot(
+    # Determine bias
+    bias = "neutral"
+    if structure_breaks:
+        recent = structure_breaks[-5:]
+        bullish = sum(1 for sb in recent if sb.direction == "up")
+        bearish = sum(1 for sb in recent if sb.direction == "down")
+        if bullish > bearish:
+            bias = "bullish"
+        elif bearish > bullish:
+            bias = "bearish"
+    
+    # Analyze legs
+    legs = analyze_legs(
+        swings=swings,
+        breaks=structure_breaks,
+        sweeps=[],
+        candles=candles,
+        timeframe=timeframe
+    )
+    
+    # Detect candlestick patterns
+    patterns = detect_patterns(candles)
+    
+    # Collect recent events
+    recent_events = collect_recent_events(
+        structure_breaks=structure_breaks,
+        character_changes=None,
+        sweeps=[],
+        fvgs=fvgs,
+        max_events=10,
+        current_index=current_index
+    )
+    
+    # Actionable context
+    actionable = analyze_actionable(
+        current_price=current_price,
+        bias=bias,
+        structure_breaks=structure_breaks,
+        character_changes=None,
+        protected_levels=protected_levels,
+        fair_value_gaps=fvgs,
+        liquidity_pools=[]
+    )
+    
+    # Build snapshot
+    snapshot = MarketSnapshot(
         symbol=symbol,
         timeframe=timeframe,
         timestamp=timestamp,
@@ -63,10 +99,25 @@ def build_htf_snapshot(
         protected_levels=protected_levels,
         ranges=ranges,
         active_range=active_range,
-        liquidity_pools=[],  # HTF typically doesn't track liquidity
+        liquidity_pools=[],
         recent_sweeps=[],
         fair_value_gaps=fvgs,
+        legs=legs,
+        patterns=patterns,
+        recent_events=recent_events,
+        actionable=actionable,
         in_range=in_range,
         value_zone=value_zone,
         volatility_state=volatility_state
     )
+    
+    # Market analysis (Q1-Q10)
+    try:
+        snapshot.analysis = analyze_market(snapshot)
+    except Exception as e:
+        import traceback
+        print(f"[HTF] analyze_market error: {e}")
+        traceback.print_exc()
+        snapshot.analysis = None
+    
+    return snapshot

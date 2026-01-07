@@ -1,0 +1,898 @@
+<div class="lesson-content">
+    <h1>Introduction to Leverage & Margin</h1>
+    
+    <div class="lesson-intro">
+        <p>Leverage is one of the most powerful—and dangerous—tools in trading. It allows you to control large positions with small amounts of capital, amplifying both your potential profits and potential losses. Understanding leverage and margin is absolutely critical before you start trading derivatives or margin accounts. This lesson will demystify these concepts and teach you how to use leverage responsibly.</p>
+    </div>
+
+    <div class="lesson-structure-note">
+        <h3>📚 This Lesson is Divided into 4 Parts:</h3>
+        <ol>
+            <li><strong>Part 1:</strong> What is Leverage</li>
+            <li><strong>Part 2:</strong> How Margin Works</li>
+            <li><strong>Part 3:</strong> Liquidation Mechanics</li>
+            <li><strong>Part 4:</strong> Risks and Best Practices</li>
+        </ol>
+        <p>Take your time with each part. This is foundational knowledge that will protect your capital.</p>
+    </div>
+
+    <!-- PART 1: WHAT IS LEVERAGE -->
+    <section class="content-section part-section">
+        <div class="part-header">
+            <h2>Part 1: What is Leverage</h2>
+            <span class="part-number">1 of 4</span>
+        </div>
+        
+        <div class="leverage-definition">
+            <h3>Leverage Defined</h3>
+            <p><strong>Leverage</strong> is borrowing capital to amplify the size of your trading position beyond what your account balance would normally allow. It's expressed as a ratio like 2:1, 10:1, or 100:1.</p>
+            
+            <div class="key-concept">
+                <h4>💡 Simple Explanation</h4>
+                <p>Think of leverage like buying a house. You put down $50,000 (your capital), the bank lends you $450,000 (leverage), and you control a $500,000 house. In trading, your broker provides the leverage instead of a bank.</p>
+            </div>
+        </div>
+
+        <div class="how-leverage-works">
+            <h3>How Leverage Works</h3>
+            
+            <div class="leverage-example">
+                <h4>Example: 10x Leverage</h4>
+                
+                <div class="scenario-box">
+                    <p><strong>Your capital:</strong> $1,000</p>
+                    <p><strong>Leverage:</strong> 10x</p>
+                    <p><strong>Position size:</strong> $1,000 × 10 = $10,000</p>
+                    <p><strong>Broker provides:</strong> $9,000 (the difference)</p>
+                </div>
+
+                <p>You now control a $10,000 position with only $1,000 of your own money. Your profits and losses are calculated on the full $10,000 position, not just your $1,000 capital.</p>
+            </div>
+
+            <div class="profit-loss-scenarios">
+                <h4>Profit/Loss Amplification</h4>
+                
+                <div class="scenario-comparison">
+                    <div class="scenario-profit">
+                        <h5>📈 Price Rises 5%</h5>
+                        <p><strong>Without leverage (1x):</strong></p>
+                        <ul>
+                            <li>$1,000 position rises 5% = <span class="gain">+$50 profit</span></li>
+                            <li>Return: 5%</li>
+                        </ul>
+                        
+                        <p><strong>With 10x leverage:</strong></p>
+                        <ul>
+                            <li>$10,000 position rises 5% = <span class="gain">+$500 profit</span></li>
+                            <li>Return: 50% (on your $1,000 capital)</li>
+                        </ul>
+                    </div>
+
+                    <div class="scenario-loss">
+                        <h5>📉 Price Falls 5%</h5>
+                        <p><strong>Without leverage (1x):</strong></p>
+                        <ul>
+                            <li>$1,000 position falls 5% = <span class="loss">-$50 loss</span></li>
+                            <li>Return: -5%</li>
+                        </ul>
+                        
+                        <p><strong>With 10x leverage:</strong></p>
+                        <ul>
+                            <li>$10,000 position falls 5% = <span class="loss">-$500 loss</span></li>
+                            <li>Return: -50% (on your $1,000 capital)</li>
+                        </ul>
+                    </div>
+                </div>
+
+                <div class="key-insight">
+                    <p><strong>Critical Insight:</strong> A 5% market move becomes a 50% account move with 10x leverage. Both profits AND losses are amplified by the same factor.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="leverage-ratios">
+            <h3>Leverage Ratios Explained</h3>
+            
+            <div class="ratio-examples">
+                <div class="ratio-item">
+                    <h4>2:1 Leverage</h4>
+                    <p>$1,000 capital = $2,000 position size</p>
+                    <p class="ratio-note">Conservative. A 50% price move = 100% account move</p>
+                </div>
+
+                <div class="ratio-item">
+                    <h4>5:1 Leverage</h4>
+                    <p>$1,000 capital = $5,000 position size</p>
+                    <p class="ratio-note">Moderate. A 20% price move = 100% account move</p>
+                </div>
+
+                <div class="ratio-item">
+                    <h4>10:1 Leverage</h4>
+                    <p>$1,000 capital = $10,000 position size</p>
+                    <p class="ratio-note">Aggressive. A 10% price move = 100% account move</p>
+                </div>
+
+                <div class="ratio-item">
+                    <h4>20:1 Leverage</h4>
+                    <p>$1,000 capital = $20,000 position size</p>
+                    <p class="ratio-note">Very aggressive. A 5% price move = 100% account move</p>
+                </div>
+
+                <div class="ratio-item">
+                    <h4>50:1 Leverage</h4>
+                    <p>$1,000 capital = $50,000 position size</p>
+                    <p class="ratio-note">Extremely dangerous. A 2% price move = 100% account move</p>
+                </div>
+
+                <div class="ratio-item">
+                    <h4>100:1+ Leverage</h4>
+                    <p>$1,000 capital = $100,000+ position size</p>
+                    <p class="ratio-note">Account killer. A 1% price move = 100% account move</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="leverage-availability">
+            <h3>Where Leverage is Available</h3>
+            
+            <div class="market-leverage-table">
+                <div class="market-leverage-row">
+                    <span class="market-name">US Stocks (Regulation T)</span>
+                    <span class="leverage-amount">2:1 (4:1 intraday)</span>
+                </div>
+                <div class="market-leverage-row">
+                    <span class="market-name">US Forex (Retail)</span>
+                    <span class="leverage-amount">Up to 50:1</span>
+                </div>
+                <div class="market-leverage-row">
+                    <span class="market-name">EU Forex (Retail)</span>
+                    <span class="leverage-amount">Up to 30:1</span>
+                </div>
+                <div class="market-leverage-row">
+                    <span class="market-name">Futures (varies by contract)</span>
+                    <span class="leverage-amount">10:1 to 50:1+</span>
+                </div>
+                <div class="market-leverage-row">
+                    <span class="market-name">CFDs (where legal)</span>
+                    <span class="leverage-amount">Up to 30:1 (EU), higher elsewhere</span>
+                </div>
+                <div class="market-leverage-row">
+                    <span class="market-name">Options</span>
+                    <span class="leverage-amount">Inherent leverage (varies)</span>
+                </div>
+            </div>
+
+            <div class="info-box">
+                <p><strong>Note:</strong> Maximum allowed leverage varies by country, broker, and account type. Professional accounts may have higher limits.</p>
+            </div>
+        </div>
+
+        <!-- Image placeholder -->
+        <div class="image-placeholder">
+            <div class="placeholder-content">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                </svg>
+                <p>Leverage Amplification Diagram</p>
+            </div>
+        </div>
+
+        <div class="part-summary">
+            <h4>Part 1 Summary</h4>
+            <ul>
+                <li>Leverage = Borrowing capital to control larger positions than your account balance allows</li>
+                <li>Expressed as ratios: 2:1, 10:1, 50:1, etc.</li>
+                <li>Amplifies BOTH profits and losses by the leverage factor</li>
+                <li>Higher leverage = Smaller price moves can wipe out your account</li>
+                <li>Available in varying amounts across different markets</li>
+            </ul>
+        </div>
+    </section>
+
+    <!-- PART 2: HOW MARGIN WORKS -->
+    <section class="content-section part-section">
+        <div class="part-header">
+            <h2>Part 2: How Margin Works</h2>
+            <span class="part-number">2 of 4</span>
+        </div>
+        
+        <div class="margin-definition">
+            <h3>What is Margin?</h3>
+            <p><strong>Margin</strong> is the collateral you must put up to open and maintain a leveraged position. It's your "skin in the game"—the money at risk from your account.</p>
+            
+            <div class="margin-formula">
+                <h4>Basic Formula:</h4>
+                <p class="formula-display">Margin Required = Position Size ÷ Leverage</p>
+                
+                <div class="example-box">
+                    <p><strong>Example:</strong></p>
+                    <p>Position size: $10,000</p>
+                    <p>Leverage: 10:1</p>
+                    <p>Margin required: $10,000 ÷ 10 = <strong>$1,000</strong></p>
+                </div>
+            </div>
+        </div>
+
+        <div class="margin-types">
+            <h3>Types of Margin</h3>
+            
+            <div class="margin-type-card">
+                <h4>1. Initial Margin</h4>
+                <p><strong>Definition:</strong> The amount required to OPEN a position</p>
+                <p><strong>Purpose:</strong> Ensures you have sufficient capital to control the position</p>
+                
+                <div class="example-box">
+                    <p><strong>Example:</strong> Want to open $50,000 gold futures position with 20:1 leverage</p>
+                    <p>Initial margin = $50,000 ÷ 20 = <strong>$2,500 required</strong></p>
+                </div>
+            </div>
+
+            <div class="margin-type-card">
+                <h4>2. Maintenance Margin</h4>
+                <p><strong>Definition:</strong> The MINIMUM amount required to KEEP a position open</p>
+                <p><strong>Purpose:</strong> Prevents your position from being liquidated</p>
+                <p><strong>Typically:</strong> 50-80% of initial margin</p>
+                
+                <div class="example-box">
+                    <p><strong>Example:</strong> Initial margin was $2,500, maintenance margin might be $1,500</p>
+                    <p>If losses reduce your available margin below $1,500, you face liquidation or margin call</p>
+                </div>
+            </div>
+
+            <div class="margin-type-card">
+                <h4>3. Margin Call</h4>
+                <p><strong>Definition:</strong> A warning that your account is approaching the maintenance margin level</p>
+                <p><strong>What happens:</strong> Broker notifies you to either:</p>
+                <ul>
+                    <li>Deposit more funds (increase margin)</li>
+                    <li>Close some positions (reduce exposure)</li>
+                    <li>Or face automatic liquidation</li>
+                </ul>
+                
+                <div class="info-box warning">
+                    <p><strong>⚠️ Important:</strong> In volatile markets, you may not receive a margin call before liquidation. Price can gap through your maintenance margin instantly.</p>
+                </div>
+            </div>
+
+            <div class="margin-type-card">
+                <h4>4. Free Margin (Available Margin)</h4>
+                <p><strong>Definition:</strong> The amount available for opening NEW positions</p>
+                <p><strong>Formula:</strong> Free Margin = Account Balance - Used Margin</p>
+                
+                <div class="example-box">
+                    <p><strong>Example:</strong></p>
+                    <p>Account balance: $10,000</p>
+                    <p>Current positions using: $6,000 margin</p>
+                    <p>Free margin: $10,000 - $6,000 = <strong>$4,000</strong></p>
+                    <p>Can open new positions requiring up to $4,000 additional margin</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="margin-scenario">
+            <h3>Complete Margin Scenario Walkthrough</h3>
+            
+            <div class="scenario-walkthrough">
+                <h4>Starting Position:</h4>
+                <ul>
+                    <li>Account Balance: $10,000</li>
+                    <li>Want to trade: S&P 500 futures</li>
+                    <li>1 ES contract value: $250,000 (at 5000 points × $50/point)</li>
+                    <li>Broker offers: 20:1 leverage</li>
+                </ul>
+
+                <h4>Step 1: Open Position</h4>
+                <ul>
+                    <li>Initial margin required: $250,000 ÷ 20 = <strong>$12,500</strong></li>
+                    <li><span class="problem">Problem: You only have $10,000!</span></li>
+                    <li>Solution: Open smaller position or use higher leverage (not recommended)</li>
+                    <li>Let's use 0.5 contracts instead: Margin = $6,250</li>
+                </ul>
+
+                <h4>Step 2: Position is Open</h4>
+                <ul>
+                    <li>Account balance: $10,000</li>
+                    <li>Used margin: $6,250</li>
+                    <li>Free margin: $3,750</li>
+                    <li>Maintenance margin (60%): $3,750</li>
+                </ul>
+
+                <h4>Step 3: Market Moves Against You</h4>
+                <ul>
+                    <li>S&P 500 falls 2% (100 points from 5000 to 4900)</li>
+                    <li>Your loss: 100 points × $50/point × 0.5 contracts = -$2,500</li>
+                    <li>New account balance: $10,000 - $2,500 = $7,500</li>
+                    <li>Used margin: Still $6,250</li>
+                    <li>Free margin: $7,500 - $6,250 = $1,250</li>
+                </ul>
+
+                <h4>Step 4: Margin Call Warning</h4>
+                <ul>
+                    <li>Your free margin ($1,250) is below maintenance margin ($3,750)</li>
+                    <li><span class="warning">⚠️ MARGIN CALL TRIGGERED</span></li>
+                    <li>Must either: Add $2,500 to account OR close position</li>
+                </ul>
+
+                <h4>Step 5: Market Continues Falling</h4>
+                <ul>
+                    <li>S&P 500 falls another 1% (50 more points to 4850)</li>
+                    <li>Additional loss: 50 points × $50 × 0.5 = -$1,250</li>
+                    <li>Account balance: $7,500 - $1,250 = $6,250</li>
+                    <li><span class="danger">🚨 LIQUIDATION: Position automatically closed</span></li>
+                    <li>Final account balance: $6,250 (Lost 37.5% of capital)</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- Image placeholder -->
+        <div class="image-placeholder">
+            <div class="placeholder-content">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                </svg>
+                <p>Margin and Liquidation Visualization</p>
+            </div>
+        </div>
+
+        <div class="part-summary">
+            <h4>Part 2 Summary</h4>
+            <ul>
+                <li>Margin = Collateral required to open and maintain leveraged positions</li>
+                <li>Initial margin = Amount to open position (Position size ÷ Leverage)</li>
+                <li>Maintenance margin = Minimum to keep position open (typically 50-80% of initial)</li>
+                <li>Margin call = Warning you're approaching liquidation level</li>
+                <li>Free margin = Available funds for new positions (Balance - Used margin)</li>
+                <li>Losses reduce your available margin and can trigger liquidation</li>
+            </ul>
+        </div>
+    </section>
+
+    <!-- PART 3: LIQUIDATION MECHANICS -->
+    <section class="content-section part-section">
+        <div class="part-header">
+            <h2>Part 3: Liquidation Mechanics</h2>
+            <span class="part-number">3 of 4</span>
+        </div>
+        
+        <div class="liquidation-definition">
+            <h3>What is Liquidation?</h3>
+            <p><strong>Liquidation</strong> is the forced closing of your position by the broker when losses approach or exceed your available margin. It's an automatic process designed to protect the broker from your losses extending beyond your account balance.</p>
+            
+            <div class="key-concept">
+                <h4>💡 Why Liquidation Exists</h4>
+                <p>When you trade with leverage, you're using borrowed money. The broker needs to ensure you can pay back what you borrowed. If your losses threaten to exceed your collateral (margin), they automatically close your position to limit further damage.</p>
+            </div>
+        </div>
+
+        <div class="liquidation-process">
+            <h3>How Liquidation Works</h3>
+            
+            <div class="liquidation-steps">
+                <div class="liquidation-step">
+                    <h4>Step 1: Position Hits Liquidation Price</h4>
+                    <p>The market price reaches your calculated liquidation level based on your entry, leverage, and margin.</p>
+                </div>
+
+                <div class="liquidation-step">
+                    <h4>Step 2: Automatic Trigger</h4>
+                    <p>System automatically generates a market order to close your entire position immediately.</p>
+                </div>
+
+                <div class="liquidation-step">
+                    <h4>Step 3: Position Closed</h4>
+                    <p>Your position is closed at the current market price (which may be worse than liquidation price due to slippage).</p>
+                </div>
+
+                <div class="liquidation-step">
+                    <h4>Step 4: Margin Seized</h4>
+                    <p>Any remaining margin (if any) stays in your account. If losses exceed margin, you may owe the broker (rare with proper risk systems).</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="calculating-liquidation">
+            <h3>Calculating Liquidation Price</h3>
+            
+            <div class="liquidation-formulas">
+                <div class="formula-card">
+                    <h4>Long Position (Buying)</h4>
+                    <p class="formula-display">Liquidation Price = Entry Price × (1 - 1/Leverage)</p>
+                    
+                    <div class="example-box">
+                        <p><strong>Example:</strong></p>
+                        <p>Entry: $50,000 (Bitcoin)</p>
+                        <p>Leverage: 10x</p>
+                        <p>Calculation: $50,000 × (1 - 1/10) = $50,000 × 0.9 = <strong>$45,000</strong></p>
+                        <p class="result">If BTC falls to $45,000, you're liquidated (10% drop with 10x leverage = 100% loss)</p>
+                    </div>
+                </div>
+
+                <div class="formula-card">
+                    <h4>Short Position (Selling)</h4>
+                    <p class="formula-display">Liquidation Price = Entry Price × (1 + 1/Leverage)</p>
+                    
+                    <div class="example-box">
+                        <p><strong>Example:</strong></p>
+                        <p>Entry: $50,000 (Bitcoin short)</p>
+                        <p>Leverage: 10x</p>
+                        <p>Calculation: $50,000 × (1 + 1/10) = $50,000 × 1.1 = <strong>$55,000</strong></p>
+                        <p class="result">If BTC rises to $55,000, you're liquidated (10% rise with 10x leverage = 100% loss)</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="liquidation-at-different-leverage">
+            <h3>Liquidation Distance at Different Leverage Levels</h3>
+            
+            <div class="leverage-liquidation-table">
+                <div class="liq-header">
+                    <span>Leverage</span>
+                    <span>Price Move to Liquidation</span>
+                    <span>Example (Entry $100)</span>
+                </div>
+                
+                <div class="liq-row">
+                    <span>2x</span>
+                    <span>50% against you</span>
+                    <span>Long: $50 | Short: $150</span>
+                </div>
+                <div class="liq-row">
+                    <span>3x</span>
+                    <span>33% against you</span>
+                    <span>Long: $67 | Short: $133</span>
+                </div>
+                <div class="liq-row">
+                    <span>5x</span>
+                    <span>20% against you</span>
+                    <span>Long: $80 | Short: $120</span>
+                </div>
+                <div class="liq-row">
+                    <span>10x</span>
+                    <span>10% against you</span>
+                    <span>Long: $90 | Short: $110</span>
+                </div>
+                <div class="liq-row">
+                    <span>20x</span>
+                    <span>5% against you</span>
+                    <span>Long: $95 | Short: $105</span>
+                </div>
+                <div class="liq-row">
+                    <span>50x</span>
+                    <span>2% against you</span>
+                    <span>Long: $98 | Short: $102</span>
+                </div>
+                <div class="liq-row danger">
+                    <span>100x</span>
+                    <span>1% against you</span>
+                    <span>Long: $99 | Short: $101</span>
+                </div>
+            </div>
+
+            <div class="key-insight">
+                <p><strong>Critical Insight:</strong> Higher leverage = Closer liquidation price. A tiny market move can wipe out your entire position.</p>
+            </div>
+        </div>
+
+        <!-- Image placeholder -->
+        <div class="image-placeholder">
+            <div class="placeholder-content">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                </svg>
+                <p>Liquidation Price Calculations</p>
+            </div>
+        </div>
+
+        <div class="avoiding-liquidation">
+            <h3>How to Avoid Liquidation</h3>
+            
+            <div class="avoidance-strategies">
+                <div class="strategy-card">
+                    <h4>1. Use Lower Leverage</h4>
+                    <p>The simplest and most effective strategy. Lower leverage = Further liquidation price.</p>
+                    <p class="example">2-3x leverage gives you 33-50% price move cushion vs 10% at 10x</p>
+                </div>
+
+                <div class="strategy-card">
+                    <h4>2. Set Stop Losses BEFORE Liquidation</h4>
+                    <p>Always set a stop loss at a price well above your liquidation level.</p>
+                    <p class="example">If liquidation at $90, set stop at $92-93 to exit with some capital left</p>
+                </div>
+
+                <div class="strategy-card">
+                    <h4>3. Monitor Positions Actively</h4>
+                    <p>Never "set and forget" leveraged positions. Check regularly, especially during news events.</p>
+                </div>
+
+                <div class="strategy-card">
+                    <h4>4. Add Margin to Underwater Positions</h4>
+                    <p>If position moves against you, adding funds increases your liquidation distance.</p>
+                    <p class="warning">⚠️ Risky: Only do this if you believe in the trade. Don't throw good money after bad.</p>
+                </div>
+
+                <div class="strategy-card">
+                    <h4>5. Use Smaller Position Sizes</h4>
+                    <p>Don't use full leverage available. Use 50-70% of available margin maximum.</p>
+                    <p class="example">If you can open 10 contracts, open 5-7 instead. Leaves buffer room.</p>
+                </div>
+
+                <div class="strategy-card">
+                    <h4>6. Avoid Trading During High Volatility</h4>
+                    <p>News events, market opens/closes can cause rapid price swings that trigger liquidations.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="liquidation-horror-stories">
+            <h3>⚠️ Liquidation Reality Check</h3>
+            
+            <div class="reality-box">
+                <h4>Common Liquidation Scenarios:</h4>
+                <ul>
+                    <li><strong>The Gap:</strong> Market closes at $100, opens at $92 due to weekend news. Your 10x long liquidated instantly at $90, no time to react.</li>
+                    <li><strong>The Flash Crash:</strong> Price drops 15% in 5 minutes, recovers in 10 minutes. Your position liquidated at the bottom, missed the recovery.</li>
+                    <li><strong>The Cascade:</strong> Your liquidation triggers, adding selling pressure. Others liquidate. Price crashes further. Market recovers hours later.</li>
+                    <li><strong>The Overnight:</strong> Go to sleep with profit. Wake up liquidated due to overnight news you didn't see.</li>
+                </ul>
+
+                <p class="lesson"><strong>Lesson:</strong> Liquidation is not theoretical. It happens daily to thousands of traders. Use leverage with extreme respect.</p>
+            </div>
+        </div>
+
+        <div class="part-summary">
+            <h4>Part 3 Summary</h4>
+            <ul>
+                <li>Liquidation = Forced closing of position when losses approach your margin</li>
+                <li>Protects broker from you losing more than you have</li>
+                <li>Happens automatically via market order—no warning in fast markets</li>
+                <li>Liquidation price formula: Long = Entry × (1 - 1/Leverage), Short = Entry × (1 + 1/Leverage)</li>
+                <li>Higher leverage = Closer liquidation price = Higher risk</li>
+                <li>Avoid liquidation: Lower leverage, set stops, monitor positions, smaller sizes</li>
+                <li>Gaps and flash crashes can liquidate you instantly</li>
+            </ul>
+        </div>
+    </section>
+
+    <!-- PART 4: RISKS AND BEST PRACTICES -->
+    <section class="content-section part-section">
+        <div class="part-header">
+            <h2>Part 4: Risks and Best Practices</h2>
+            <span class="part-number">4 of 4</span>
+        </div>
+        
+        <div class="double-edged-sword">
+            <h3>Leverage: The Double-Edged Sword</h3>
+            
+            <div class="sword-comparison">
+                <div class="pros-side">
+                    <h4>✅ Advantages of Leverage</h4>
+                    <ul>
+                        <li><strong>Amplified Profits:</strong> Turn small wins into large gains</li>
+                        <li><strong>Capital Efficiency:</strong> Control large positions with less capital</li>
+                        <li><strong>More Opportunities:</strong> Trade multiple positions simultaneously</li>
+                        <li><strong>Flexibility:</strong> Preserve capital for other investments</li>
+                        <li><strong>Hedging:</strong> Efficiently hedge spot positions</li>
+                    </ul>
+                </div>
+
+                <div class="cons-side">
+                    <h4>❌ Disadvantages of Leverage</h4>
+                    <ul>
+                        <li><strong>Amplified Losses:</strong> Small mistakes = Large losses</li>
+                        <li><strong>Liquidation Risk:</strong> Can lose entire position in moments</li>
+                        <li><strong>Psychological Pressure:</strong> Stress from being highly levered</li>
+                        <li><strong>Overtrading Temptation:</strong> "I have leverage, I should use it"</li>
+                        <li><strong>Overconfidence:</strong> Early wins lead to reckless risk-taking</li>
+                        <li><strong>Funding Costs:</strong> Some leverage has holding costs (swap rates)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Image placeholder -->
+        <div class="image-placeholder">
+            <div class="placeholder-content">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                </svg>
+                <p>Safe vs Dangerous Leverage Comparison</p>
+            </div>
+        </div>
+
+        <div class="professional-leverage-use">
+            <h3>How Professional Traders Use Leverage</h3>
+            
+            <div class="professional-practices">
+                <div class="practice-item">
+                    <h4>1. Conservative Leverage (3x-5x typical)</h4>
+                    <p>Most successful prop traders and hedge funds use 2-5x leverage on average, not 50-100x. Higher leverage is for short-term tactical positions only.</p>
+                </div>
+
+                <div class="practice-item">
+                    <h4>2. Leverage as a Tool, Not a Crutch</h4>
+                    <p>Professionals use leverage for capital efficiency, not to make bigger bets. They'd be profitable without leverage—leverage just improves returns.</p>
+                </div>
+
+                <div class="practice-item">
+                    <h4>3. Strict Position Sizing</h4>
+                    <p>Risk 0.5-2% of account per trade regardless of leverage. Higher leverage = Smaller position size to maintain same risk.</p>
+                    <div class="example-box">
+                        <p><strong>Example:</strong> $100,000 account, 1% risk = $1,000 risk per trade</p>
+                        <p>With 5x leverage: Might control $50,000 position</p>
+                        <p>With 20x leverage: Control $20,000 position (smaller position, same $1K risk)</p>
+                    </div>
+                </div>
+
+                <div class="practice-item">
+                    <h4>4. Stop Losses Always</h4>
+                    <p>Never enter a leveraged position without a predetermined stop loss. No exceptions.</p>
+                </div>
+
+                <div class="practice-item">
+                    <h4>5. Account for Worst Case</h4>
+                    <p>Assume liquidation price will be hit eventually. Position accordingly.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="beginner-recommendations">
+            <h3>Recommended Leverage for Beginners</h3>
+            
+            <div class="recommendation-tiers">
+                <div class="tier-card recommended">
+                    <h4>✅ 1x-2x: RECOMMENDED</h4>
+                    <p><strong>Risk Level:</strong> Low</p>
+                    <p><strong>Liquidation Distance:</strong> 50-100% move against you</p>
+                    <p><strong>Best for:</strong> First 6-12 months of trading</p>
+                    <p><strong>Why:</strong> Gives you room to make mistakes and learn without blowing up your account.</p>
+                </div>
+
+                <div class="tier-card acceptable">
+                    <h4>⚠️ 3x-5x: ACCEPTABLE</h4>
+                    <p><strong>Risk Level:</strong> Moderate</p>
+                    <p><strong>Liquidation Distance:</strong> 20-33% move against you</p>
+                    <p><strong>Best for:</strong> After 1+ year of consistent profitability</p>
+                    <p><strong>Why:</strong> Reasonable balance of risk and capital efficiency for experienced traders.</p>
+                </div>
+
+                <div class="tier-card risky">
+                    <h4>🚨 10x+: DANGEROUS</h4>
+                    <p><strong>Risk Level:</strong> High to Extreme</p>
+                    <p><strong>Liquidation Distance:</strong> 10% or less move against you</p>
+                    <p><strong>Best for:</strong> Experienced professionals only, short-term trades</p>
+                    <p><strong>Why:</strong> High probability of liquidation. One bad trade can end your trading career.</p>
+                </div>
+
+                <div class="tier-card toxic">
+                    <h4>☠️ 50x-100x: ACCOUNT KILLER</h4>
+                    <p><strong>Risk Level:</strong> Suicidal</p>
+                    <p><strong>Liquidation Distance:</strong> 1-2% move against you</p>
+                    <p><strong>Best for:</strong> NOBODY. This is gambling, not trading.</p>
+                    <p><strong>Why:</strong> Normal market noise will liquidate you. 95%+ of traders using this leverage blow up their accounts quickly.</p>
+                </div>
+            </div>
+
+            <div class="key-concept">
+                <h4>💡 Start Low, Increase Slowly</h4>
+                <p>Begin with 1-2x leverage. After 6 months of consistent profits, consider 3x. After a year, maybe 5x. Never feel pressure to use high leverage. Many millionaire traders never go above 5x.</p>
+            </div>
+        </div>
+
+        <div class="leverage-position-sizing">
+            <h3>Leverage and Position Sizing Relationship</h3>
+            
+            <div class="sizing-principle">
+                <p class="principle-statement"><strong>Critical Principle: Higher leverage ≠ Larger positions</strong></p>
+                <p>Beginners mistakenly think: "I have 20x leverage, I should open positions 20x larger!" This is backwards.</p>
+                
+                <div class="correct-approach">
+                    <h4>✅ Correct Approach:</h4>
+                    <p>Use leverage for <strong>capital efficiency</strong>, not position size amplification.</p>
+                    
+                    <div class="comparison-example">
+                        <div class="wrong-way">
+                            <h5>❌ Wrong Way:</h5>
+                            <p>$10,000 account, 20x leverage</p>
+                            <p>Think: "I can control $200,000!"</p>
+                            <p>Open: $200,000 position (using full leverage)</p>
+                            <p>Result: 5% move against you = Account wiped out</p>
+                        </div>
+
+                        <div class="right-way">
+                            <h5>✅ Right Way:</h5>
+                            <p>$10,000 account, 20x leverage</p>
+                            <p>Think: "I'll risk 2% = $200 per trade"</p>
+                            <p>Open: $20,000-$40,000 position (stop loss limits risk to $200)</p>
+                            <p>Result: Can take multiple losses without serious damage</p>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="leverage-purpose">
+                    <h4>The Real Purpose of Leverage:</h4>
+                    <ul>
+                        <li>✅ Free up capital for other trades (diversification)</li>
+                        <li>✅ Reduce capital required per position (efficiency)</li>
+                        <li>✅ Maintain same risk with less capital locked up</li>
+                        <li>❌ NOT to take bigger risks</li>
+                        <li>❌ NOT to trade beyond your risk tolerance</li>
+                        <li>❌ NOT to "get rich quick"</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <div class="final-warnings">
+            <h3>⚠️ Final Warnings About Leverage</h3>
+            
+            <div class="warning-boxes">
+                <div class="warning-box">
+                    <h4>💀 Leverage Magnifies Mistakes</h4>
+                    <p>Every beginner mistake (revenge trading, no stop loss, averaging down, FOMO) becomes 10x-100x more expensive with leverage. Learn to trade profitably WITHOUT leverage first.</p>
+                </div>
+
+                <div class="warning-box">
+                    <h4>📉 90% of Leveraged Retail Traders Lose Money</h4>
+                    <p>This is not an exaggeration. Brokers publicly report this statistic. The higher the leverage offered, the higher the percentage of losing accounts. This should tell you something.</p>
+                </div>
+
+                <div class="warning-box">
+                    <h4>🎰 High Leverage Turns Trading Into Gambling</h4>
+                    <p>At 100x leverage, you're not trading—you're flipping a coin. One wick, one spike, one gap = liquidated. Even correct analysis won't save you from normal volatility.</p>
+                </div>
+
+                <div class="warning-box">
+                    <h4>⏰ Time is Against You</h4>
+                    <p>Higher leverage = Less time to be wrong. At 2x, you can hold through corrections. At 50x, a temporary dip against you ends your position before the eventual move in your favor.</p>
+                </div>
+
+                <div class="warning-box">
+                    <h4>🧠 Psychological Damage</h4>
+                    <p>Losing 50-100% of your account to liquidation is psychologically devastating. Many traders never recover. Start conservative, preserve your mental capital and trading capital.</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="best-practices-checklist">
+            <h3>✅ Leverage Best Practices Checklist</h3>
+            
+            <ul class="checklist">
+                <li>□ Start with 1-2x leverage maximum as a beginner</li>
+                <li>□ Never use more than 30-50% of available leverage</li>
+                <li>□ Always calculate liquidation price before opening position</li>
+                <li>□ Set stop loss well above liquidation price</li>
+                <li>□ Risk only 1-2% of account per trade regardless of leverage</li>
+                <li>□ Use leverage for capital efficiency, not bigger bets</li>
+                <li>□ Monitor leveraged positions actively—no "set and forget"</li>
+                <li>□ Close positions before major news if highly leveraged</li>
+                <li>□ Don't increase leverage after wins (overconfidence trap)</li>
+                <li>□ If you get liquidated, reduce leverage on next trades</li>
+                <li>□ Never add margin to losing positions unless part of original plan</li>
+                <li>□ Track your leverage usage in a trading journal</li>
+            </ul>
+        </div>
+
+        <div class="part-summary">
+            <h4>Part 4 Summary</h4>
+            <ul>
+                <li>Leverage amplifies both profits and losses equally—double-edged sword</li>
+                <li>Professionals use 3-5x typical leverage, not 50-100x</li>
+                <li>Use leverage for capital efficiency, not to make bigger bets</li>
+                <li>Beginners should start with 1-2x maximum, increase only after consistent profitability</li>
+                <li>10x+ leverage is dangerous, 50x+ is account-killing gambling</li>
+                <li>Higher leverage requires SMALLER positions to maintain safe risk levels</li>
+                <li>90% of highly-leveraged retail traders lose money—learn from their mistakes</li>
+                <li>Liquidation is psychologically and financially devastating—avoid it with conservative leverage</li>
+            </ul>
+        </div>
+    </section>
+
+    <!-- INTERACTIVE CALCULATORS SECTION -->
+    <section class="content-section calculator-section">
+        <h2>📊 Interactive Calculators</h2>
+        <p>Use these calculators to understand leverage and liquidation before risking real money:</p>
+        
+        <div class="calculator-placeholders">
+            <div class="calculator-card">
+                <h3>Leverage Calculator</h3>
+                <div class="calculator-placeholder">
+                    <div class="placeholder-content">
+                        <p><strong>Inputs:</strong></p>
+                        <ul>
+                            <li>Account Size: $____</li>
+                            <li>Leverage: ____x</li>
+                            <li>Position Size: $____</li>
+                        </ul>
+                        <p><strong>Outputs:</strong></p>
+                        <ul>
+                            <li>Margin Required: $____</li>
+                            <li>Potential Profit (5% move): $____</li>
+                            <li>Potential Loss (5% move): $____</li>
+                            <li>Return on Account (%)</li>
+                        </ul>
+                        <p class="note">[Interactive calculator to be implemented with JavaScript]</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="calculator-card">
+                <h3>Liquidation Price Calculator</h3>
+                <div class="calculator-placeholder">
+                    <div class="placeholder-content">
+                        <p><strong>Inputs:</strong></p>
+                        <ul>
+                            <li>Entry Price: $____</li>
+                            <li>Leverage: ____x</li>
+                            <li>Direction: Long / Short</li>
+                            <li>Account Balance: $____</li>
+                        </ul>
+                        <p><strong>Outputs:</strong></p>
+                        <ul>
+                            <li>Liquidation Price: $____</li>
+                            <li>Distance to Liquidation: ____%</li>
+                            <li>Price Needs to Move: $____</li>
+                            <li>Safe Stop Loss Level: $____</li>
+                        </ul>
+                        <p class="note">[Interactive calculator to be implemented with JavaScript]</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="calculator-note">
+            <p><strong>Note:</strong> These calculator structures are placeholders. The final implementation will include fully functional JavaScript calculators that update in real-time as you input values.</p>
+        </div>
+    </section>
+
+    <div class="lesson-summary">
+        <h3>📝 Complete Lesson Summary</h3>
+        <ul>
+            <li><strong>Leverage:</strong> Borrowing capital to control larger positions; expressed as ratios (2x, 10x, 50x)</li>
+            <li><strong>Amplification:</strong> Leverage multiplies BOTH gains and losses equally by the leverage factor</li>
+            <li><strong>Margin:</strong> Collateral required to open/maintain positions; comes in initial, maintenance, and free margin types</li>
+            <li><strong>Liquidation:</strong> Forced closing of position when losses approach margin; happens automatically to protect broker</li>
+            <li><strong>Liquidation Price:</strong> Long = Entry × (1 - 1/Leverage); Short = Entry × (1 + 1/Leverage)</li>
+            <li><strong>Higher Leverage = Closer Liquidation:</strong> 2x = 50% buffer, 10x = 10% buffer, 100x = 1% buffer</li>
+            <li><strong>Professional Usage:</strong> Most pros use 3-5x typical leverage, not maximum available</li>
+            <li><strong>Beginner Recommendation:</strong> Start with 1-2x maximum, never exceed 5x until consistently profitable</li>
+            <li><strong>Purpose of Leverage:</strong> Capital efficiency, NOT bigger bets or gambling</li>
+            <li><strong>Critical Principle:</strong> Use same position size with higher leverage by adjusting risk per trade</li>
+            <li><strong>Reality Check:</strong> 90% of highly-leveraged retail traders lose money; start conservatively</li>
+        </ul>
+    </div>
+
+    <div class="final-reflection">
+        <h3>🤔 Final Reflection</h3>
+        <p>Before you ever trade with leverage, ask yourself:</p>
+        <ul>
+            <li>Am I consistently profitable trading without leverage?</li>
+            <li>Do I understand position sizing and risk management?</li>
+            <li>Can I handle the psychological pressure of leveraged positions?</li>
+            <li>Am I using leverage to become rich quick, or for capital efficiency?</li>
+            <li>What is the maximum I'm willing to lose if liquidated?</li>
+        </ul>
+        <p>If you can't answer these confidently, continue learning and practicing before adding leverage. There's no rush—the markets will be here tomorrow, next month, and next year. Your capital might not be if you're reckless with leverage.</p>
+    </div>
+
+    <div class="next-steps">
+        <h3>✅ You've Completed Section 2!</h3>
+        <p>Congratulations! You now understand:</p>
+        <ul>
+            <li>How financial markets operate (order books, liquidity, spreads)</li>
+            <li>Who participates in markets and how they affect price</li>
+            <li>What causes markets to move (data, news, sentiment, technicals)</li>
+            <li>The difference between spot and derivatives trading</li>
+            <li>How leverage and margin work, including liquidation mechanics</li>
+        </ul>
+        <p><strong>Ready to test your knowledge? Take the Section 2 Quiz!</strong></p>
+    </div>
+</div>

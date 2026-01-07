@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4.3 - Stop Losses and Take Profits</title>
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-tertiary: #1a1a24;
+            --text-primary: #e4e4e7;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent-cyan: #22d3ee;
+            --accent-purple: #a855f7;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --accent-yellow: #eab308;
+            --accent-blue: #3b82f6;
+            --border-color: #27272a;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.7;
+            padding: 2rem;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        
+        .lesson-header { margin-bottom: 3rem; padding-bottom: 2rem; border-bottom: 1px solid var(--border-color); }
+        .lesson-number { color: var(--accent-purple); font-size: 0.9rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+        .lesson-title { font-size: 2.2rem; font-weight: 700; margin-bottom: 1rem; background: linear-gradient(135deg, var(--text-primary), var(--accent-purple)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .lesson-meta { display: flex; gap: 2rem; color: var(--text-muted); font-size: 0.9rem; }
+        
+        h2 { font-size: 1.5rem; color: var(--text-primary); margin: 2.5rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-color); }
+        h3 { font-size: 1.2rem; color: var(--accent-purple); margin: 2rem 0 1rem; }
+        p { margin-bottom: 1.2rem; color: var(--text-secondary); }
+        
+        .concept-box { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .concept-box.green { border-left: 4px solid var(--accent-green); }
+        .concept-box.red { border-left: 4px solid var(--accent-red); }
+        .concept-box.purple { border-left: 4px solid var(--accent-purple); }
+        .concept-box.cyan { border-left: 4px solid var(--accent-cyan); }
+        .concept-box h4 { color: var(--text-primary); font-size: 1.1rem; margin-bottom: 0.75rem; }
+        
+        .key-point { background: linear-gradient(135deg, rgba(168, 85, 247, 0.1), rgba(34, 211, 238, 0.1)); border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+        .key-point h4 { color: var(--accent-purple); margin-bottom: 0.75rem; }
+        
+        ul, ol { margin: 1rem 0 1.5rem 1.5rem; color: var(--text-secondary); }
+        li { margin-bottom: 0.75rem; }
+        
+        .warning-box { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .warning-box h4 { color: var(--accent-red); margin-bottom: 0.75rem; }
+        
+        .pro-tip { background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .pro-tip h4 { color: var(--accent-green); margin-bottom: 0.75rem; }
+        
+        .comparison-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; margin: 1.5rem 0; }
+        @media (max-width: 768px) { .comparison-grid { grid-template-columns: 1fr; } }
+        .comparison-item { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.25rem; }
+        .comparison-item h4 { margin-bottom: 0.75rem; font-size: 1rem; }
+        
+        .stop-type-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1.5rem; margin: 1.5rem 0; }
+        @media (max-width: 768px) { .stop-type-grid { grid-template-columns: 1fr; } }
+        
+        .stop-type {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+        }
+        
+        .stop-type h4 {
+            color: var(--accent-red);
+            margin-bottom: 0.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+        
+        .stop-type.take-profit h4 {
+            color: var(--accent-green);
+        }
+        
+        .visual-example {
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+        }
+        
+        .price-ladder {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+        
+        .price-level {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 0.75rem 1rem;
+            border-radius: 6px;
+        }
+        
+        .price-level.take-profit {
+            background: rgba(34, 197, 94, 0.2);
+            border: 1px solid var(--accent-green);
+        }
+        
+        .price-level.entry {
+            background: rgba(34, 211, 238, 0.2);
+            border: 1px solid var(--accent-cyan);
+        }
+        
+        .price-level.stop-loss {
+            background: rgba(239, 68, 68, 0.2);
+            border: 1px solid var(--accent-red);
+        }
+        
+        .price-value {
+            font-family: 'Monaco', monospace;
+            font-weight: 600;
+            width: 80px;
+        }
+        
+        .price-label {
+            font-size: 0.9rem;
+            color: var(--text-secondary);
+        }
+        
+        .method-card {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+        }
+        
+        .method-card h4 {
+            color: var(--accent-cyan);
+            margin-bottom: 0.75rem;
+        }
+        
+        .checklist {
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            padding: 1.5rem;
+            margin: 1rem 0;
+        }
+        
+        .checklist-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+            padding: 0.5rem 0;
+        }
+        
+        .checklist-icon {
+            color: var(--accent-green);
+            font-size: 1.1rem;
+        }
+        
+        .summary-box { background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary)); border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem; margin-top: 3rem; }
+        .summary-box h3 { color: var(--text-primary); margin-bottom: 1rem; }
+        
+        .next-lesson { display: flex; justify-content: space-between; align-items: center; margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--border-color); }
+        .next-lesson a { color: var(--accent-purple); text-decoration: none; }
+    </style>
+</head>
+<body>
+    <article>
+        <header class="lesson-header">
+            <div class="lesson-number">Section 4 • Lesson 3</div>
+            <h1 class="lesson-title">Stop Losses and Take Profits</h1>
+            <p style="color: var(--text-secondary); font-size: 1.1rem; margin-bottom: 1rem;">Protecting Your Capital and Locking In Gains</p>
+            <div class="lesson-meta">
+                <span>📚 14 min read</span>
+                <span>📊 Beginner</span>
+                <span>🎯 Critical Skill</span>
+            </div>
+        </header>
+
+        <section>
+            <p>Every trade needs two things before you enter: a <strong>stop loss</strong> (where you'll exit if wrong) and a <strong>take profit</strong> (where you'll exit if right). These aren't optional extras—they're fundamental to trading with discipline and protecting your capital.</p>
+            
+            <p>In this lesson, you'll learn what stop losses and take profits are, how to set them properly, and the different methods traders use to determine optimal exit points.</p>
+        </section>
+
+        <section>
+            <h2>What Is a Stop Loss?</h2>
+            
+            <div class="concept-box red">
+                <h4>🛑 Definition</h4>
+                <p>A <strong>stop loss</strong> is a predetermined price level at which you will exit a losing trade. It's your "line in the sand"—the point where you admit the trade isn't working and cut your loss to protect your capital.</p>
+            </div>
+            
+            <p>Think of a stop loss like a seatbelt. You hope you never need it, but when things go wrong, it can save you from disaster. Without a stop loss, a small loss can turn into a catastrophic one—and even a single catastrophic loss can end your trading career.</p>
+            
+            <h3>Why Stop Losses Are Non-Negotiable</h3>
+            
+            <ul>
+                <li><strong>They define your risk:</strong> You can't calculate position size without knowing your stop level</li>
+                <li><strong>They remove emotion:</strong> The decision to exit is made before you're in the heat of the moment</li>
+                <li><strong>They prevent catastrophe:</strong> Small losses are survivable; large losses can be fatal</li>
+                <li><strong>They free up capital:</strong> Getting out of bad trades lets you take new opportunities</li>
+            </ul>
+            
+            <div class="warning-box">
+                <h4>⚠️ "It'll Come Back" — Famous Last Words</h4>
+                <p>The most dangerous phrase in trading is "I'll wait for it to come back." Markets don't care about your entry price. A stock down 30% can easily go down another 30%. Without a stop loss, hope replaces strategy—and hope is not a trading plan.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>What Is a Take Profit?</h2>
+            
+            <div class="concept-box green">
+                <h4>🎯 Definition</h4>
+                <p>A <strong>take profit</strong> (also called a profit target) is a predetermined price level at which you will exit a winning trade. It's where you lock in your gains rather than hoping the trade continues forever.</p>
+            </div>
+            
+            <p>Take profits are psychologically harder than stop losses. When a trade is working, greed whispers "let it run!" But without a plan to take profits, winners often turn into losers—you give back all your gains when the market reverses.</p>
+            
+            <h3>Why Take Profits Matter</h3>
+            
+            <ul>
+                <li><strong>They lock in gains:</strong> A profit isn't real until you close the trade</li>
+                <li><strong>They define risk-reward:</strong> Your take profit and stop loss together determine if a trade is worth taking</li>
+                <li><strong>They remove greed:</strong> The decision to exit is made before emotions take over</li>
+                <li><strong>They complete the trade plan:</strong> Entry without exit is only half a strategy</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>Visualizing Stop Loss and Take Profit</h2>
+            
+            <p>Here's how a complete trade setup looks:</p>
+            
+            <div class="visual-example">
+                <p style="color: var(--text-muted); margin-bottom: 1rem; text-align: center;">Long Trade Example (Buying)</p>
+                <div class="price-ladder">
+                    <div class="price-level take-profit">
+                        <span class="price-value" style="color: var(--accent-green);">$110</span>
+                        <span class="price-label">Take Profit — Exit with $10 profit per share</span>
+                    </div>
+                    <div class="price-level entry">
+                        <span class="price-value" style="color: var(--accent-cyan);">$100</span>
+                        <span class="price-label">Entry — Where you buy</span>
+                    </div>
+                    <div class="price-level stop-loss">
+                        <span class="price-value" style="color: var(--accent-red);">$95</span>
+                        <span class="price-label">Stop Loss — Exit with $5 loss per share</span>
+                    </div>
+                </div>
+            </div>
+            
+            <p>In this example, you're risking $5 to potentially make $10. Before entering, you know exactly what you'll lose if wrong and what you'll gain if right. This clarity is essential for disciplined trading.</p>
+        </section>
+
+        <section>
+            <h2>Methods for Setting Stop Losses</h2>
+            
+            <p>There are several approaches to determining where to place your stop loss. The best method depends on your trading style and the specific setup.</p>
+            
+            <div class="method-card">
+                <h4>1. Technical Stop Loss</h4>
+                <p>Placed based on chart structure—below support for longs, above resistance for shorts. This is the most common and often most effective method.</p>
+                <ul>
+                    <li>Below recent swing low (for long positions)</li>
+                    <li>Above recent swing high (for short positions)</li>
+                    <li>Below/above key support or resistance levels</li>
+                    <li>Below/above moving averages</li>
+                </ul>
+                <p style="color: var(--accent-green); margin-top: 0.75rem;"><strong>Best for:</strong> Most trading styles; provides logical invalidation point</p>
+            </div>
+            
+            <div class="method-card">
+                <h4>2. Percentage Stop Loss</h4>
+                <p>A fixed percentage below your entry price. Simple but doesn't account for market structure.</p>
+                <ul>
+                    <li>Example: Always set stop at 2% below entry</li>
+                    <li>Easy to calculate and consistent</li>
+                    <li>May not align with actual support/resistance</li>
+                </ul>
+                <p style="color: var(--accent-yellow); margin-top: 0.75rem;"><strong>Best for:</strong> Beginners who need simplicity; position trading</p>
+            </div>
+            
+            <div class="method-card">
+                <h4>3. Volatility Stop Loss</h4>
+                <p>Based on the asset's typical price movement (using ATR - Average True Range). Adjusts automatically for volatile vs. calm markets.</p>
+                <ul>
+                    <li>Example: Stop at 2× ATR below entry</li>
+                    <li>Wider stops in volatile markets, tighter in calm</li>
+                    <li>Requires calculating or looking up ATR</li>
+                </ul>
+                <p style="color: var(--accent-cyan); margin-top: 0.75rem;"><strong>Best for:</strong> Trend followers; adapting to market conditions</p>
+            </div>
+            
+            <div class="method-card">
+                <h4>4. Time Stop Loss</h4>
+                <p>Exit if the trade hasn't moved in your favor within a certain time period.</p>
+                <ul>
+                    <li>Example: Close if not profitable within 3 days</li>
+                    <li>Useful for momentum strategies</li>
+                    <li>Frees up capital from stagnant trades</li>
+                </ul>
+                <p style="color: var(--accent-purple); margin-top: 0.75rem;"><strong>Best for:</strong> Day traders; momentum strategies</p>
+            </div>
+            
+            <div class="key-point">
+                <h4>💡 The Golden Rule of Stop Placement</h4>
+                <p>Place your stop loss where the trade idea is <em>invalidated</em>—the point where, if reached, proves your analysis was wrong. Don't place stops at arbitrary levels; place them where the market is telling you "this trade is no longer valid."</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>Methods for Setting Take Profits</h2>
+            
+            <div class="method-card">
+                <h4>1. Technical Take Profit</h4>
+                <p>Based on chart structure—at resistance for longs, at support for shorts.</p>
+                <ul>
+                    <li>Next significant resistance level</li>
+                    <li>Previous swing high/low</li>
+                    <li>Round number psychological levels</li>
+                </ul>
+            </div>
+            
+            <div class="method-card">
+                <h4>2. Risk-Multiple Take Profit</h4>
+                <p>Based on your stop loss distance multiplied by a factor (covered in next lesson).</p>
+                <ul>
+                    <li>Example: 2:1 ratio means take profit at 2× your risk</li>
+                    <li>If risking $5, take profit at $10 gain</li>
+                    <li>Ensures favorable risk-reward mathematics</li>
+                </ul>
+            </div>
+            
+            <div class="method-card">
+                <h4>3. Partial Take Profits</h4>
+                <p>Scale out of the position at multiple levels rather than all at once.</p>
+                <ul>
+                    <li>Example: Sell 50% at 1:1, 50% at 2:1</li>
+                    <li>Locks in some profit while letting the rest run</li>
+                    <li>Reduces psychological pressure</li>
+                </ul>
+            </div>
+            
+            <div class="method-card">
+                <h4>4. Trailing Stop</h4>
+                <p>Move your stop loss up as the trade moves in your favor, eventually locking in profits.</p>
+                <ul>
+                    <li>Stop follows price at a set distance</li>
+                    <li>No fixed take profit—let winners run</li>
+                    <li>Best for trending markets</li>
+                </ul>
+            </div>
+        </section>
+
+        <section>
+            <h2>Stop Loss Mistakes to Avoid</h2>
+            
+            <div class="warning-box">
+                <h4>❌ Common Stop Loss Errors</h4>
+                <ul style="margin-left: 1rem;">
+                    <li><strong>Too tight:</strong> Getting stopped out by normal market noise before the trade can work</li>
+                    <li><strong>Too wide:</strong> Risking too much per trade; violating your risk percentage</li>
+                    <li><strong>Moving it further away:</strong> "Just a little more room" turns small losses into big ones</li>
+                    <li><strong>Not using one at all:</strong> Hope is not a strategy—always have a stop</li>
+                    <li><strong>Mental stops:</strong> "I'll exit manually at $X" — you won't when the time comes</li>
+                    <li><strong>Round number placement:</strong> Everyone else's stops are there too—they get hunted</li>
+                </ul>
+            </div>
+            
+            <div class="pro-tip">
+                <h4>💡 Stop Placement Tip</h4>
+                <p>Place your stop a few cents/pips beyond the obvious level. If support is at $50.00, don't place your stop at exactly $50.00—put it at $49.85. This gives you buffer against stop hunting and normal price spikes.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>The Pre-Trade Checklist</h2>
+            
+            <p>Before entering any trade, make sure you can answer these questions:</p>
+            
+            <div class="checklist">
+                <div class="checklist-item">
+                    <span class="checklist-icon">✓</span>
+                    <span><strong>Where is my stop loss?</strong> Know the exact price before you enter.</span>
+                </div>
+                <div class="checklist-item">
+                    <span class="checklist-icon">✓</span>
+                    <span><strong>Why is my stop there?</strong> It should be at an invalidation point, not arbitrary.</span>
+                </div>
+                <div class="checklist-item">
+                    <span class="checklist-icon">✓</span>
+                    <span><strong>Where is my take profit?</strong> Know where you'll exit if the trade works.</span>
+                </div>
+                <div class="checklist-item">
+                    <span class="checklist-icon">✓</span>
+                    <span><strong>What's my risk-reward ratio?</strong> Is it worth taking? (More on this next lesson)</span>
+                </div>
+                <div class="checklist-item">
+                    <span class="checklist-icon">✓</span>
+                    <span><strong>What's my position size?</strong> Calculated from your stop distance and risk %.</span>
+                </div>
+                <div class="checklist-item">
+                    <span class="checklist-icon">✓</span>
+                    <span><strong>Have I placed actual orders?</strong> Don't rely on watching—set the orders.</span>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Hard Stops vs. Mental Stops</h2>
+            
+            <div class="comparison-grid">
+                <div class="comparison-item" style="border-left: 4px solid var(--accent-green);">
+                    <h4 style="color: var(--accent-green);">✓ Hard Stop (Recommended)</h4>
+                    <p style="color: var(--text-secondary); font-size: 0.95rem;">An actual order placed with your broker that executes automatically when the price is hit.</p>
+                    <ul style="font-size: 0.9rem; margin-left: 1rem; margin-top: 0.5rem;">
+                        <li>Executes even if you're not watching</li>
+                        <li>Removes emotional decision-making</li>
+                        <li>Protects against crashes and gaps</li>
+                        <li>Enforces discipline automatically</li>
+                    </ul>
+                </div>
+                <div class="comparison-item" style="border-left: 4px solid var(--accent-red);">
+                    <h4 style="color: var(--accent-red);">✗ Mental Stop (Dangerous)</h4>
+                    <p style="color: var(--text-secondary); font-size: 0.95rem;">"I'll exit manually when price hits $X" — a plan that exists only in your head.</p>
+                    <ul style="font-size: 0.9rem; margin-left: 1rem; margin-top: 0.5rem;">
+                        <li>Requires constant monitoring</li>
+                        <li>Easily ignored when it's "inconvenient"</li>
+                        <li>Emotions override logic in the moment</li>
+                        <li>You'll convince yourself to wait</li>
+                    </ul>
+                </div>
+            </div>
+            
+            <p>Unless you're a professional day trader glued to your screen, always use hard stops. Your future self will thank you when a trade goes against you while you're asleep, at work, or away from your computer.</p>
+        </section>
+
+        <section>
+            <h2>Practical Exercise</h2>
+            
+            <div class="concept-box purple">
+                <h4>📝 Plan Three Trades</h4>
+                <p>Using a charting platform, find three potential trade setups and define:</p>
+                <ol style="margin-top: 0.75rem;">
+                    <li>Your entry price</li>
+                    <li>Your stop loss price and <em>why</em> it's there</li>
+                    <li>Your take profit price and <em>why</em> it's there</li>
+                    <li>The dollar amount at risk (assuming a $10,000 account at 1% risk)</li>
+                    <li>Your position size based on the above</li>
+                </ol>
+                <p style="margin-top: 1rem; color: var(--text-muted);">Don't actually take these trades—this is practice in planning. The goal is to make this process automatic before you trade real money.</p>
+            </div>
+        </section>
+
+        <section class="summary-box">
+            <h3>📋 Key Takeaways</h3>
+            <ul>
+                <li><strong>Stop loss:</strong> The price where you exit a losing trade—non-negotiable for every trade</li>
+                <li><strong>Take profit:</strong> The price where you exit a winning trade—completes your trade plan</li>
+                <li><strong>Place stops at invalidation points:</strong> Where being hit proves your analysis was wrong</li>
+                <li><strong>Technical stops are usually best:</strong> Based on chart structure, not arbitrary percentages</li>
+                <li><strong>Use hard stops, not mental stops:</strong> Actual orders beat willpower every time</li>
+                <li><strong>Know your exits before entry:</strong> Stop and target should be set before you click "buy"</li>
+                <li><strong>Give stops room:</strong> Place them beyond obvious levels to avoid stop hunting</li>
+            </ul>
+        </section>
+
+        <nav class="next-lesson">
+            <a href="#">← Previous: Position Sizing Basics</a>
+            <a href="#">Next: Risk-to-Reward Ratios →</a>
+        </nav>
+    </article>
+</body>
+</html>

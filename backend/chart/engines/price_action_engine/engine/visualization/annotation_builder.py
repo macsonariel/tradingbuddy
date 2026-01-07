@@ -43,6 +43,24 @@ class AnnotationBuilder:
         Returns:
             Dict with annotation categories as keys
         """
+        # Build recent events annotations
+        recent_events = []
+        if hasattr(snapshot, 'recent_events') and snapshot.recent_events:
+            recent_events = [
+                e.to_dict() if hasattr(e, 'to_dict') else e 
+                for e in snapshot.recent_events
+            ]
+        
+        # Build actionable context
+        actionable = None
+        if hasattr(snapshot, 'actionable') and snapshot.actionable:
+            actionable = snapshot.actionable.to_dict() if hasattr(snapshot.actionable, 'to_dict') else snapshot.actionable
+        
+        # Build market analysis
+        analysis = None
+        if hasattr(snapshot, 'analysis') and snapshot.analysis:
+            analysis = snapshot.analysis.to_dict() if hasattr(snapshot.analysis, 'to_dict') else snapshot.analysis
+        
         return {
             "swings": self.build_swing_annotations(snapshot.swings),
             "structure_breaks": self.build_structure_annotations(snapshot.structure_breaks),
@@ -51,6 +69,9 @@ class AnnotationBuilder:
             "liquidity_pools": self.build_liquidity_annotations(snapshot.liquidity_pools),
             "sweeps": self.build_sweep_annotations(snapshot.recent_sweeps),
             "fvgs": self.build_fvg_annotations(snapshot.fair_value_gaps),
+            "recent_events": recent_events,
+            "actionable": actionable,
+            "analysis": analysis,
         }
     
     def build_swing_annotations(self, swings: List[SwingPoint]) -> List[Dict]:
@@ -93,9 +114,10 @@ class AnnotationBuilder:
                 color = self.colors["choch_up"] if brk.direction == "up" else self.colors["choch_down"]
             
             annotations.append({
-                "type": "structure_break",
+                "annotation_type": "structure_break",
+                "type": brk.type,  # "BOS" or "CHoCH" - used for label display
                 "id": brk.id,
-                "break_type": brk.type,
+                "break_type": brk.type,  # Keep for backwards compatibility
                 "direction": brk.direction,
                 "level": brk.level,
                 "break_price": brk.break_price,

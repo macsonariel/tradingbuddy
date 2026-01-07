@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>4.2 - Position Sizing Basics</title>
+    <style>
+        :root {
+            --bg-primary: #0a0a0f;
+            --bg-secondary: #12121a;
+            --bg-tertiary: #1a1a24;
+            --text-primary: #e4e4e7;
+            --text-secondary: #a1a1aa;
+            --text-muted: #71717a;
+            --accent-cyan: #22d3ee;
+            --accent-purple: #a855f7;
+            --accent-green: #22c55e;
+            --accent-red: #ef4444;
+            --accent-yellow: #eab308;
+            --accent-blue: #3b82f6;
+            --border-color: #27272a;
+        }
+        
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            line-height: 1.7;
+            padding: 2rem;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        
+        .lesson-header { margin-bottom: 3rem; padding-bottom: 2rem; border-bottom: 1px solid var(--border-color); }
+        .lesson-number { color: var(--accent-cyan); font-size: 0.9rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; }
+        .lesson-title { font-size: 2.2rem; font-weight: 700; margin-bottom: 1rem; background: linear-gradient(135deg, var(--text-primary), var(--accent-cyan)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+        .lesson-meta { display: flex; gap: 2rem; color: var(--text-muted); font-size: 0.9rem; }
+        
+        h2 { font-size: 1.5rem; color: var(--text-primary); margin: 2.5rem 0 1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-color); }
+        h3 { font-size: 1.2rem; color: var(--accent-cyan); margin: 2rem 0 1rem; }
+        p { margin-bottom: 1.2rem; color: var(--text-secondary); }
+        
+        .concept-box { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .concept-box.green { border-left: 4px solid var(--accent-green); }
+        .concept-box.cyan { border-left: 4px solid var(--accent-cyan); }
+        .concept-box.yellow { border-left: 4px solid var(--accent-yellow); }
+        .concept-box h4 { color: var(--text-primary); font-size: 1.1rem; margin-bottom: 0.75rem; }
+        
+        .key-point { background: linear-gradient(135deg, rgba(34, 211, 238, 0.1), rgba(168, 85, 247, 0.1)); border-radius: 12px; padding: 1.5rem; margin: 2rem 0; }
+        .key-point h4 { color: var(--accent-cyan); margin-bottom: 0.75rem; }
+        
+        ul, ol { margin: 1rem 0 1.5rem 1.5rem; color: var(--text-secondary); }
+        li { margin-bottom: 0.75rem; }
+        
+        .warning-box { background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .warning-box h4 { color: var(--accent-red); margin-bottom: 0.75rem; }
+        
+        .pro-tip { background: rgba(34, 197, 94, 0.1); border: 1px solid rgba(34, 197, 94, 0.3); border-radius: 12px; padding: 1.5rem; margin: 1.5rem 0; }
+        .pro-tip h4 { color: var(--accent-green); margin-bottom: 0.75rem; }
+        
+        .formula-box {
+            background: var(--bg-tertiary);
+            border: 2px solid var(--accent-cyan);
+            border-radius: 12px;
+            padding: 2rem;
+            margin: 2rem 0;
+            text-align: center;
+        }
+        
+        .formula {
+            font-size: 1.4rem;
+            font-family: 'Monaco', 'Consolas', monospace;
+            color: var(--accent-cyan);
+            margin-bottom: 1rem;
+        }
+        
+        .formula-label {
+            color: var(--text-muted);
+            font-size: 0.9rem;
+        }
+        
+        .calc-example {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin: 1.5rem 0;
+        }
+        
+        .calc-example h4 {
+            color: var(--accent-purple);
+            margin-bottom: 1rem;
+        }
+        
+        .calc-step {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.75rem;
+            background: var(--bg-tertiary);
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+            font-family: 'Monaco', 'Consolas', monospace;
+            font-size: 0.9rem;
+        }
+        
+        .calc-step:last-child {
+            background: rgba(34, 197, 94, 0.2);
+            border: 1px solid var(--accent-green);
+        }
+        
+        .calc-label { color: var(--text-secondary); }
+        .calc-value { color: var(--text-primary); font-weight: 600; }
+        .calc-result { color: var(--accent-green); }
+        
+        .comparison-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 1rem;
+            margin: 1.5rem 0;
+        }
+        
+        @media (max-width: 768px) {
+            .comparison-grid { grid-template-columns: 1fr; }
+        }
+        
+        .risk-tier {
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 12px;
+            padding: 1.25rem;
+            text-align: center;
+        }
+        
+        .risk-tier h4 {
+            margin-bottom: 0.5rem;
+            font-size: 1rem;
+        }
+        
+        .risk-percent {
+            font-size: 2rem;
+            font-weight: 700;
+            margin: 0.5rem 0;
+        }
+        
+        .risk-tier.conservative .risk-percent { color: var(--accent-green); }
+        .risk-tier.moderate .risk-percent { color: var(--accent-yellow); }
+        .risk-tier.aggressive .risk-percent { color: var(--accent-red); }
+        
+        .risk-desc {
+            color: var(--text-muted);
+            font-size: 0.85rem;
+        }
+        
+        .scenario-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1.5rem 0;
+        }
+        
+        .scenario-table th, .scenario-table td {
+            padding: 1rem;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+        
+        .scenario-table th {
+            color: var(--text-primary);
+            background: var(--bg-tertiary);
+        }
+        
+        .scenario-table td {
+            color: var(--text-secondary);
+        }
+        
+        .scenario-table .loss { color: var(--accent-red); }
+        .scenario-table .safe { color: var(--accent-green); }
+        
+        .summary-box { background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary)); border: 1px solid var(--border-color); border-radius: 12px; padding: 2rem; margin-top: 3rem; }
+        .summary-box h3 { color: var(--text-primary); margin-bottom: 1rem; }
+        
+        .next-lesson { display: flex; justify-content: space-between; align-items: center; margin-top: 3rem; padding-top: 2rem; border-top: 1px solid var(--border-color); }
+        .next-lesson a { color: var(--accent-cyan); text-decoration: none; }
+    </style>
+</head>
+<body>
+    <article>
+        <header class="lesson-header">
+            <div class="lesson-number">Section 4 • Lesson 2</div>
+            <h1 class="lesson-title">Position Sizing Basics</h1>
+            <p style="color: var(--text-secondary); font-size: 1.1rem; margin-bottom: 1rem;">How Much to Risk Per Trade</p>
+            <div class="lesson-meta">
+                <span>📚 12 min read</span>
+                <span>📊 Beginner</span>
+                <span>🎯 Core Skill</span>
+            </div>
+        </header>
+
+        <section>
+            <p>Position sizing answers the most practical question in risk management: <strong>"How big should my trade be?"</strong> Get this wrong, and even a winning strategy will lose money. Get it right, and you'll be able to survive losing streaks and compound your gains over time.</p>
+            
+            <p>This lesson will teach you the simple formula that professional traders use to size every position, ensuring no single trade can blow up their account.</p>
+        </section>
+
+        <section>
+            <h2>The Golden Rule: Risk a Fixed Percentage</h2>
+            
+            <p>The foundation of proper position sizing is simple: <strong>risk the same percentage of your account on every trade</strong>. This is called the "fixed percentage" or "fixed fractional" method.</p>
+            
+            <div class="concept-box green">
+                <h4>🎯 The Rule</h4>
+                <p>Never risk more than <strong>1-2% of your total trading capital</strong> on any single trade. This means if your account is $10,000, your maximum loss on any trade should be $100-$200.</p>
+            </div>
+            
+            <p>Why this specific range? Let's look at what happens during a losing streak:</p>
+            
+            <table class="scenario-table">
+                <thead>
+                    <tr>
+                        <th>Consecutive Losses</th>
+                        <th>1% Risk (Account Left)</th>
+                        <th>5% Risk (Account Left)</th>
+                        <th>10% Risk (Account Left)</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>5 losses</td>
+                        <td class="safe">95.1%</td>
+                        <td class="loss">77.4%</td>
+                        <td class="loss">59.0%</td>
+                    </tr>
+                    <tr>
+                        <td>10 losses</td>
+                        <td class="safe">90.4%</td>
+                        <td class="loss">59.9%</td>
+                        <td class="loss">34.9%</td>
+                    </tr>
+                    <tr>
+                        <td>15 losses</td>
+                        <td class="safe">86.0%</td>
+                        <td class="loss">46.3%</td>
+                        <td class="loss">20.6%</td>
+                    </tr>
+                    <tr>
+                        <td>20 losses</td>
+                        <td class="safe">81.8%</td>
+                        <td class="loss">35.8%</td>
+                        <td class="loss">12.2%</td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            <p>With 1% risk, even 20 consecutive losses (which is extremely rare) still leaves you with over 80% of your account. With 10% risk, you're down to just 12%—essentially game over.</p>
+        </section>
+
+        <section>
+            <h2>The Position Sizing Formula</h2>
+            
+            <p>Here's the formula you'll use for every trade:</p>
+            
+            <div class="formula-box">
+                <div class="formula">Position Size = Account Risk ÷ Trade Risk</div>
+                <div class="formula-label">Where Account Risk = Account Balance × Risk Percentage</div>
+            </div>
+            
+            <p>Let's break this down:</p>
+            
+            <ul>
+                <li><strong>Account Balance:</strong> Your total trading capital</li>
+                <li><strong>Risk Percentage:</strong> The percentage you're willing to lose (1-2%)</li>
+                <li><strong>Account Risk:</strong> The dollar amount you're willing to lose</li>
+                <li><strong>Trade Risk:</strong> The distance from your entry to your stop loss (in dollar/pip terms)</li>
+                <li><strong>Position Size:</strong> How many shares/contracts/units to trade</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>Position Sizing Examples</h2>
+            
+            <div class="calc-example">
+                <h4>📊 Example 1: Stock Trading</h4>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">You want to buy a stock at $50 with a stop loss at $48. Your account is $10,000 and you risk 1%.</p>
+                <div class="calc-step">
+                    <span class="calc-label">Account Balance</span>
+                    <span class="calc-value">$10,000</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Risk Percentage</span>
+                    <span class="calc-value">1%</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Account Risk ($10,000 × 1%)</span>
+                    <span class="calc-value">$100</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Trade Risk ($50 - $48)</span>
+                    <span class="calc-value">$2 per share</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Position Size ($100 ÷ $2)</span>
+                    <span class="calc-result">50 shares</span>
+                </div>
+            </div>
+            
+            <p>If the trade hits your stop loss, you lose exactly $100 (50 shares × $2 loss per share) = 1% of your account. Perfect.</p>
+            
+            <div class="calc-example">
+                <h4>📊 Example 2: Crypto Trading</h4>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">You want to buy Bitcoin at $40,000 with a stop loss at $39,000. Your account is $5,000 and you risk 2%.</p>
+                <div class="calc-step">
+                    <span class="calc-label">Account Balance</span>
+                    <span class="calc-value">$5,000</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Risk Percentage</span>
+                    <span class="calc-value">2%</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Account Risk ($5,000 × 2%)</span>
+                    <span class="calc-value">$100</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Trade Risk ($40,000 - $39,000)</span>
+                    <span class="calc-value">$1,000 per BTC</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Position Size ($100 ÷ $1,000)</span>
+                    <span class="calc-result">0.1 BTC ($4,000)</span>
+                </div>
+            </div>
+            
+            <p>If Bitcoin hits $39,000, you lose exactly $100 (0.1 BTC × $1,000 loss) = 2% of your account.</p>
+            
+            <div class="calc-example">
+                <h4>📊 Example 3: Forex Trading</h4>
+                <p style="color: var(--text-muted); margin-bottom: 1rem;">You want to buy EUR/USD at 1.1000 with a stop loss at 1.0950 (50 pips). Your account is $2,000 and you risk 1%.</p>
+                <div class="calc-step">
+                    <span class="calc-label">Account Balance</span>
+                    <span class="calc-value">$2,000</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Account Risk ($2,000 × 1%)</span>
+                    <span class="calc-value">$20</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Trade Risk</span>
+                    <span class="calc-value">50 pips</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Risk per Pip ($20 ÷ 50)</span>
+                    <span class="calc-value">$0.40 per pip</span>
+                </div>
+                <div class="calc-step">
+                    <span class="calc-label">Position Size</span>
+                    <span class="calc-result">4,000 units (0.04 lots)</span>
+                </div>
+            </div>
+        </section>
+
+        <section>
+            <h2>Risk Percentage Guidelines</h2>
+            
+            <p>How much should you risk? It depends on your experience level and trading style:</p>
+            
+            <div class="comparison-grid">
+                <div class="risk-tier conservative">
+                    <h4>Conservative</h4>
+                    <div class="risk-percent">0.5-1%</div>
+                    <div class="risk-desc">Best for beginners, larger accounts, or when learning a new strategy</div>
+                </div>
+                <div class="risk-tier moderate">
+                    <h4>Moderate</h4>
+                    <div class="risk-percent">1-2%</div>
+                    <div class="risk-desc">Standard for most traders with proven strategies and good discipline</div>
+                </div>
+                <div class="risk-tier aggressive">
+                    <h4>Aggressive</h4>
+                    <div class="risk-percent">2-3%</div>
+                    <div class="risk-desc">Only for experienced traders with high win rates and small accounts</div>
+                </div>
+            </div>
+            
+            <div class="warning-box">
+                <h4>⚠️ Never Exceed 3%</h4>
+                <p>Even if you're confident, never risk more than 3% on a single trade. Beyond this threshold, a losing streak can quickly become account-destroying. Professional fund managers often risk 0.5% or less per trade.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>The Key Insight: Stop Loss Determines Size</h2>
+            
+            <p>Notice something important in the formula: <strong>your stop loss distance directly affects your position size</strong>. A wider stop loss means a smaller position; a tighter stop loss means a larger position.</p>
+            
+            <div class="key-point">
+                <h4>💡 Critical Understanding</h4>
+                <p>You don't pick a position size and then place your stop. You identify where your stop loss <em>should</em> be based on the chart, then calculate the position size that keeps your risk at 1-2%. The stop loss comes first; position size follows.</p>
+            </div>
+            
+            <p>This means:</p>
+            <ul>
+                <li>A trade with a tight 1% stop loss allows a larger position</li>
+                <li>A trade with a wide 5% stop loss requires a smaller position</li>
+                <li>Your dollar risk stays the same regardless of stop distance</li>
+            </ul>
+            
+            <div class="concept-box yellow">
+                <h4>📐 Same Risk, Different Sizes</h4>
+                <p>With a $10,000 account risking 1% ($100):</p>
+                <ul style="margin-top: 0.5rem;">
+                    <li>Stock at $100 with $2 stop → 50 shares ($5,000 position)</li>
+                    <li>Stock at $100 with $5 stop → 20 shares ($2,000 position)</li>
+                    <li>Stock at $100 with $10 stop → 10 shares ($1,000 position)</li>
+                </ul>
+                <p style="margin-top: 0.75rem; color: var(--text-muted);">All three trades risk exactly $100—but position sizes vary dramatically.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>Position Sizing Mistakes to Avoid</h2>
+            
+            <div class="warning-box">
+                <h4>❌ Common Mistakes</h4>
+                <ul style="margin-left: 1rem;">
+                    <li><strong>Sizing based on "gut feel":</strong> Always calculate—never guess</li>
+                    <li><strong>Using the same lot/share size every trade:</strong> Risk percentage should be constant, not position size</li>
+                    <li><strong>Ignoring the stop loss in calculations:</strong> Your stop determines your size</li>
+                    <li><strong>Increasing size after wins:</strong> Stick to your percentage—don't let overconfidence increase risk</li>
+                    <li><strong>Decreasing risk % after losses:</strong> Your system needs consistent application to work</li>
+                    <li><strong>Not accounting for fees:</strong> Include commissions and spreads in your calculations</li>
+                </ul>
+            </div>
+        </section>
+
+        <section>
+            <h2>Special Considerations</h2>
+            
+            <h3>Multiple Open Positions</h3>
+            <p>If you have several trades open at once, your total portfolio risk increases. A common rule is to limit total open risk to 5-6% of your account. So if you risk 1% per trade, you might have 5-6 positions open maximum.</p>
+            
+            <h3>Correlated Positions</h3>
+            <p>If you're trading multiple positions that move together (like several tech stocks), treat them as partially the same trade. They'll likely all win or lose together, so your effective risk is higher than the sum of individual trades.</p>
+            
+            <h3>Scaling In</h3>
+            <p>If you plan to add to a position, account for the total risk of all planned entries. Don't let scaling turn a 1% risk trade into a 5% risk trade.</p>
+            
+            <div class="pro-tip">
+                <h4>💡 Pro Tip: Use a Calculator</h4>
+                <p>Don't try to do position sizing in your head when you're in the heat of trading. Use a position size calculator (many free ones exist online) or create a simple spreadsheet. Make it automatic so you never skip this step.</p>
+            </div>
+        </section>
+
+        <section>
+            <h2>Practical Exercise</h2>
+            
+            <div class="concept-box cyan">
+                <h4>📝 Calculate These Position Sizes</h4>
+                <p>Practice the formula with these scenarios (assume 1% risk):</p>
+                <ol style="margin-top: 0.75rem;">
+                    <li><strong>Account:</strong> $25,000 | <strong>Entry:</strong> $150 | <strong>Stop:</strong> $145<br><em>What's your position size?</em></li>
+                    <li><strong>Account:</strong> $5,000 | <strong>Entry:</strong> $50 | <strong>Stop:</strong> $47<br><em>What's your position size?</em></li>
+                    <li><strong>Account:</strong> $10,000 | <strong>Entry:</strong> $200 | <strong>Stop:</strong> $180<br><em>What's your position size?</em></li>
+                </ol>
+                <p style="margin-top: 1rem; color: var(--text-muted); font-size: 0.9rem;"><strong>Answers:</strong> 1) 50 shares 2) ~17 shares 3) 5 shares</p>
+            </div>
+        </section>
+
+        <section class="summary-box">
+            <h3>📋 Key Takeaways</h3>
+            <ul>
+                <li><strong>Risk 1-2% per trade:</strong> This is the professional standard that allows survival through losing streaks</li>
+                <li><strong>The formula:</strong> Position Size = (Account × Risk%) ÷ (Entry - Stop Loss)</li>
+                <li><strong>Stop loss comes first:</strong> Determine your stop based on the chart, then calculate position size</li>
+                <li><strong>Same risk, different sizes:</strong> Wider stops = smaller positions; tighter stops = larger positions</li>
+                <li><strong>Never exceed 3%:</strong> Even experienced traders cap individual trade risk</li>
+                <li><strong>Total portfolio risk:</strong> Keep total open risk under 5-6% of your account</li>
+                <li><strong>Use a calculator:</strong> Don't guess—always calculate exact position sizes</li>
+            </ul>
+        </section>
+
+        <nav class="next-lesson">
+            <a href="#">← Previous: Why Risk Management Matters</a>
+            <a href="#">Next: Stop Losses and Take Profits →</a>
+        </nav>
+    </article>
+</body>
+</html>

@@ -1,0 +1,519 @@
+"""Market Analyzer - 8 Section Trader Q&A.
+
+Analyzes MarketSnapshot and produces answers organized into 8 sections.
+"""
+from typing import TYPE_CHECKING
+
+from backend.chart.engines.core.schemas.analysis import MarketAnalysis
+
+if TYPE_CHECKING:
+    from backend.chart.engines.core.schemas import MarketSnapshot
+
+
+class MarketAnalyzer:
+    """Produces 8-section market analysis."""
+    
+    def analyze(self, snapshot: 'MarketSnapshot') -> MarketAnalysis:
+        """Analyze snapshot and produce complete 8-section analysis."""
+        
+        # Section 1: Market Context
+        s1 = self._analyze_context(snapshot)
+        
+        # Section 2: Structure
+        s2 = self._analyze_structure(snapshot)
+        
+        # Section 3: Liquidity
+        s3 = self._analyze_liquidity(snapshot)
+        
+        # Section 4: Important Levels
+        s4 = self._analyze_levels(snapshot)
+        
+        # Section 5: Momentum & Volatility
+        s5 = self._analyze_momentum(snapshot)
+        
+        # Section 6: Probabilistic Direction
+        s6 = self._analyze_direction(snapshot)
+        
+        # Section 7: Invalidation Logic
+        s7 = self._analyze_invalidation(snapshot)
+        
+        # Section 8: Projection
+        s8 = self._analyze_projection(snapshot)
+        
+        # Overall
+        state, clarity = self._analyze_overall(snapshot)
+        summary = self._build_summary(s1, s6, state)
+        
+        return MarketAnalysis(
+            # Section 1
+            htf_direction=s1["direction"],
+            htf_direction_detail=s1["direction_detail"],
+            external_high=s1["ext_high"],
+            external_low=s1["ext_low"],
+            external_range=s1["ext_range"],
+            htf_leg=s1["leg"],
+            htf_leg_detail=s1["leg_detail"],
+            # Section 2
+            local_structure=s2["local"],
+            local_structure_detail=s2["local_detail"],
+            protected_levels=s2["protected"],
+            protected_count=s2["protected_count"],
+            invalidated_levels=s2["invalidated"],
+            invalidated_count=s2["invalidated_count"],
+            recent_event=s2["recent"],
+            recent_event_type=s2["recent_type"],
+            # Section 3
+            buy_side_liquidity=s3["buy_side"],
+            sell_side_liquidity=s3["sell_side"],
+            liquidity_taken=s3["taken"],
+            liquidity_remaining=s3["remaining"],
+            # Section 4
+            valid_zones=s4["valid"],
+            invalid_zones=s4["invalid"],
+            nearest_reaction=s4["nearest"],
+            nearest_above=s4["above"],
+            nearest_below=s4["below"],
+            # Section 5
+            impulse_strength=s5["impulse"],
+            correction_character=s5["correction"],
+            volatility_trend=s5["volatility"],
+            momentum_aligned=s5["aligned"],
+            # Section 6
+            directional_bias=s6["bias"],
+            bias_reasoning=s6["reasoning"],
+            path_of_least_resistance=s6["path"],
+            confidence_level=s6["confidence"],
+            # Section 7
+            invalidation_swing=s7["swing"],
+            invalidation_price=s7["price"],
+            structural_shift_signal=s7["shift_signal"],
+            # Section 8
+            if_price_reaches=s8["if_reaches"],
+            next_area_of_interest=s8["next_area"],
+            next_area_price=s8["next_price"],
+            bullish_scenario=s8["bullish"],
+            bearish_scenario=s8["bearish"],
+            # Overall
+            market_state=state,
+            clarity_score=clarity,
+            summary=summary
+        )
+    
+    # =========================================================================
+    # SECTION 1: MARKET CONTEXT — "Where am I?"
+    # =========================================================================
+    def _analyze_context(self, snapshot) -> dict:
+        """Where am I in the higher timeframe?"""
+        external = [s for s in snapshot.swings if getattr(s, 'degree', 'internal') == 'external']
+        
+        # HTF Direction from external swings
+        direction = "neutral"
+        direction_detail = "Insufficient data"
+        
+        if len(external) >= 4:
+            recent = sorted(external, key=lambda s: s.index)[-4:]
+            highs = [s for s in recent if s.kind == 'high']
+            lows = [s for s in recent if s.kind == 'low']
+            
+            hh = len(highs) >= 2 and highs[-1].price > highs[-2].price
+            hl = len(lows) >= 2 and lows[-1].price > lows[-2].price
+            lh = len(highs) >= 2 and highs[-1].price < highs[-2].price
+            ll = len(lows) >= 2 and lows[-1].price < lows[-2].price
+            
+            if hh and hl:
+                direction = "bullish"
+                direction_detail = "HH-HL swing structure"
+            elif lh and ll:
+                direction = "bearish"
+                direction_detail = "LH-LL swing structure"
+            elif hh or hl:
+                direction = "bullish"
+                direction_detail = "Higher structure forming"
+            elif lh or ll:
+                direction = "bearish"
+                direction_detail = "Lower structure forming"
+            else:
+                direction_detail = "Mixed/consolidating"
+        
+        # External high/low
+        ext_high = getattr(snapshot, 'external_high', None)
+        ext_low = getattr(snapshot, 'external_low', None)
+        high_price = ext_high.price if ext_high else 0.0
+        low_price = ext_low.price if ext_low else 0.0
+        
+        if high_price and low_price:
+            ext_range = f"{low_price:,.2f} to {high_price:,.2f}"
+        else:
+            ext_range = "Not identified"
+        
+        # HTF Leg position
+        current = snapshot.current_price
+        if high_price and low_price:
+            mid = (high_price + low_price) / 2
+            if current > mid + (high_price - mid) * 0.5:
+                leg = "premium"
+                leg_detail = "Upper third of HTF range"
+            elif current < mid - (mid - low_price) * 0.5:
+                leg = "discount"
+                leg_detail = "Lower third of HTF range"
+            else:
+                leg = "equilibrium"
+                leg_detail = "Middle of HTF range"
+        else:
+            leg = "unknown"
+            leg_detail = "HTF range not established"
+        
+        return {
+            "direction": direction, "direction_detail": direction_detail,
+            "ext_high": high_price, "ext_low": low_price, "ext_range": ext_range,
+            "leg": leg, "leg_detail": leg_detail
+        }
+    
+    # =========================================================================
+    # SECTION 2: STRUCTURE — "How is price moving?"
+    # =========================================================================
+    def _analyze_structure(self, snapshot) -> dict:
+        """Current local structure and events."""
+        breaks = snapshot.structure_breaks
+        levels = getattr(snapshot, 'protected_levels', [])
+        
+        # Local structure from recent breaks
+        if len(breaks) >= 3:
+            recent = breaks[-3:]
+            bullish = sum(1 for b in recent if b.direction == "up")
+            bearish = sum(1 for b in recent if b.direction == "down")
+            if bullish > bearish:
+                local = "bullish"
+                local_detail = f"{bullish}/3 recent breaks bullish"
+            elif bearish > bullish:
+                local = "bearish"
+                local_detail = f"{bearish}/3 recent breaks bearish"
+            else:
+                local = "mixed"
+                local_detail = "Equal bullish/bearish breaks"
+        else:
+            local = "developing"
+            local_detail = "Insufficient structure data"
+        
+        # Protected levels
+        protected = [l for l in levels if not getattr(l, 'broken', False)]
+        protected_str = "; ".join([f"{l.kind.title()} at {l.price:,.2f}" for l in protected[:4]])
+        
+        # Invalidated levels
+        invalid = [l for l in levels if getattr(l, 'broken', False)]
+        invalid_str = "; ".join([f"{l.kind.title()} at {l.price:,.2f}" for l in invalid[:4]])
+        
+        # Most recent event
+        if breaks:
+            last = breaks[-1]
+            recent_type = last.type if hasattr(last, 'type') else "BOS"
+            recent = f"{last.direction.title()} {recent_type} at {last.break_price:,.2f}"
+        else:
+            recent = "No recent structural events"
+            recent_type = ""
+        
+        return {
+            "local": local, "local_detail": local_detail,
+            "protected": protected_str or "None", "protected_count": len(protected),
+            "invalidated": invalid_str or "None", "invalidated_count": len(invalid),
+            "recent": recent, "recent_type": recent_type
+        }
+    
+    # =========================================================================
+    # SECTION 3: LIQUIDITY — "Where are the incentives?"
+    # =========================================================================
+    def _analyze_liquidity(self, snapshot) -> dict:
+        """Where is liquidity?"""
+        pools = getattr(snapshot, 'liquidity_pools', [])
+        sweeps = getattr(snapshot, 'recent_sweeps', [])
+        current = snapshot.current_price
+        
+        # Buy-side liquidity (above price - stop losses from shorts)
+        buy_side = [p for p in pools if p.price > current and not getattr(p, 'swept', False)]
+        buy_str = ", ".join([f"{p.price:,.2f}" for p in buy_side[:3]]) if buy_side else "None identified"
+        
+        # Sell-side liquidity (below price - stop losses from longs)
+        sell_side = [p for p in pools if p.price < current and not getattr(p, 'swept', False)]
+        sell_str = ", ".join([f"{p.price:,.2f}" for p in sell_side[:3]]) if sell_side else "None identified"
+        
+        # Recently taken
+        if sweeps:
+            last_sweep = sweeps[-1]
+            taken = f"{last_sweep.direction.title()} sweep at {last_sweep.sweep_price:,.2f}"
+        else:
+            taken = "No recent sweeps"
+        
+        # Remaining
+        total_remaining = len(buy_side) + len(sell_side)
+        remaining = f"{total_remaining} untouched pools ({len(buy_side)} above, {len(sell_side)} below)"
+        
+        return {
+            "buy_side": f"Above: {buy_str}",
+            "sell_side": f"Below: {sell_str}",
+            "taken": taken,
+            "remaining": remaining
+        }
+    
+    # =========================================================================
+    # SECTION 4: IMPORTANT LEVELS — "What matters right now?"
+    # =========================================================================
+    def _analyze_levels(self, snapshot) -> dict:
+        """What zones are valid and nearest?"""
+        levels = getattr(snapshot, 'protected_levels', [])
+        fvgs = getattr(snapshot, 'fair_value_gaps', [])
+        current = snapshot.current_price
+        
+        # Valid zones
+        valid = [l for l in levels if not getattr(l, 'broken', False)]
+        valid_fvgs = [f for f in fvgs if not getattr(f, 'filled', False)]
+        valid_str = f"{len(valid)} protected levels, {len(valid_fvgs)} active FVGs"
+        
+        # Invalid zones
+        invalid = [l for l in levels if getattr(l, 'broken', False)]
+        invalid_str = f"{len(invalid)} broken levels"
+        
+        # Nearest reaction zones
+        above = [l for l in valid if l.price > current]
+        below = [l for l in valid if l.price < current]
+        
+        nearest_above = min(above, key=lambda l: l.price).price if above else 0.0
+        nearest_below = max(below, key=lambda l: l.price).price if below else 0.0
+        
+        if nearest_above and nearest_below:
+            nearest = f"Above: {nearest_above:,.2f} | Below: {nearest_below:,.2f}"
+        elif nearest_above:
+            nearest = f"Above: {nearest_above:,.2f}"
+        elif nearest_below:
+            nearest = f"Below: {nearest_below:,.2f}"
+        else:
+            nearest = "No nearby reaction zones"
+        
+        return {
+            "valid": valid_str, "invalid": invalid_str,
+            "nearest": nearest, "above": nearest_above, "below": nearest_below
+        }
+    
+    # =========================================================================
+    # SECTION 5: MOMENTUM & VOLATILITY — "How strong is the move?"
+    # =========================================================================
+    def _analyze_momentum(self, snapshot) -> dict:
+        """Momentum and volatility assessment."""
+        legs = getattr(snapshot, 'legs', [])
+        volatility = getattr(snapshot, 'volatility_state', 'normal')
+        
+        # Impulse strength
+        if legs:
+            last = legs[-1]
+            momentum = getattr(last, 'momentum', 0)
+            if momentum > 1.0:
+                impulse = "strong"
+            elif momentum > 0.5:
+                impulse = "moderate"
+            else:
+                impulse = "weak"
+            
+            # Correction character
+            if last.leg_type == "impulse":
+                correction = "None - in impulse"
+            else:
+                overlap = getattr(last, 'overlap_ratio', 0.5)
+                if overlap > 0.6:
+                    correction = "Complex/overlapping"
+                elif overlap > 0.3:
+                    correction = "Normal pullback"
+                else:
+                    correction = "Clean retracement"
+        else:
+            impulse = "Unknown"
+            correction = "No leg data"
+        
+        # Volatility trend
+        if volatility == "expanding":
+            vol = "Increasing - expansion phase"
+        elif volatility == "contracting":
+            vol = "Decreasing - compression phase"
+        else:
+            vol = "Normal volatility"
+        
+        # Momentum alignment with structure
+        s2 = self._analyze_structure(snapshot)
+        if s2["local"] in ["bullish", "bearish"]:
+            if legs and legs[-1].direction == s2["local"]:
+                aligned = f"Yes - {s2['local']} momentum matches structure"
+            else:
+                aligned = "No - momentum diverging from structure"
+        else:
+            aligned = "Structure unclear"
+        
+        return {
+            "impulse": impulse, "correction": correction,
+            "volatility": vol, "aligned": aligned
+        }
+    
+    # =========================================================================
+    # SECTION 6: PROBABILISTIC DIRECTION — "What is price leaning toward?"
+    # =========================================================================
+    def _analyze_direction(self, snapshot) -> dict:
+        """Probabilistic directional bias (NOT trade entries)."""
+        s1 = self._analyze_context(snapshot)
+        s2 = self._analyze_structure(snapshot)
+        s3 = self._analyze_liquidity(snapshot)
+        
+        htf = s1["direction"]
+        local = s2["local"]
+        
+        # Count evidence
+        bullish_evidence = []
+        bearish_evidence = []
+        
+        if htf == "bullish":
+            bullish_evidence.append("HTF swing structure")
+        elif htf == "bearish":
+            bearish_evidence.append("HTF swing structure")
+        
+        if local == "bullish":
+            bullish_evidence.append("Local structure breaks")
+        elif local == "bearish":
+            bearish_evidence.append("Local structure breaks")
+        
+        # Determine bias
+        if len(bullish_evidence) > len(bearish_evidence):
+            bias = "Upward pressure"
+            reasoning = f"Based on: {', '.join(bullish_evidence)}"
+            path = "Higher prices - following structure"
+            confidence = "Moderate" if len(bullish_evidence) >= 2 else "Low"
+        elif len(bearish_evidence) > len(bullish_evidence):
+            bias = "Downward pressure"
+            reasoning = f"Based on: {', '.join(bearish_evidence)}"
+            path = "Lower prices - following structure"
+            confidence = "Moderate" if len(bearish_evidence) >= 2 else "Low"
+        else:
+            bias = "Neutral - no clear pressure"
+            reasoning = "Mixed or insufficient evidence"
+            path = "Consolidation likely"
+            confidence = "Low"
+        
+        return {
+            "bias": bias, "reasoning": reasoning,
+            "path": path, "confidence": confidence
+        }
+    
+    # =========================================================================
+    # SECTION 7: INVALIDATION LOGIC — "What would prove this wrong?"
+    # =========================================================================
+    def _analyze_invalidation(self, snapshot) -> dict:
+        """What would invalidate the current context?"""
+        s6 = self._analyze_direction(snapshot)
+        levels = getattr(snapshot, 'protected_levels', [])
+        active = [l for l in levels if not getattr(l, 'broken', False)]
+        current = snapshot.current_price
+        
+        if "Upward" in s6["bias"]:
+            # Bullish invalidated by breaking low
+            lows = [l for l in active if l.kind == 'low']
+            if lows:
+                inv = max(lows, key=lambda l: l.price)
+                swing = f"Low at {inv.price:,.2f}"
+                price = inv.price
+                shift = f"Break below {inv.price:,.2f} shifts structure bearish"
+            else:
+                swing = "Nearest swing low"
+                price = 0.0
+                shift = "Break of any major low would signal shift"
+        elif "Downward" in s6["bias"]:
+            # Bearish invalidated by breaking high
+            highs = [l for l in active if l.kind == 'high']
+            if highs:
+                inv = min(highs, key=lambda l: l.price)
+                swing = f"High at {inv.price:,.2f}"
+                price = inv.price
+                shift = f"Break above {inv.price:,.2f} shifts structure bullish"
+            else:
+                swing = "Nearest swing high"
+                price = 0.0
+                shift = "Break of any major high would signal shift"
+        else:
+            swing = "Break of either extreme"
+            price = 0.0
+            shift = "Break of range bounds would resolve direction"
+        
+        return {"swing": swing, "price": price, "shift_signal": shift}
+    
+    # =========================================================================
+    # SECTION 8: PROJECTION — "What information could we learn next?"
+    # =========================================================================
+    def _analyze_projection(self, snapshot) -> dict:
+        """What information could price movement provide?"""
+        s4 = self._analyze_levels(snapshot)
+        s6 = self._analyze_direction(snapshot)
+        current = snapshot.current_price
+        
+        # If price reaches zone
+        if s4["above"]:
+            if_reaches = f"Reaching {s4['above']:,.2f}: Tests protected high - rejection = bearish, break = bullish continuation"
+        elif s4["below"]:
+            if_reaches = f"Reaching {s4['below']:,.2f}: Tests protected low - reaction = bullish, break = bearish continuation"
+        else:
+            if_reaches = "No clear test zone ahead"
+        
+        # Next area of interest
+        if "Upward" in s6["bias"]:
+            next_area = f"Protected high at {s4['above']:,.2f}" if s4["above"] else "Next swing high"
+            next_price = s4["above"]
+        elif "Downward" in s6["bias"]:
+            next_area = f"Protected low at {s4['below']:,.2f}" if s4["below"] else "Next swing low"
+            next_price = s4["below"]
+        else:
+            next_area = "Range boundary"
+            next_price = s4["above"] if s4["above"] else s4["below"]
+        
+        # Scenarios
+        bullish = f"Break above {s4['above']:,.2f}, target next liquidity pool" if s4["above"] else "Break structure high, continuation"
+        bearish = f"Break below {s4['below']:,.2f}, target next liquidity pool" if s4["below"] else "Break structure low, continuation"
+        
+        return {
+            "if_reaches": if_reaches,
+            "next_area": next_area, "next_price": next_price,
+            "bullish": bullish, "bearish": bearish
+        }
+    
+    # =========================================================================
+    # OVERALL
+    # =========================================================================
+    def _analyze_overall(self, snapshot) -> tuple:
+        """Market state and clarity."""
+        breaks = snapshot.structure_breaks
+        char_changes = getattr(snapshot, 'character_changes', [])
+        
+        # State
+        if char_changes:
+            state = "REVERSAL"
+        elif getattr(snapshot, 'in_range', False):
+            state = "RANGING"
+        elif breaks:
+            bullish = sum(1 for b in breaks[-5:] if b.direction == "up")
+            bearish = sum(1 for b in breaks[-5:] if b.direction == "down")
+            state = "TRENDING" if abs(bullish - bearish) > 1 else "TRANSITIONAL"
+        else:
+            state = "UNKNOWN"
+        
+        # Clarity
+        score = 100
+        if len(snapshot.swings) < 4:
+            score -= 20
+        if len(breaks) < 2:
+            score -= 20
+        fvgs = getattr(snapshot, 'fair_value_gaps', [])
+        if len([f for f in fvgs if not getattr(f, 'filled', False)]) > 5:
+            score -= 15
+        
+        return state, max(0, min(100, score))
+    
+    def _build_summary(self, s1: dict, s6: dict, state: str) -> str:
+        """Build one-line summary."""
+        return f"{s6['bias']}. HTF: {s1['direction']}. State: {state}. {s6['path']}."
+
+
+def analyze_market(snapshot: 'MarketSnapshot') -> MarketAnalysis:
+    """Functional API for market analysis."""
+    return MarketAnalyzer().analyze(snapshot)

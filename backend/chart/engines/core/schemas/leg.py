@@ -46,13 +46,22 @@ class Leg:
     start_timestamp: int
     end_timestamp: int
     direction: str              # "bullish" or "bearish"
-    leg_type: str = "impulse"   # "impulse" or "corrective"
+    leg_type: str = "impulse"   # "impulse", "corrective", "consolidation", "compression", "post_sweep"
     
     # Characteristics
     size: float = 0.0           # Price distance
     candle_count: int = 0       # Number of candles
     momentum: float = 0.0       # Speed of move (size / candles)
     overlap_ratio: float = 0.0  # How much candles overlap
+    
+    # Enhanced metrics
+    retracement_depth: float = 0.0   # 0.0-1.0 of previous leg
+    candle_aggression: float = 0.0   # Ratio of body to total range (0-1)
+    impulse_correction_ratio: float = 0.0  # Impulse moves vs corrections inside
+    
+    # Internal structure
+    internal_swings: int = 0    # Swing points inside leg
+    internal_breaks: int = 0    # Structure breaks inside leg
     
     timeframe: str = ""
     

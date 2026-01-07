@@ -1,0 +1,122 @@
+======================================================================
+RECENT EVENTS TRACKING - Detailed Console Log
+======================================================================
+
+Symbol: BTCUSDT | Timeframe: 1h | Periods: 100
+----------------------------------------------------------------------
+
+RECENT EVENTS (8 total)
+----------------------------------------------------------------------
+
++-- Event 1 --------------------------------------------------
+| Type:        FVG_CREATED
+| Direction:   [DOWN] BEARISH
+| Price:       93,062.53
+| Time:        2026-01-06 18:00
+| Significance: 0.5 [*****     ]
+| Description: Bearish FVG formed at 93,062.53
+| Source ID:   fvg_99
+| Index:       None
++--------------------------------------------------------------
+
++-- Event 2 --------------------------------------------------
+| Type:        BOS
+| Direction:   [UP] BULLISH
+| Price:       94,789.08
+| Time:        2026-01-05 22:00
+| Significance: 0.7 [*******   ]
+| Description: Bullish BOS at 94,789.08
+| Source ID:   sb_69
+| Index:       75
++--------------------------------------------------------------
+
++-- Event 3 --------------------------------------------------
+| Type:        BOS
+| Direction:   [UP] BULLISH
+| Price:       93,388.00
+| Time:        2026-01-05 03:00
+| Significance: 0.7 [*******   ]
+| Description: Bullish BOS at 93,388.00
+| Source ID:   sb_68
+| Index:       56
++--------------------------------------------------------------
+
++-- Event 4 --------------------------------------------------
+| Type:        BOS
+| Direction:   [DOWN] BEARISH
+| Price:       90,863.47
+| Time:        2026-01-04 21:00
+| Significance: 0.7 [*******   ]
+| Description: Bearish BOS at 90,863.47
+| Source ID:   sb_67
+| Index:       50
++--------------------------------------------------------------
+
++-- Event 5 --------------------------------------------------
+| Type:        FVG_CREATED
+| Direction:   [UP] BULLISH
+| Price:       90,852.68
+| Time:        2026-01-04 02:00
+| Significance: 0.5 [*****     ]
+| Description: Bullish FVG formed at 90,852.68
+| Source ID:   fvg_90
+| Index:       None
++--------------------------------------------------------------
+
++-- Event 6 --------------------------------------------------
+| Type:        FVG_CREATED
+| Direction:   [UP] BULLISH
+| Price:       90,434.96
+| Time:        2026-01-03 23:00
+| Significance: 0.5 [*****     ]
+| Description: Bullish FVG formed at 90,434.96
+| Source ID:   fvg_89
+| Index:       None
++--------------------------------------------------------------
+
++-- Event 7 --------------------------------------------------
+| Type:        FVG_CREATED
+| Direction:   [UP] BULLISH
+| Price:       90,237.24
+| Time:        2026-01-03 22:00
+| Significance: 0.5 [*****     ]
+| Description: Bullish FVG formed at 90,237.24
+| Source ID:   fvg_88
+| Index:       None
++--------------------------------------------------------------
+
++-- Event 8 --------------------------------------------------
+| Type:        FVG_CREATED
+| Direction:   [UP] BULLISH
+| Price:       89,851.41
+| Time:        2026-01-03 14:00
+| Significance: 0.5 [*****     ]
+| Description: Bullish FVG formed at 89,851.41
+| Source ID:   fvg_87
+| Index:       None
++--------------------------------------------------------------
+
+======================================================================
+SUMMARY
+======================================================================
+Structure Breaks: 4
+Sweeps: 0
+FVGs: 5
+Protected Levels: 4
+
+Event Type Breakdown:
+  FVG_CREATED: 5
+  BOS: 3
+
+Direction Breakdown:
+  [UP] bullish: 6
+  [DOWN] bearish: 2
+
+======================================================================
+WHAT JUST HAPPENED
+======================================================================
+
+Most Significant: Bullish BOS at 94,789.08
+Most Recent:      Bearish FVG formed at 93,062.53 at 2026-01-06 18:00
+
+======================================================================

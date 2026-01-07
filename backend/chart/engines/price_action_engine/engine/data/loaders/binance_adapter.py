@@ -56,19 +56,24 @@ def convert_binance_data(ohlcv_data: List[Dict]) -> List[Candle]:
 async def fetch_and_convert(
     symbol: str,
     timeframe: str,
-    lookback: int = 100
+    lookback: int = None
 ) -> List[Candle]:
     """Fetch from Binance and convert to Candle objects.
     
     Args:
         symbol: Trading symbol (e.g., "BTCUSDT")
         timeframe: Timeframe string (e.g., "1h", "4h")
-        lookback: Number of candles to fetch
+        lookback: Number of candles to fetch (None = use recommended for timeframe)
         
     Returns:
         List of Candle objects
     """
-    from backend.chart.chart_data_fetcher import fetch_ohlcv_data
+    from backend.chart.data.chart_data_fetcher import fetch_ohlcv_data
+    from backend.chart.config.timeframe_config import get_recommended_candle_count
+    
+    # Use recommended candle count if not specified
+    if lookback is None:
+        lookback = get_recommended_candle_count(timeframe)
     
     ohlcv_data = await fetch_ohlcv_data(
         symbol=symbol,
@@ -78,3 +83,4 @@ async def fetch_and_convert(
     )
     
     return convert_binance_data(ohlcv_data)
+

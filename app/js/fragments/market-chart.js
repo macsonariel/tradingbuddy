@@ -29,6 +29,11 @@ let isRunning = false;
 let updateInterval = null;
 let websocket = null;
 let reconnectTimeout = null; // Store reconnect timeout so it can be cleared in stopUpdate()
+let lastSuccessfulConnectionTime = null; // Track when connection was established
+let lastMessageTime = null; // Track last message received for health monitoring
+let healthCheckInterval = null; // Interval for connection health checks
+const WS_HEALTH_CHECK_INTERVAL = 15000; // Check health every 15 seconds
+const WS_MESSAGE_TIMEOUT = 60000; // Consider dead if no message in 60 seconds
 
 // Universal Market Analyzer (UMA) lookback configuration
 // This is how many candles per timeframe the analyzer looks back.
@@ -49,6 +54,16 @@ let chartData = {
     volume: []
 };
 
+// Lazy loading state - viewport-based candle loading
+let isLoadingMoreCandles = false; // Prevent concurrent fetches
+let hasMoreHistoricalData = true; // False when we've fetched all available data
+let lastLoadedCandleCount = 0; // Track how many candles we've loaded
+let initialViewDomain = null; // Store initial view position for reset button
+const MIN_CANDLE_WIDTH_PX = 4; // Minimum candle width in pixels
+const DEFAULT_CANDLE_WIDTH_PX = 8; // Default candle width
+const LAZY_LOAD_THRESHOLD = 20; // Load more when within this many candles of edge
+const INITIAL_CANDLE_MULTIPLIER = 2; // Load 2x viewport capacity initially
+
 // Store detected swings
 let detectedSwings = [];
 
@@ -58,6 +73,11 @@ let detectedPhases = [];
 // Store Universal Structure Pipeline data
 let universalStructureData = null;
 window.universalStructureData = null;  // Make it accessible to other modules
+
+// Expose current symbol and timeframe for ConsolePrint and other modules
+window.currentSymbol = currentSymbol;
+window.currentTimeframe = currentTimeframe;
+
 
 // Algorithm render toggles - track which renders are enabled
 const renderStates = {
@@ -532,20 +552,153 @@ function hidePanelsLoading() {
     }
 }
 
+// Direction swings container reference
+let directionSwingsContainer = null;
+
+/**
+ * Draw direction swings on chart - the 4 external swings used for HTF direction
+ * @param {boolean} clear - If true, only clear existing markers
+ */
+async function drawDirectionSwings(clear = false) {
+    // Ensure we have the chart group
+    if (!g || !baseXScale || !baseYScale || !chartData) {
+        console.warn('drawDirectionSwings: Chart not ready');
+        return;
+    }
+
+    // Create or get container
+    if (!directionSwingsContainer) {
+        directionSwingsContainer = g.append('g')
+            .attr('class', 'direction-swings-container')
+            .attr('clip-path', 'url(#chart-clip)');
+    }
+
+    // Clear existing markers
+    directionSwingsContainer.selectAll('*').remove();
+
+    if (clear) return;
+
+    try {
+        // Fetch direction swings from core API
+        const response = await fetch(`/api/core/analysis?symbol=${currentSymbol}&timeframe=${currentTimeframe}&periods=300`);
+        const data = await response.json();
+
+        if (!data.success || !data.direction_swings) {
+            console.warn('drawDirectionSwings: No direction swing data');
+            return;
+        }
+
+        const dirSwings = data.direction_swings;
+        console.log(`📍 Drawing ${dirSwings.swings.length} direction swings (${dirSwings.using_external ? 'external' : 'all'})`);
+
+        // Draw each swing
+        dirSwings.swings.forEach((swing, i) => {
+            // Match by timestamp - convert swing timestamp to Date
+            const swingTime = new Date(swing.timestamp);
+
+            // Find the closest candle by timestamp
+            let candleIndex = -1;
+            for (let j = 0; j < chartData.x.length; j++) {
+                const candleTime = chartData.x[j];
+                // Allow 1 minute tolerance for matching
+                if (Math.abs(candleTime.getTime() - swingTime.getTime()) < 60000) {
+                    candleIndex = j;
+                    break;
+                }
+            }
+
+            if (candleIndex === -1) {
+                console.warn(`Swing timestamp ${swing.timestamp} not found in chart data`);
+                return;
+            }
+
+            const candleTime = chartData.x[candleIndex];
+            const x = baseXScale(candleTime);
+            const y = baseYScale(swing.price);
+
+            // Choose colors based on label
+            let color, bgColor;
+            if (swing.label === 'HH' || swing.label === 'HL') {
+                color = '#22c55e'; // Green for bullish structure
+                bgColor = 'rgba(34, 197, 94, 0.8)';
+            } else if (swing.label === 'LH' || swing.label === 'LL') {
+                color = '#ef4444'; // Red for bearish structure
+                bgColor = 'rgba(239, 68, 68, 0.8)';
+            } else {
+                color = '#60a5fa'; // Blue for first H/L
+                bgColor = 'rgba(96, 165, 250, 0.8)';
+            }
+
+            // Offset label above/below the price
+            const yOffset = swing.kind === 'high' ? -20 : 20;
+
+            // Draw marker circle
+            directionSwingsContainer.append('circle')
+                .attr('cx', x)
+                .attr('cy', y)
+                .attr('r', 5)
+                .attr('fill', color)
+                .attr('stroke', '#fff')
+                .attr('stroke-width', 1.5)
+                .style('pointer-events', 'none');
+
+            // Draw label background
+            const labelWidth = swing.label.length > 1 ? 28 : 18;
+            directionSwingsContainer.append('rect')
+                .attr('x', x - labelWidth / 2)
+                .attr('y', y + yOffset - 8)
+                .attr('width', labelWidth)
+                .attr('height', 16)
+                .attr('rx', 3)
+                .attr('fill', bgColor)
+                .style('pointer-events', 'none');
+
+            // Draw label text
+            directionSwingsContainer.append('text')
+                .attr('x', x)
+                .attr('y', y + yOffset)
+                .attr('text-anchor', 'middle')
+                .attr('dominant-baseline', 'middle')
+                .attr('fill', '#fff')
+                .attr('font-size', '10px')
+                .attr('font-weight', 'bold')
+                .attr('font-family', 'monospace')
+                .style('pointer-events', 'none')
+                .text(swing.label);
+
+            // Draw price tag
+            const priceText = swing.price.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+            const priceYOffset = swing.kind === 'high' ? -38 : 38;
+
+            directionSwingsContainer.append('text')
+                .attr('x', x)
+                .attr('y', y + priceYOffset)
+                .attr('text-anchor', 'middle')
+                .attr('dominant-baseline', 'middle')
+                .attr('fill', color)
+                .attr('font-size', '9px')
+                .attr('font-family', 'monospace')
+                .style('pointer-events', 'none')
+                .text(priceText);
+        });
+
+        console.log('✅ Direction swings drawn');
+    } catch (error) {
+        console.error('❌ Error drawing direction swings:', error);
+    }
+}
+
+// Expose to window for testing
+window.drawDirectionSwings = drawDirectionSwings;
+
 /**
  * Wait for indicators-api.js functions to be available
+ * LEGACY: indicators-api.js was removed - this is now a no-op stub
  * @returns {Promise<void>}
  */
 async function waitForIndicatorsAPI(timeout = 5000) {
-    const startTime = Date.now();
-    while (typeof runUniversalMarketAnalysis !== 'function') {
-        if (Date.now() - startTime > timeout) {
-            console.warn('⚠️ Timeout waiting for indicators-api.js - some features may not work');
-            return;
-        }
-        await new Promise(resolve => setTimeout(resolve, 100));
-    }
-    console.log('✅ indicators-api.js loaded, Universal Market Analyzer available');
+    // Legacy indicators API was removed - no-op
+    return;
 }
 
 // Initialize chart when script is loaded, but ensure D3 is available first.
@@ -819,7 +972,7 @@ async function initializeChart() {
         .attr('height', chartHeight + 60) // Include x-axis label area
         .attr('fill', 'transparent')
         .style('pointer-events', 'all') // Enable interactions
-        .style('cursor', 'grab') // Show grab cursor
+        .style('cursor', 'crosshair') // Show crosshair cursor
         .on('mousedown', function (event) {
             // Store initial state when drag starts
             // Get mouse position relative to the SVG
@@ -828,7 +981,7 @@ async function initializeChart() {
             chartDragStartY = event.clientY - svgRect.top - margin.top;
             chartDragStartXDomain = baseXScale.domain().slice(); // Copy array
             chartDragStartYDomain = baseYScale.domain().slice(); // Copy array
-            zoomPanelArea.style('cursor', 'grabbing'); // Change cursor during drag
+            zoomPanelArea.style('cursor', 'crosshair'); // Maintain crosshair while dragging
         })
         .on('mousemove', function (event) {
             // Get mouse position relative to the SVG
@@ -853,10 +1006,81 @@ async function initializeChart() {
                     .attr('y1', Math.round(currentY) + 0.5) // Half-pixel alignment for crisp 1px line
                     .attr('y2', Math.round(currentY) + 0.5) // Half-pixel alignment for crisp 1px line
                     .style('display', 'block');
+
+                // Update price label (Y-axis) - positioned to align with Y-axis tick labels
+                if (window._crosshairPriceLabel && baseYScale) {
+                    const price = baseYScale.invert(currentY);
+                    const priceText = price >= 1000 ? price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+                        : price >= 1 ? price.toFixed(4)
+                            : price.toFixed(6);
+
+                    const priceLabel = window._crosshairPriceLabel;
+                    const labelText = priceLabel.select('text');
+                    const labelBg = priceLabel.select('rect');
+
+                    labelText.text(priceText);
+
+                    // Get text dimensions for background
+                    const textNode = labelText.node();
+                    const textBBox = textNode ? textNode.getBBox() : { width: 70, height: 14 };
+                    const padding = 3;
+
+                    // Position label on Y-axis (right side, aligned with axis ticks at chartWidth + 8)
+                    const labelX = margin.left + chartWidth + 12;
+                    const labelY = margin.top + currentY;
+
+                    labelBg
+                        .attr('x', labelX - padding)
+                        .attr('y', labelY - textBBox.height / 2 - padding)
+                        .attr('width', textBBox.width + padding * 2)
+                        .attr('height', textBBox.height + padding * 2);
+
+                    labelText
+                        .attr('x', labelX)
+                        .attr('y', labelY);
+
+                    priceLabel.style('display', 'block');
+                }
+
+                // Update time label (X-axis) - positioned to align with X-axis tick labels
+                if (window._crosshairTimeLabel && baseXScale) {
+                    const time = baseXScale.invert(currentX);
+                    const timeText = d3.timeFormat('%b %d, %H:%M')(time);
+
+                    const timeLabel = window._crosshairTimeLabel;
+                    const labelText = timeLabel.select('text');
+                    const labelBg = timeLabel.select('rect');
+
+                    labelText.text(timeText);
+
+                    // Get text dimensions for background
+                    const textNode = labelText.node();
+                    const textBBox = textNode ? textNode.getBBox() : { width: 90, height: 14 };
+                    const padding = 3;
+
+                    // Position label on X-axis (bottom, at chartHeight + bottom margin area)
+                    const labelX = margin.left + currentX;
+                    const labelY = margin.top + chartHeight + 15;
+
+                    labelBg
+                        .attr('x', labelX - textBBox.width / 2 - padding)
+                        .attr('y', labelY - textBBox.height / 2 - padding)
+                        .attr('width', textBBox.width + padding * 2)
+                        .attr('height', textBBox.height + padding * 2);
+
+                    labelText
+                        .attr('x', labelX)
+                        .attr('y', labelY);
+
+
+                    timeLabel.style('display', 'block');
+                }
             } else {
                 // Hide if outside chart bounds
                 crosshairVertical.style('display', 'none');
                 crosshairHorizontal.style('display', 'none');
+                if (window._crosshairPriceLabel) window._crosshairPriceLabel.style('display', 'none');
+                if (window._crosshairTimeLabel) window._crosshairTimeLabel.style('display', 'none');
             }
 
             // Handle panning if mouse button is pressed
@@ -1422,8 +1646,51 @@ async function initializeChart() {
         .style('shape-rendering', 'crispEdges') // Crisp lines
         .style('display', 'none');
 
+    // Create crosshair price label (Y-axis) - positioned on right side
+    const crosshairPriceLabel = svg.append('g')
+        .attr('class', 'crosshair-price-label')
+        .style('display', 'none')
+        .style('pointer-events', 'none');
+
+    crosshairPriceLabel.append('rect')
+        .attr('class', 'crosshair-label-bg')
+        .attr('fill', '#1a1a2e')
+        .attr('rx', 3)
+        .attr('ry', 3);
+
+    crosshairPriceLabel.append('text')
+        .attr('class', 'crosshair-label-text')
+        .attr('fill', '#e0e0e0')
+        .attr('font-size', '11px')
+        .attr('font-family', 'monospace')
+        .attr('text-anchor', 'start')
+        .attr('dominant-baseline', 'middle');
+
+    // Create crosshair time label (X-axis) - positioned at bottom
+    const crosshairTimeLabel = svg.append('g')
+        .attr('class', 'crosshair-time-label')
+        .style('display', 'none')
+        .style('pointer-events', 'none');
+
+    crosshairTimeLabel.append('rect')
+        .attr('class', 'crosshair-label-bg')
+        .attr('fill', '#1a1a2e')
+        .attr('rx', 3)
+        .attr('ry', 3);
+
+    crosshairTimeLabel.append('text')
+        .attr('class', 'crosshair-label-text')
+        .attr('fill', '#e0e0e0')
+        .attr('font-size', '11px')
+        .attr('font-family', 'monospace')
+        .attr('text-anchor', 'middle')
+        .attr('dominant-baseline', 'middle');
+
+    // Store label references globally for mousemove handler
+    window._crosshairPriceLabel = crosshairPriceLabel;
+    window._crosshairTimeLabel = crosshairTimeLabel;
+
     // Crosshair is handled within the main mousemove handler (see zoomPanelArea.on('mousemove'))
-    // This avoids conflicts with panning functionality
 
     // Create current price line container
     const currentPriceLineContainer = g.append('g')
@@ -1476,6 +1743,127 @@ async function initializeChart() {
     await startUpdate();
 }
 
+// ============================================================================
+// VIEWPORT-BASED CANDLE LOADING
+// ============================================================================
+
+/**
+ * Get how many candles can fit in the current viewport.
+ * Based on current chart width and candle rendering width
+ */
+function getViewportCandleCapacity() {
+    const viewportWidth = chartWidth || 800; // Fallback if not initialized
+    const candleWidth = DEFAULT_CANDLE_WIDTH_PX; // ~8px per candle at default zoom
+    return Math.ceil(viewportWidth / candleWidth) + LAZY_LOAD_THRESHOLD;
+}
+// Expose for other modules (e.g., ConsolePrint analysis)
+window.getViewportCandleCapacity = getViewportCandleCapacity;
+
+/**
+ * Get initial load count based on viewport capacity
+ */
+function getInitialLoadCount() {
+    const capacity = getViewportCandleCapacity();
+    return Math.max(200, capacity * INITIAL_CANDLE_MULTIPLIER); // At least 200, or 2x viewport
+}
+
+/**
+ * Check if we need to load more historical candles
+ * Called when panning left or zooming out
+ */
+function checkNeedMoreCandles() {
+    if (isLoadingMoreCandles || !hasMoreHistoricalData || !xScale) return false;
+
+    const visibleDomain = xScale.domain();
+    if (!visibleDomain || !chartData.x || chartData.x.length === 0) return false;
+
+    const oldestVisibleTime = visibleDomain[0];
+    const oldestLoadedTime = chartData.x[0];
+
+    // Calculate how many candles are buffered on the left
+    const bufferCandlesLeft = chartData.x.findIndex(t => t >= oldestVisibleTime);
+
+    // Need more if we're within threshold of the oldest loaded data
+    return bufferCandlesLeft >= 0 && bufferCandlesLeft < LAZY_LOAD_THRESHOLD;
+}
+
+/**
+ * Load more historical candles (for lazy loading)
+ * Fetches older candles and prepends to existing data
+ */
+async function loadMoreHistoricalCandles() {
+    if (isLoadingMoreCandles || !hasMoreHistoricalData) return;
+
+    isLoadingMoreCandles = true;
+    console.log('📥 Loading more historical candles...');
+
+    try {
+        const interval = timeframeMap[currentTimeframe] || '1h';
+        const oldestTimestamp = chartData.x[0];
+        const loadCount = getViewportCandleCapacity();
+
+        // Fetch candles BEFORE the oldest one we have
+        const moreCandles = await fetchHistoricalData(
+            currentSymbol,
+            interval,
+            loadCount,
+            null, // startTime
+            oldestTimestamp // endTime - fetch before this
+        );
+
+        if (!moreCandles || moreCandles.length === 0) {
+            hasMoreHistoricalData = false;
+            console.log('📭 No more historical data available');
+            return;
+        }
+
+        // Filter out any duplicates (candles we already have)
+        const existingTimestamps = new Set(chartData.x.map(t => t.getTime()));
+        const newCandles = moreCandles.filter(c => !existingTimestamps.has(c.timestamp.getTime()));
+
+        if (newCandles.length === 0) {
+            hasMoreHistoricalData = false;
+            console.log('📭 No new candles (all duplicates)');
+            return;
+        }
+
+        console.log(`📥 Prepending ${newCandles.length} new candles`);
+
+        // PRESERVE current visible range before updating data
+        const currentVisibleDomain = xScale ? xScale.domain().map(d => d.getTime ? d.getTime() : d) : null;
+
+        // Prepend new candles to existing data
+        chartData.x.unshift(...newCandles.map(c => c.timestamp));
+        chartData.open.unshift(...newCandles.map(c => c.open));
+        chartData.high.unshift(...newCandles.map(c => c.high));
+        chartData.low.unshift(...newCandles.map(c => c.low));
+        chartData.close.unshift(...newCandles.map(c => c.close));
+        chartData.volume.unshift(...newCandles.map(c => c.volume));
+
+        lastLoadedCandleCount = chartData.x.length;
+
+        // Update baseXScale domain to include ALL data (new + old)
+        if (baseXScale && chartData.x.length > 0) {
+            baseXScale.domain([chartData.x[0], chartData.x[chartData.x.length - 1]]);
+        }
+
+        // RESTORE the visible range - keep showing same candles as before
+        if (currentVisibleDomain && xScale) {
+            xScale.domain([new Date(currentVisibleDomain[0]), new Date(currentVisibleDomain[1])]);
+        }
+
+        // Re-render with new data (but same visible position)
+        renderChart();
+
+        console.log(`📊 Total candles now: ${chartData.x.length}`);
+
+    } catch (error) {
+        console.error('Error loading more candles:', error);
+    } finally {
+        isLoadingMoreCandles = false;
+    }
+}
+
 /**
  * Load historical data and render chart
  */
@@ -1501,8 +1889,15 @@ async function loadHistoricalData() {
 
     try {
         const interval = timeframeMap[currentTimeframe] || '1h';
-        console.log(`Fetching historical data for ${currentSymbol} (${interval})...`);
-        const candles = await fetchHistoricalData(currentSymbol, interval, 1000);
+
+        // Reset lazy loading state for new data load
+        hasMoreHistoricalData = true;
+        isLoadingMoreCandles = false;
+
+        // Use viewport-based initial load (2x viewport capacity)
+        const initialLoadCount = getInitialLoadCount();
+        console.log(`Fetching ${initialLoadCount} candles for ${currentSymbol} (${interval}) [viewport-based]`);
+        const candles = await fetchHistoricalData(currentSymbol, interval, initialLoadCount);
 
         clearTimeout(timeoutId); // Clear timeout on success
 
@@ -1576,6 +1971,13 @@ async function loadHistoricalData() {
 
         // Draw algorithm renders if enabled
         await updateChartDisplay();
+
+        // Draw direction swings (4 external swings for HTF direction)
+        try {
+            await drawDirectionSwings();
+        } catch (e) {
+            console.warn('drawDirectionSwings failed:', e);
+        }
 
         // Run Universal Structure Pipeline automatically
         try {
@@ -2192,6 +2594,7 @@ function updateStructureRenders() {
 
 /**
  * Reset chart to default state (reset pan/zoom to initial view)
+ * Shows the most recent candles with 10% space on the right
  */
 function resetChartToDefault() {
     if (!chartData || !chartData.x || chartData.x.length === 0) return;
@@ -2206,19 +2609,25 @@ function resetChartToDefault() {
         volume: chartData.volume[i]
     }));
 
-    // Reset base scales to default view (1.5x zoom with 10% right margin)
-    const fullTimeExtent = d3.extent(data, d => d.timestamp);
-    const fullTimeRange = fullTimeExtent[1].getTime() - fullTimeExtent[0].getTime();
+    // Calculate view to show most recent candles (like initial load)
+    // Use viewport capacity to determine how many candles to show
+    const viewportCapacity = getViewportCandleCapacity();
+    const candlesToShow = Math.min(viewportCapacity, chartData.x.length);
 
-    // Zoom in 3x (show 1/3 = 33.33% of full range)
-    const zoomedTimeRange = fullTimeRange / 3;
+    // Get the most recent candles (end of the array)
+    const lastCandle = chartData.x[chartData.x.length - 1];
+    const firstVisibleCandle = chartData.x[Math.max(0, chartData.x.length - candlesToShow)];
+
+    // Calculate time range for visible candles
+    const visibleTimeRange = lastCandle.getTime() - firstVisibleCandle.getTime();
 
     // Position so last candle has 10% space on the right
-    const rightEdge = fullTimeExtent[1].getTime(); // Last candle time
-    const adjustedRightEdge = rightEdge + (zoomedTimeRange * 0.1);
-    const adjustedLeftEdge = adjustedRightEdge - (zoomedTimeRange * 1.1);
+    const rightEdge = lastCandle.getTime();
+    const adjustedRightEdge = rightEdge + (visibleTimeRange * 0.1);
+    const adjustedLeftEdge = rightEdge - (visibleTimeRange * 0.9);
 
-    baseXScale.domain([
+    // Update xScale to show the reset view (but keep baseXScale covering all data)
+    xScale.domain([
         new Date(adjustedLeftEdge),
         new Date(adjustedRightEdge)
     ]);
@@ -2227,7 +2636,6 @@ function resetChartToDefault() {
     updateYAxisFromVisibleCandles(data);
 
     // Update scales
-    xScale = baseXScale;
     yScale = baseYScale;
 
     // Update chart
@@ -2359,6 +2767,12 @@ function updateAxesAndGrid() {
 
     // Update current price line
     updateCurrentPriceLine();
+
+    // Check if we need to load more historical candles (debounced lazy loading)
+    // This triggers on any pan/zoom interaction
+    if (checkNeedMoreCandles()) {
+        loadMoreHistoricalCandles();
+    }
 }
 
 /**
@@ -2681,6 +3095,11 @@ function handleXAxisZoom(event) {
                     }
                     updateChartDisplayImmediate();
                     recordFrameForFps();
+
+                    // Check if we need to load more historical candles (lazy loading)
+                    if (checkNeedMoreCandles()) {
+                        loadMoreHistoricalCandles();
+                    }
                 });
             }
         }
@@ -2705,56 +3124,13 @@ function formatTFKey(tf) {
     return tf.toUpperCase();
 }
 
+/**
+ * Collect and export swings for multiple timeframes
+ * LEGACY: swing-detection and export-swings APIs were removed - this is now a no-op stub
+ */
 async function collectAndExportSwings() {
-    const tfs = ['1m', '5m', '15m', '30m', '1h', '4h', '1d', '1w', '1M'];
-
-    const chartPayload = {
-        x: chartData.x,
-        open: chartData.open,
-        high: chartData.high,
-        low: chartData.low,
-        close: chartData.close,
-        volume: chartData.volume || []
-    };
-
-    const swingsByTF = {};
-
-    for (const tf of tfs) {
-        try {
-            const body = JSON.stringify({ chartData: chartPayload, timeframe: tf, sensitivityFactor: 1.0 });
-            const resp = await fetch(`${BACKEND_API_BASE}/api/indicators/swing-detection`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body
-            });
-            if (!resp.ok) {
-                console.warn('Swing detection failed for', tf, resp.statusText);
-                continue;
-            }
-            const data = await resp.json();
-            const key = formatTFKey(tf);
-            // Backend already provides id, timestamp, type, price - just pass through
-            swingsByTF[key] = data || [];
-        } catch (e) {
-            console.error('Error collecting swings for', tf, e);
-        }
-    }
-
-    try {
-        const resp = await fetch(`${BACKEND_API_BASE}/api/indicators/export-swings`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ swings: swingsByTF })
-        });
-        if (!resp.ok) {
-            console.warn('Export swings failed:', await resp.text());
-        } else {
-            const result = await resp.json();
-            console.log('Swings exported:', result);
-        }
-    } catch (e) {
-        console.error('Export swings request failed:', e);
-    }
+    // Legacy swing detection API was removed - no-op
+    return;
 }
 
 /**
@@ -3140,6 +3516,7 @@ function setupEventListeners() {
         const wasRunning = isRunning;
         if (wasRunning) stopUpdate();
         currentSymbol = e.target.value;
+        window.currentSymbol = currentSymbol; // Update for ConsolePrint
 
         // Show loading state on bento cards and narrator panel
         showPanelsLoading();
@@ -3184,6 +3561,7 @@ function setupEventListeners() {
         const wasRunning = isRunning;
         if (wasRunning) stopUpdate();
         currentTimeframe = e.target.value;
+        window.currentTimeframe = currentTimeframe; // Update for ConsolePrint
 
         // Save selected timeframe to localStorage
         localStorage.setItem('selectedTimeframe', currentTimeframe);
@@ -3348,13 +3726,23 @@ window.addEventListener('narrator-clear-highlights', () => {
 
 /**
  * Fetch historical candlestick data from Binance
+ * @param {string} symbol - Trading pair symbol
+ * @param {string} interval - Candle interval (1m, 5m, 1h, etc)
+ * @param {number} limit - Max candles to fetch (default 5000)
+ * @param {Date} startTime - Optional: fetch candles AFTER this time
+ * @param {Date} endTime - Optional: fetch candles BEFORE this time (for lazy loading)
  */
-async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = null) {
+async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = null, endTime = null) {
     try {
         const startTimeMs = startTime ? startTime.getTime() : null;
+        const endTimeMs = endTime ? endTime.getTime() : null;
+
         let url = `${BINANCE_API_BASE}/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
         if (startTimeMs) {
             url += `&startTime=${startTimeMs}`;
+        }
+        if (endTimeMs) {
+            url += `&endTime=${endTimeMs - 1}`; // -1 to exclude the endTime candle (avoid duplicates)
         }
 
         console.log(`Fetching from: ${url}`);
@@ -3395,8 +3783,17 @@ async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = n
 
 /**
  * Initialize WebSocket connection for real-time updates
+ * Features:
+ * - Robust reconnection that handles Binance 24-hour timeout (code 1000)
+ * - Health monitoring to detect zombie connections
+ * - Automatic gap-filling to fetch missed candles after reconnection
  */
 function initializeWebSocket() {
+    // Clean up existing connection
+    if (healthCheckInterval) {
+        clearInterval(healthCheckInterval);
+        healthCheckInterval = null;
+    }
     if (websocket) {
         websocket.onclose = null;
         websocket.close();
@@ -3417,16 +3814,97 @@ function initializeWebSocket() {
     }
 
     let reconnectAttempts = 0;
-    const maxReconnectAttempts = 5;
+    const maxRapidReconnectAttempts = 5; // Limit for rapid reconnects (within 30s)
     const reconnectDelay = 3000;
+
+    /**
+     * Start health monitoring to detect zombie connections
+     */
+    const startHealthCheck = () => {
+        if (healthCheckInterval) {
+            clearInterval(healthCheckInterval);
+        }
+        healthCheckInterval = setInterval(() => {
+            if (lastMessageTime && Date.now() - lastMessageTime > WS_MESSAGE_TIMEOUT) {
+                console.warn('⚠️ WebSocket appears dead - no messages in 60s. Reconnecting...');
+                if (websocket) {
+                    websocket.close();
+                }
+            }
+        }, WS_HEALTH_CHECK_INTERVAL);
+    };
+
+    /**
+     * Fetch candles that may have been missed during disconnection
+     */
+    const fetchMissedCandles = async () => {
+        if (chartData.x.length === 0) return;
+
+        const lastCandleTime = chartData.x[chartData.x.length - 1].getTime();
+        const now = Date.now();
+        const timeSinceLast = now - lastCandleTime;
+
+        // Get timeframe interval in milliseconds
+        const tfIntervals = {
+            '1m': 60000, '5m': 300000, '15m': 900000, '1h': 3600000,
+            '4h': 14400000, '1d': 86400000, '1w': 604800000, '1M': 2592000000
+        };
+        const intervalMs = tfIntervals[currentTimeframe] || 3600000;
+
+        // Only fetch if we might have missed candles (gap > 1.5x interval)
+        if (timeSinceLast > intervalMs * 1.5) {
+            console.log(`📊 Detected potential gap of ${Math.round(timeSinceLast / intervalMs)} candles, fetching missed data...`);
+
+            try {
+                const binanceInterval = timeframeMap[currentTimeframe] || '1h';
+                const candlesToFetch = Math.min(100, Math.ceil(timeSinceLast / intervalMs) + 5);
+
+                const response = await fetch(
+                    `${BINANCE_API_BASE}/klines?symbol=${currentSymbol}&interval=${binanceInterval}&limit=${candlesToFetch}`
+                );
+                const data = await response.json();
+
+                if (data && data.length > 0) {
+                    let addedCount = 0;
+                    for (const kline of data) {
+                        const candleTime = new Date(kline[0]);
+                        // Only add if this candle is newer than our last one
+                        if (candleTime.getTime() > lastCandleTime) {
+                            const existingIndex = chartData.x.findIndex(t => t.getTime() === candleTime.getTime());
+                            if (existingIndex < 0) {
+                                // Insert in chronological order
+                                chartData.x.push(candleTime);
+                                chartData.open.push(parseFloat(kline[1]));
+                                chartData.high.push(parseFloat(kline[2]));
+                                chartData.low.push(parseFloat(kline[3]));
+                                chartData.close.push(parseFloat(kline[4]));
+                                chartData.volume.push(parseFloat(kline[5]));
+                                addedCount++;
+                            }
+                        }
+                    }
+                    if (addedCount > 0) {
+                        console.log(`✅ Fetched ${addedCount} missed candles`);
+                        // Re-render chart with new data
+                        renderChart();
+                    }
+                }
+            } catch (error) {
+                console.error('Failed to fetch missed candles:', error);
+            }
+        }
+    };
 
     const connect = () => {
         try {
             websocket = new WebSocket(wsUrl);
 
-            websocket.onopen = () => {
-                console.log('WebSocket connected to Binance');
+            websocket.onopen = async () => {
+                console.log('✅ WebSocket connected to Binance');
+                lastSuccessfulConnectionTime = Date.now();
+                lastMessageTime = Date.now();
                 reconnectAttempts = 0;
+
                 if (statusEl) {
                     statusEl.textContent = 'Connected';
                     statusEl.className = 'status running';
@@ -3436,9 +3914,17 @@ function initializeWebSocket() {
                     clearTimeout(reconnectTimeout);
                     reconnectTimeout = null;
                 }
+
+                // Start health monitoring
+                startHealthCheck();
+
+                // Fetch any missed candles (for reconnection scenarios)
+                await fetchMissedCandles();
             };
 
             websocket.onmessage = async (event) => {
+                lastMessageTime = Date.now(); // Update for health monitoring
+
                 try {
                     const data = JSON.parse(event.data);
 
@@ -3471,17 +3957,36 @@ function initializeWebSocket() {
             };
 
             websocket.onclose = (event) => {
-                console.log('WebSocket disconnected', event.code, event.reason);
+                console.log(`WebSocket disconnected (code: ${event.code}, reason: ${event.reason || 'none'})`);
+
+                // Clean up health monitoring
+                if (healthCheckInterval) {
+                    clearInterval(healthCheckInterval);
+                    healthCheckInterval = null;
+                }
 
                 if (isRunning) {
-                    if (event.code !== 1000 && reconnectAttempts < maxReconnectAttempts) {
+                    // Determine if this is a rapid reconnect (within 30s of last success)
+                    const timeSinceSuccess = lastSuccessfulConnectionTime
+                        ? Date.now() - lastSuccessfulConnectionTime
+                        : Infinity;
+                    const isRapidReconnect = timeSinceSuccess < 30000;
+
+                    // For rapid reconnects, apply limit to prevent infinite loops
+                    // For normal disconnects (like 24-hour timeout), always reconnect
+                    const shouldReconnect = !isRapidReconnect || reconnectAttempts < maxRapidReconnectAttempts;
+
+                    if (shouldReconnect) {
                         reconnectAttempts++;
-                        const delay = reconnectDelay * reconnectAttempts;
+                        // Exponential backoff with cap
+                        const delay = Math.min(reconnectDelay * Math.pow(1.5, reconnectAttempts - 1), 30000);
 
                         if (statusEl) {
-                            statusEl.textContent = `Reconnecting... (${reconnectAttempts}/${maxReconnectAttempts})`;
+                            statusEl.textContent = `Reconnecting in ${Math.round(delay / 1000)}s...`;
                             statusEl.className = 'status stopped';
                         }
+
+                        console.log(`🔄 Scheduling reconnect in ${Math.round(delay / 1000)}s (attempt ${reconnectAttempts})`);
 
                         reconnectTimeout = setTimeout(() => {
                             if (isRunning) {
@@ -3489,8 +3994,9 @@ function initializeWebSocket() {
                             }
                         }, delay);
                     } else {
+                        console.error('❌ Max rapid reconnection attempts reached. Please refresh the page.');
                         if (statusEl) {
-                            statusEl.textContent = 'Disconnected';
+                            statusEl.textContent = 'Connection Lost';
                             statusEl.className = 'status stopped';
                         }
                     }
@@ -3795,6 +4301,12 @@ function stopUpdate() {
         reconnectTimeout = null;
     }
 
+    // Clear health check interval
+    if (healthCheckInterval) {
+        clearInterval(healthCheckInterval);
+        healthCheckInterval = null;
+    }
+
     if (websocket) {
         // Remove all event handlers to prevent errors during close
         websocket.onopen = null;
@@ -3963,56 +4475,22 @@ async function detectAndDrawSwings(overlay) {
     }
 }
 
+/**
+ * Detect and draw volatility indicators
+ * LEGACY: calculateVolatility API was removed - this is now a no-op stub
+ */
 async function detectAndDrawVolatility(overlay) {
-    if (!renderStates.volatility) return;
-
-    if (typeof calculateVolatility !== 'function') {
-        console.error('Volatility calculation function not loaded.');
-        return;
-    }
-
-    if (!chartData || chartData.close.length < 20) return;
-
-    try {
-        const volatilityResults = await calculateVolatility(chartData, {
-            vol_window: 20, atr_window: 14, regime_window: 100,
-            compression_threshold: 0.6, expansion_threshold: 1.4, annualization_factor: 252.0
-        });
-
-        if (!volatilityResults || volatilityResults.length === 0) return;
-
-        if (typeof renderVolatilityD3 === 'function') {
-            renderVolatilityD3(volatilityResults, chartData, overlay, xScale, yScale);
-        }
-    } catch (error) {
-        console.error('Error in volatility detection:', error);
-    }
+    // Legacy volatility API was removed - no-op
+    return;
 }
 
+/**
+ * Detect and draw momentum indicators
+ * LEGACY: calculateMomentum API was removed - this is now a no-op stub
+ */
 async function detectAndDrawMomentum(overlay) {
-    if (!renderStates.momentum) return;
-
-    if (typeof calculateMomentum !== 'function') {
-        console.error('Momentum calculation function not loaded.');
-        return;
-    }
-
-    if (!chartData || chartData.close.length < 2) return;
-
-    try {
-        const momentumData = await calculateMomentum(chartData, {
-            timeframe: currentTimeframe,
-            lookback: null  // null = use adaptive lookback based on timeframe
-        });
-
-        if (!momentumData || momentumData.length === 0) return;
-
-        if (typeof renderMomentumD3 === 'function') {
-            renderMomentumD3(momentumData, chartData, overlay, xScale, yScale);
-        }
-    } catch (error) {
-        console.error('Error in momentum detection:', error);
-    }
+    // Legacy momentum API was removed - no-op
+    return;
 }
 
 async function detectAndDrawVolume(overlay) {
@@ -4033,61 +4511,22 @@ async function detectAndDrawVolume(overlay) {
     }
 }
 
+/**
+ * Detect and draw EMA indicators
+ * LEGACY: calculateEMA API was removed - this is now a no-op stub
+ */
 async function detectAndDrawEMAs(overlay) {
-    if (!renderStates.emas) return;
-
-    if (typeof calculateEMA !== 'function') {
-        console.error('EMA calculation function not loaded.');
-        return;
-    }
-
-    if (!chartData || chartData.close.length < 2) return;
-
-    try {
-        const emaALength = parseInt(document.getElementById('emaALength')?.value || 26);
-        const emaBLength = parseInt(document.getElementById('emaBLength')?.value || 15);
-        const showEMA_A = document.getElementById('showEMA_A')?.checked !== false;
-        const showEMA_B = document.getElementById('showEMA_B')?.checked !== false;
-
-        const emaData = await calculateEMA(chartData, {
-            length1: emaALength, length2: emaBLength, source: "close", offset1: 0, offset2: 0
-        });
-
-        if (!emaData || (!emaData.ema1 && !emaData.ema2)) return;
-
-        if (typeof renderEMAsD3 === 'function') {
-            renderEMAsD3(emaData, chartData, overlay, xScale, yScale, {
-                showEMA_A, showEMA_B
-            });
-        }
-    } catch (error) {
-        console.error('Error in EMA detection:', error);
-    }
+    // Legacy EMA API was removed - no-op
+    return;
 }
 
+/**
+ * Detect and draw consolidation zones
+ * LEGACY: calculateConsolidationZones API was removed - this is now a no-op stub
+ */
 async function detectAndDrawConsolidation(overlay) {
-    if (!renderStates.consolidation) return;
-
-    if (typeof calculateConsolidationZones !== 'function') {
-        console.error('Consolidation zones calculation function not loaded.');
-        return;
-    }
-
-    if (!chartData || chartData.close.length < 5) return;
-
-    try {
-        const zonesData = await calculateConsolidationZones(chartData, {
-            loopback_period: 14, min_consolidation_length: 5, max_bars_back: 1100
-        });
-
-        if (!zonesData || !zonesData.zones || zonesData.zones.length === 0) return;
-
-        if (typeof renderConsolidationD3 === 'function') {
-            renderConsolidationD3(zonesData, chartData, overlay, xScale, yScale);
-        }
-    } catch (error) {
-        console.error('Error in consolidation detection:', error);
-    }
+    // Legacy consolidation zones API was removed - no-op
+    return;
 }
 
 /**

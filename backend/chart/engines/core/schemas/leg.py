@@ -35,6 +35,10 @@ class Leg:
     - BOS/CHoCH events
     - Trends and ranges
     - Pullbacks and continuations
+    
+    Scope:
+    - "swing": Movement between any consecutive swings (granular)
+    - "structural": Movement between external/structural swings only (HTF structure)
     """
     id: str
     start_swing_id: str         # Starting swing point
@@ -47,6 +51,7 @@ class Leg:
     end_timestamp: int
     direction: str              # "bullish" or "bearish"
     leg_type: str = "impulse"   # "impulse", "corrective", "consolidation", "compression", "post_sweep"
+    scope: str = "swing"        # "swing" (any swing) or "external" (external swings only)
     
     # Characteristics
     size: float = 0.0           # Price distance
@@ -87,6 +92,16 @@ class Leg:
     @property
     def is_corrective(self) -> bool:
         return self.leg_type == "corrective"
+    
+    @property
+    def is_swing_leg(self) -> bool:
+        """True if this is a swing leg (any consecutive swings)."""
+        return self.scope == "swing"
+    
+    @property
+    def is_structural_leg(self) -> bool:
+        """True if this is a structural leg (external/structural swings only)."""
+        return self.scope == "structural"
 
 
 # Type aliases for clarity

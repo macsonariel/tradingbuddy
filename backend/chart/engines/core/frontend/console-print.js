@@ -926,6 +926,331 @@ const ConsolePrint = (function () {
         }
     }
 
+    /**
+     * Print 8-Section Price Action Market Analysis
+     */
+    async function printPriceActionAnalysis(symbol, timeframe, periods) {
+        const params = { ...getChartParams(), ...(symbol && { symbol }), ...(timeframe && { timeframe }), ...(periods && { periods }) };
+
+        console.log('\n');
+        console.log('%c═══════════════════════════════════════════════════════════════════════', 'color: #00ff00; font-weight: bold');
+        console.log('%c           📊 8-SECTION MARKET ANALYSIS           ', 'font-size: 16px; font-weight: bold; color: #00ff00; background: #1e293b; padding: 4px;');
+        console.log('%c═══════════════════════════════════════════════════════════════════════', 'color: #00ff00; font-weight: bold');
+
+        try {
+            const response = await fetch(`/api/price-action/analysis?symbol=${params.symbol}&timeframe=${params.timeframe}&periods=${params.periods}`);
+            const data = await response.json();
+
+            if (!data.success) {
+                console.error('❌ Analysis failed:', data.error);
+                return null;
+            }
+
+            console.log(`%c\n📈 ${params.symbol} ${params.timeframe} | Price: ${data.current_price.toLocaleString()}`, 'color: #00ffff; font-weight: bold');
+
+            // Section 1: Context
+            const s1 = data.section_1_context;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 1: MARKET CONTEXT — "Where am I?"                  │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            console.log(`  HTF Direction:   %c${s1.htf_direction?.toUpperCase() || 'N/A'}`, 'color: #ffffff; font-weight: bold');
+            console.log(`  Detail:          ${s1.htf_direction_detail || ''}`);
+            console.log(`  External Range:  ${s1.external_range || 'N/A'}`);
+            console.log(`  HTF Leg:         ${s1.htf_leg?.toUpperCase() || 'N/A'}`);
+
+            // Section 2: Structure
+            const s2 = data.section_2_structure;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 2: STRUCTURE — "How is price moving?"              │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            const structColor = s2.local_structure === 'bullish' ? '#00ff00' : s2.local_structure === 'bearish' ? '#ff0000' : '#ffffff';
+            console.log(`  Local Structure: %c${s2.local_structure?.toUpperCase() || 'N/A'}`, `color: ${structColor}; font-weight: bold`);
+            console.log(`  Protected (${s2.protected_count || 0}):  ${s2.protected_levels || 'None'}`);
+            console.log(`  Broken (${s2.invalidated_count || 0}):    ${s2.invalidated_levels || 'None'}`);
+            console.log(`  Recent Event:    ${s2.recent_event || 'N/A'}`);
+
+            // Section 3: Liquidity
+            const s3 = data.section_3_liquidity;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 3: LIQUIDITY — "Where are the incentives?"         │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            console.log(`  Buy-Side:    ${s3.buy_side_liquidity || 'None'}`);
+            console.log(`  Sell-Side:   ${s3.sell_side_liquidity || 'None'}`);
+            console.log(`  Remaining:   ${s3.liquidity_remaining || 'N/A'}`);
+
+            // Section 4: Levels
+            const s4 = data.section_4_levels;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 4: IMPORTANT LEVELS — "What matters now?"          │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            console.log(`  Valid Zones:   ${s4.valid_zones || 'N/A'}`);
+            console.log(`  Invalid Zones: ${s4.invalid_zones || 'N/A'}`);
+            console.log(`  Nearest:       ${s4.nearest_reaction || 'N/A'}`);
+
+            // Section 5: Momentum
+            const s5 = data.section_5_momentum;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 5: MOMENTUM — "How strong is the move?"            │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            console.log(`  Impulse:     ${s5.impulse_strength || 'N/A'}`);
+            console.log(`  Correction:  ${s5.correction_character || 'N/A'}`);
+            console.log(`  Volatility:  ${s5.volatility_trend || 'N/A'}`);
+            console.log(`  Aligned:     ${s5.momentum_aligned || 'N/A'}`);
+
+            // Section 6: Direction
+            const s6 = data.section_6_direction;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 6: DIRECTION — "What is price leaning toward?"     │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            console.log(`  Bias:        %c${s6.directional_bias || 'N/A'}`, 'color: #00ffff; font-weight: bold');
+            console.log(`  Reasoning:   ${s6.bias_reasoning || 'N/A'}`);
+            console.log(`  Path:        ${s6.path_of_least_resistance || 'N/A'}`);
+            console.log(`  Confidence:  ${s6.confidence_level || 'N/A'}`);
+
+            // Section 7: Invalidation
+            const s7 = data.section_7_invalidation;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 7: INVALIDATION — "What would prove this wrong?"   │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            console.log(`  Swing:       ${s7.invalidation_swing || 'N/A'}`);
+            console.log(`  Signal:      ${s7.structural_shift_signal || 'N/A'}`);
+
+            // Section 8: Projection
+            const s8 = data.section_8_projection;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #ffff00');
+            console.log('%c│ SECTION 8: PROJECTION — "What could we learn next?"        │', 'color: #ffff00; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #ffff00');
+            console.log(`  If Reaches:    ${s8.if_price_reaches || 'N/A'}`);
+            console.log(`  Next Area:     ${s8.next_area_of_interest || 'N/A'}`);
+            console.log(`  Bullish Case:  ${s8.bullish_scenario || 'N/A'}`);
+            console.log(`  Bearish Case:  ${s8.bearish_scenario || 'N/A'}`);
+
+            // Summary
+            console.log('\n%c═══════════════════════════════════════════════════════════════════════', 'color: #00ff00; font-weight: bold');
+            console.log(`%cSTATE: ${data.market_state} | CLARITY: ${data.clarity_score}%`, 'color: #00ffff; font-weight: bold');
+            console.log(`%c${data.summary}`, 'color: #ffffff');
+            console.log('%c═══════════════════════════════════════════════════════════════════════', 'color: #00ff00; font-weight: bold');
+
+            // Legs
+            if (data.legs && data.legs.length > 0) {
+                console.log(`\n%c📊 LEGS: ${data.legs.length}`, 'color: #ff00ff; font-weight: bold');
+                data.legs.forEach((leg, i) => {
+                    const arrow = leg.direction === 'bullish' ? '↗' : '↘';
+                    const color = leg.direction === 'bullish' ? '#00ff00' : '#ff0000';
+                    console.log(`  %c${i + 1}. ${arrow} ${leg.direction.toUpperCase()} ${leg.type} | ${leg.start_price.toLocaleString()} → ${leg.end_price.toLocaleString()} | ${leg.candle_count} candles`, `color: ${color}`);
+                });
+            }
+
+            // Patterns
+            if (data.patterns && data.patterns.length > 0) {
+                console.log(`\n%c🕯️ PATTERNS: ${data.patterns.length}`, 'color: #ff00ff; font-weight: bold');
+                data.patterns.forEach(p => {
+                    const icon = p.signal === 'bullish' ? '🟢' : p.signal === 'bearish' ? '🔴' : '⚪';
+                    const color = p.signal === 'bullish' ? '#00ff00' : p.signal === 'bearish' ? '#ff0000' : '#ffffff';
+                    console.log(`  %c${icon} ${p.type.toUpperCase()} (${p.signal}) at ${p.price.toLocaleString()}`, `color: ${color}`);
+                    console.log(`     ${p.description}`);
+                });
+            }
+
+            console.log('\n');
+            return data;
+
+        } catch (error) {
+            console.error('❌ Error fetching analysis:', error);
+            return null;
+        }
+    }
+
+    /**
+     * Print Core 8-Section Analysis (bypasses PA/SMC engines)
+     * Uses viewport-based lookback (2x visible candles) for consistent analysis
+     */
+    async function printCoreAnalysis(symbol, timeframe, periods) {
+        const params = { ...getChartParams(), ...(symbol && { symbol }), ...(timeframe && { timeframe }) };
+
+        // Get viewport candles from chart if available (for viewport×2 calculation)
+        let viewportCandles = null;
+        if (typeof window.getViewportCandleCapacity === 'function') {
+            viewportCandles = window.getViewportCandleCapacity();
+        }
+
+        console.log('\n');
+        console.log('%c═══════════════════════════════════════════════════════════════════════', 'color: #0ea5e9; font-weight: bold');
+        console.log('%c           🔬 CORE ENGINE ANALYSIS (DIRECT)           ', 'font-size: 16px; font-weight: bold; color: #0ea5e9; background: #1e293b; padding: 4px;');
+        console.log('%c═══════════════════════════════════════════════════════════════════════', 'color: #0ea5e9; font-weight: bold');
+
+        try {
+            // Build URL with viewport_candles (preferred) or periods (override)
+            let url = `/api/core/analysis?symbol=${params.symbol}&timeframe=${params.timeframe}`;
+            if (periods) {
+                // Explicit override
+                url += `&periods=${periods}`;
+                console.log(`  📊 Using explicit periods: ${periods}`);
+            } else if (viewportCandles) {
+                // Viewport-based (API will multiply by 2)
+                url += `&viewport_candles=${viewportCandles}`;
+                console.log(`  📊 Using viewport×2: ${viewportCandles} visible → ${viewportCandles * 2} analyzed`);
+            } else {
+                console.log(`  📊 Using default: 300 periods`);
+            }
+
+            const response = await fetch(url);
+            const data = await response.json();
+
+            if (!data.success) {
+                console.error('❌ Core analysis failed:', data.error);
+                return null;
+            }
+
+            console.log(`%c\n📈 ${params.symbol} ${params.timeframe} | Price: ${data.current_price.toLocaleString()} | Source: CORE ENGINE`, 'color: #0ea5e9; font-weight: bold');
+
+            // Section 1: Context
+            const s1 = data.section_1_context;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #0ea5e9');
+            console.log('%c│ SECTION 1: MARKET CONTEXT — "Where am I?"                  │', 'color: #0ea5e9; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #0ea5e9');
+            console.log(`  HTF Direction:   %c${s1.htf_direction?.toUpperCase() || 'N/A'}`, 'color: #ffffff; font-weight: bold');
+            console.log(`  Detail:          ${s1.htf_direction_detail || ''}`);
+            console.log(`  External Range:  ${s1.external_range || 'N/A'}`);
+            console.log(`  HTF Leg:         ${s1.htf_leg?.toUpperCase() || 'N/A'}`);
+
+            // Section 2: Structure
+            const s2 = data.section_2_structure;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #0ea5e9');
+            console.log('%c│ SECTION 2: STRUCTURE — "How is price moving?"              │', 'color: #0ea5e9; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #0ea5e9');
+            const structColor = s2.local_structure === 'bullish' ? '#00ff00' : s2.local_structure === 'bearish' ? '#ff0000' : '#ffffff';
+            console.log(`  Local Structure: %c${s2.local_structure?.toUpperCase() || 'N/A'}`, `color: ${structColor}; font-weight: bold`);
+            console.log(`  Protected (${s2.protected_count || 0}):  ${s2.protected_levels || 'None'}`);
+            console.log(`  Broken (${s2.invalidated_count || 0}):    ${s2.invalidated_count || 0} broken levels`);
+            console.log(`  Recent Event:    ${s2.recent_event || 'N/A'}`);
+
+            // Section 3: Liquidity
+            const s3 = data.section_3_liquidity;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #0ea5e9');
+            console.log('%c│ SECTION 3: LIQUIDITY — "Where are the incentives?"         │', 'color: #0ea5e9; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #0ea5e9');
+            console.log(`  Buy-Side:    ${s3.buy_side_liquidity || 'None'}`);
+            console.log(`  Sell-Side:   ${s3.sell_side_liquidity || 'None'}`);
+            console.log(`  Remaining:   ${s3.liquidity_remaining || 'N/A'}`);
+            console.log(`  Next Target: ${s3.next_target || 'None'}`);
+            console.log(`  Trend Liq:   ${s3.trend_liquidity || 'N/A'}`);
+
+            // Core Data Summary
+            const core = data.core_data;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #f59e0b');
+            console.log('%c│ CORE DATA SUMMARY                                           │', 'color: #f59e0b; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #f59e0b');
+            console.log(`  Swings:          ${core.swing_count} total (${core.external_swings} external, ${core.internal_swings} internal)`);
+            console.log(`  Breaks:          ${core.structure_breaks} structure breaks, ${core.character_changes} character changes`);
+            console.log(`  Legs:            ${core.legs}`);
+            console.log(`  Protected:       ${core.protected_levels} levels`);
+            console.log(`  FVGs:            ${core.fair_value_gaps}`);
+            console.log(`  Liquidity Pools: ${core.liquidity_pools.total} (${core.liquidity_pools.buy_side} buy-side, ${core.liquidity_pools.sell_side} sell-side)`);
+            console.log(`  Pool Status:     ${core.liquidity_pools.intact} intact, ${core.liquidity_pools.swept} swept`);
+
+            // HTF Direction Swings - EXTERNAL swings only (structural)
+            const htfDir = data.htf_direction_swings;
+            if (htfDir && htfDir.swings && htfDir.swings.length > 0) {
+                const dirColor = htfDir.direction === 'bullish' ? '#00ff00' : htfDir.direction === 'bearish' ? '#ff0000' : '#888';
+                console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #22c55e');
+                console.log('%c│ HTF DIRECTION (External/Structural Swings)                  │', 'color: #22c55e; font-weight: bold');
+                console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #22c55e');
+                console.log(`  %cHTF Direction: ${htfDir.direction.toUpperCase()}`, `color: ${dirColor}; font-weight: bold`);
+                console.log(`  External swings: ${htfDir.external_count} / ${htfDir.total_swings} total`);
+                htfDir.swings.forEach((s, i) => {
+                    const arrow = s.kind === 'high' ? '▲' : '▼';
+                    const color = s.label.includes('H') && s.kind === 'low' ? '#00ff00' :
+                        s.label.includes('L') && s.kind === 'high' ? '#ff0000' :
+                            s.kind === 'high' ? '#00aaff' : '#ffaa00';
+                    console.log(`    %c${i + 1}. ${arrow} ${s.label.padEnd(2)} @ ${s.price.toLocaleString()} %c(external, idx: ${s.index})`, `color: ${color}; font-weight: bold`, 'color: #888');
+                });
+            }
+
+            // Current Direction Swings - last 4 swings (recent action)
+            const currDir = data.current_direction_swings;
+            if (currDir && currDir.swings && currDir.swings.length > 0) {
+                const dirColor = currDir.direction === 'bullish' ? '#00ff00' : currDir.direction === 'bearish' ? '#ff0000' : '#888';
+                console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #0ea5e9');
+                console.log('%c│ CURRENT DIRECTION (Last 4 Swings - Recent Action)           │', 'color: #0ea5e9; font-weight: bold');
+                console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #0ea5e9');
+                console.log(`  %cCurrent Direction: ${currDir.direction.toUpperCase()}`, `color: ${dirColor}; font-weight: bold`);
+                currDir.swings.forEach((s, i) => {
+                    const arrow = s.kind === 'high' ? '▲' : '▼';
+                    const color = s.label.includes('H') && s.kind === 'low' ? '#00ff00' :
+                        s.label.includes('L') && s.kind === 'high' ? '#ff0000' :
+                            s.kind === 'high' ? '#00aaff' : '#ffaa00';
+                    console.log(`    %c${i + 1}. ${arrow} ${s.label.padEnd(2)} @ ${s.price.toLocaleString()} %c(${s.degree}, idx: ${s.index})`, `color: ${color}; font-weight: bold`, 'color: #888');
+                });
+            }
+
+            // Liquidity Detail
+            const liq = data.liquidity_pools_detail;
+            console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #a855f7');
+            console.log('%c│ LIQUIDITY POOLS DETAIL                                      │', 'color: #a855f7; font-weight: bold');
+            console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #a855f7');
+            console.log(`  Current Price: ${liq.current_price?.toLocaleString() || data.current_price?.toLocaleString() || 'N/A'}`);
+            console.log('%c  BUY-SIDE (Above Current Price):', 'color: #00ff00');
+            if (liq.buy_side && liq.buy_side.length > 0) {
+                liq.buy_side.forEach(p => {
+                    const status = p.swept ? '✗ SWEPT' : '✓ INTACT';
+                    console.log(`    ${p.price.toLocaleString()} | ${p.type} | strength: ${p.strength.toFixed(2)} | ${status}`);
+                });
+            } else {
+                console.log('    (No buy-side pools above current price)');
+            }
+            console.log('%c  SELL-SIDE (Below Current Price):', 'color: #ff0000');
+            if (liq.sell_side && liq.sell_side.length > 0) {
+                liq.sell_side.forEach(p => {
+                    const status = p.swept ? '✗ SWEPT' : '✓ INTACT';
+                    console.log(`    ${p.price.toLocaleString()} | ${p.type} | strength: ${p.strength.toFixed(2)} | ${status}`);
+                });
+            } else {
+                console.log('    (No sell-side pools below current price)');
+            }
+
+            // S/R Zones Display
+            const sr = data.sr_zones;
+            if (sr) {
+                console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #06b6d4');
+                console.log('%c│ S/R ZONES (Clustered Support/Resistance)                    │', 'color: #06b6d4; font-weight: bold');
+                console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #06b6d4');
+
+                console.log(`  Current Price: ${data.current_price?.toLocaleString() || 'N/A'}`);
+                console.log(`  Nearest Support: ${sr.nearest_support?.toLocaleString() || 'None'}`);
+                console.log(`  Nearest Resistance: ${sr.nearest_resistance?.toLocaleString() || 'None'}`);
+
+                console.log('%c  RESISTANCE ZONES (Above):', 'color: #ff6b6b');
+                if (sr.resistance_zones && sr.resistance_zones.length > 0) {
+                    sr.resistance_zones.forEach(z => {
+                        const status = z.intact ? '✓ INTACT' : '✗ BROKEN';
+                        console.log(`    ${z.low.toLocaleString()} - ${z.high.toLocaleString()} | strength: ${z.strength.toFixed(2)} | ${z.touches} touches | ${status}`);
+                    });
+                } else {
+                    console.log('    (No resistance zones detected)');
+                }
+
+                console.log('%c  SUPPORT ZONES (Below):', 'color: #4ade80');
+                if (sr.support_zones && sr.support_zones.length > 0) {
+                    sr.support_zones.forEach(z => {
+                        const status = z.intact ? '✓ INTACT' : '✗ BROKEN';
+                        console.log(`    ${z.low.toLocaleString()} - ${z.high.toLocaleString()} | strength: ${z.strength.toFixed(2)} | ${z.touches} touches | ${status}`);
+                    });
+                } else {
+                    console.log('    (No support zones detected)');
+                }
+            }
+
+            console.log('\n%c═══════════════════════════════════════════════════════════════════════', 'color: #0ea5e9; font-weight: bold');
+            console.log('\n');
+            return data;
+
+        } catch (error) {
+            console.error('❌ Error fetching core analysis:', error);
+            return null;
+        }
+    }
+
     // Public API
     return {
         core: printCore,
@@ -934,6 +1259,8 @@ const ConsolePrint = (function () {
         narrative: printNarrative,
         paNarrative: printPANarrative,
         smcNarrative: printSMCNarrative,
+        priceActionAnalysis: printPriceActionAnalysis,
+        coreAnalysis: printCoreAnalysis,
         all: printAll,
         help: help
     };

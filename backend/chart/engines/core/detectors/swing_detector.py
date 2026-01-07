@@ -8,7 +8,8 @@ CONTRACT:
 from dataclasses import dataclass
 from typing import List, Optional
 
-from backend.chart.engines.core.schemas import Candle, SwingPoint
+from backend.chart.engines.core.schemas.candle import Candle
+from backend.chart.engines.core.schemas.swing import SwingPoint
 
 
 def generate_id(prefix: str) -> str:
@@ -42,7 +43,7 @@ class SwingDetector:
         candles: List[Candle],
         timeframe: str
     ) -> List[SwingPoint]:
-        """Detect all swing points."""
+        """Detect all swing points with enforced alternation."""
         if len(candles) < (self.config.lookback * 2 + 1):
             return []
         
@@ -76,7 +77,50 @@ class SwingDetector:
                     timeframe=timeframe
                 ))
         
-        return swings
+        # Enforce alternation: H-L-H-L pattern
+        return self._enforce_alternation(swings)
+    
+    def _enforce_alternation(self, swings: List[SwingPoint]) -> List[SwingPoint]:
+        """Enforce H-L-H-L alternation by keeping most extreme when consecutive same types.
+        
+        When we have consecutive swings of the same type:
+        - For highs: keep the highest one
+        - For lows: keep the lowest one
+        
+        This ensures structure is always H, L, H, L, etc.
+        """
+        if len(swings) <= 1:
+            return swings
+        
+        # Sort by index first
+        swings = sorted(swings, key=lambda s: s.index)
+        
+        result: List[SwingPoint] = []
+        
+        for swing in swings:
+            if not result:
+                result.append(swing)
+                continue
+            
+            last = result[-1]
+            
+            if swing.kind == last.kind:
+                # Same type as last - keep the more extreme one
+                if swing.kind == "high":
+                    # Keep the higher high
+                    if swing.price > last.price:
+                        result[-1] = swing
+                    # else: keep the existing one (it's higher)
+                else:  # swing.kind == "low"
+                    # Keep the lower low
+                    if swing.price < last.price:
+                        result[-1] = swing
+                    # else: keep the existing one (it's lower)
+            else:
+                # Different type - add it (this maintains alternation)
+                result.append(swing)
+        
+        return result
     
     def _is_swing_high(
         self,
@@ -118,6 +162,6 @@ def detect_swings(
     timeframe: str,
     config: Optional[SwingDetectorConfig] = None
 ) -> List[SwingPoint]:
-    """Functional API for swing detection."""
+    """Functional API for swing detection with enforced alternation."""
     detector = SwingDetector(config)
     return detector.detect(candles, timeframe)

@@ -9,7 +9,7 @@ Ensures proper alternation: H → L → H → L
 """
 from typing import List, Optional
 
-from backend.chart.engines.core.schemas import SwingPoint
+from backend.chart.engines.core.schemas.swing import SwingPoint
 
 
 class SwingClassifier:

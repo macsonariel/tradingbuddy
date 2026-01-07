@@ -303,3 +303,101 @@ async def get_pa_narrative(
             status_code=500,
             detail=f"Error building PA narrative: {str(e)}"
         )
+
+
+@router.get("/api/price-action/analysis")
+async def get_market_analysis(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    timeframe: str = Query("1h", description="Chart timeframe"),
+    periods: int = Query(100, description="Number of candles"),
+):
+    """
+    Get formatted 8-section market analysis.
+    
+    Returns structured analysis with:
+    - Section 1: Market Context
+    - Section 2: Structure
+    - Section 3: Liquidity
+    - Section 4: Important Levels
+    - Section 5: Momentum
+    - Section 6: Direction
+    - Section 7: Invalidation
+    - Section 8: Projection
+    """
+    try:
+        # Fetch data
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+        
+        if not candles:
+            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
+        
+        # Analyze
+        analyzer = PriceActionAnalyzer(symbol)
+        htf_list = ["4h", "1d", "1w", "1M"]
+        is_htf = timeframe in htf_list
+        
+        snapshot = analyzer.analyze_timeframe(candles, timeframe, is_htf=is_htf)
+        
+        # Get analysis
+        if not snapshot.analysis:
+            return {
+                "success": False,
+                "error": "No analysis generated"
+            }
+        
+        analysis_dict = snapshot.analysis.to_dict()
+        
+        # Format for web display
+        return {
+            "success": True,
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "current_price": snapshot.current_price,
+            "timestamp": snapshot.timestamp,
+            
+            # 8 Sections
+            "section_1_context": analysis_dict.get("section_1_context", {}),
+            "section_2_structure": analysis_dict.get("section_2_structure", {}),
+            "section_3_liquidity": analysis_dict.get("section_3_liquidity", {}),
+            "section_4_levels": analysis_dict.get("section_4_levels", {}),
+            "section_5_momentum": analysis_dict.get("section_5_momentum", {}),
+            "section_6_direction": analysis_dict.get("section_6_direction", {}),
+            "section_7_invalidation": analysis_dict.get("section_7_invalidation", {}),
+            "section_8_projection": analysis_dict.get("section_8_projection", {}),
+            
+            # Overall
+            "market_state": analysis_dict.get("market_state"),
+            "clarity_score": analysis_dict.get("clarity_score"),
+            "summary": analysis_dict.get("summary"),
+            
+            # Additional data
+            "legs": [
+                {
+                    "direction": leg.direction,
+                    "type": leg.leg_type,
+                    "start_price": leg.start_price,
+                    "end_price": leg.end_price,
+                    "candle_count": leg.candle_count,
+                }
+                for leg in snapshot.legs[-5:]  # Last 5 legs
+            ] if snapshot.legs else [],
+            
+            "patterns": [
+                {
+                    "type": p.pattern_type,
+                    "signal": p.signal,
+                    "price": p.price,
+                    "description": p.description,
+                    "strength": p.strength,
+                }
+                for p in snapshot.patterns
+            ] if snapshot.patterns else [],
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error generating analysis: {str(e)}"
+        )

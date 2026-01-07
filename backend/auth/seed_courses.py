@@ -36,8 +36,8 @@ courses = [
         "category": "fundamentals",
         "level": "beginner",
         "duration": 120,
-        "lessonCount": 22,
-        "partCount": 22,
+        "lessonCount": 24,
+        "partCount": 24,
         "image": "https://images.unsplash.com/photo-1611974789855-9c2a0a7236a3?w=400&h=250&fit=crop",
         "featured": True,
         "isPublished": True,
@@ -92,7 +92,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 5,
-                                "contentFile": "lessons/chapter_1/1_1_defining-trading.html"
+                                "contentFile": "lessons/chapter_1_what_is_trading/1_1_defining-trading.html"
                             }
                         ]
                     },
@@ -112,7 +112,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 5,
-                                "contentFile": "lessons/chapter_1/1_2_why-people-trade.html"
+                                "contentFile": "lessons/chapter_1_what_is_trading/1_2_why-people-trade.html"
                             }
                         ]
                     },
@@ -132,7 +132,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_1/1_3_types-of-markets.html"
+                                "contentFile": "lessons/chapter_1_what_is_trading/1_3_types-of-markets.html"
                             }
                         ]
                     },
@@ -152,7 +152,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_1/1_4_trading-styles-timeframes.html"
+                                "contentFile": "lessons/chapter_1_what_is_trading/1_4_trading-styles-timeframes.html"
                             },
                             {
                                 "id": "quiz",
@@ -167,20 +167,20 @@ course_lessons = [
                 ]
             },
             # ───────────────────────────────────────────────────────────────────
-            # SECTION 2: Understanding Crypto Markets (5 lessons)
+            # SECTION 2: Understanding Financial Markets (5 lessons)
             # ───────────────────────────────────────────────────────────────────
             {
-                "id": "understanding-crypto-markets",
-                "title": "Understanding Crypto Markets",
-                "description": "Deep dive into cryptocurrency markets and trading instruments.",
+                "id": "understanding-financial-markets",
+                "title": "Understanding Financial Markets",
+                "description": "Deep dive into how financial markets operate and what moves them.",
                 "order": 2,
-                "sectionFile": "sections/2_understanding-crypto-markets.html",
+                "sectionFile": "sections/2_understanding-financial-markets.html",
                 "lessons": [
                     {
-                        "id": "2-1-cryptocurrency-basics",
-                        "slug": "2-1-cryptocurrency-basics",
-                        "title": "Cryptocurrency Basics",
-                        "description": "What is cryptocurrency and blockchain technology.",
+                        "id": "2-1-how-markets-work",
+                        "slug": "2-1-how-markets-work",
+                        "title": "How Markets Work",
+                        "description": "Order books, bid/ask spreads, and market mechanics.",
                         "order": 1,
                         "duration": 6,
                         "partCount": 1,
@@ -188,19 +188,19 @@ course_lessons = [
                             {
                                 "id": "main",
                                 "slug": "main",
-                                "title": "Cryptocurrency Basics",
+                                "title": "How Markets Work",
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_2/2_1_cryptocurrency-basics.html"
+                                "contentFile": "lessons/chapter_2_understanding_financial_markets/2_1_how-markets-work.html"
                             }
                         ]
                     },
                     {
-                        "id": "2-2-how-crypto-markets-work",
-                        "slug": "2-2-how-crypto-markets-work",
-                        "title": "How Crypto Markets Work",
-                        "description": "Order books, bid/ask spreads, and market mechanics.",
+                        "id": "2-2-market-participants-structure",
+                        "slug": "2-2-market-participants-structure",
+                        "title": "Market Participants & Structure",
+                        "description": "Understanding retail traders, institutions, and market makers.",
                         "order": 2,
                         "duration": 7,
                         "partCount": 1,
@@ -208,21 +208,41 @@ course_lessons = [
                             {
                                 "id": "main",
                                 "slug": "main",
-                                "title": "How Crypto Markets Work",
+                                "title": "Market Participants & Structure",
                                 "order": 1,
                                 "type": "content",
                                 "duration": 7,
-                                "contentFile": "lessons/chapter_2/2_2_how-crypto-markets-work.html"
+                                "contentFile": "lessons/chapter_2_understanding_financial_markets/2_2_market-participants-structure.html"
                             }
                         ]
                     },
                     {
-                        "id": "2-3-spot-vs-derivatives",
-                        "slug": "2-3-spot-vs-derivatives",
-                        "title": "Spot vs Derivatives",
-                        "description": "Understanding spot trading and derivative products.",
+                        "id": "2-3-what-moves-markets",
+                        "slug": "2-3-what-moves-markets",
+                        "title": "What Moves Markets",
+                        "description": "Supply, demand, news, and sentiment drivers.",
                         "order": 3,
-                        "duration": 5,
+                        "duration": 6,
+                        "partCount": 1,
+                        "parts": [
+                            {
+                                "id": "main",
+                                "slug": "main",
+                                "title": "What Moves Markets",
+                                "order": 1,
+                                "type": "content",
+                                "duration": 6,
+                                "contentFile": "lessons/chapter_2_understanding_financial_markets/2_3_what-moves-markets.html"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "2-4-spot-vs-derivatives",
+                        "slug": "2-4-spot-vs-derivatives",
+                        "title": "Spot vs Derivatives",
+                        "description": "Understanding spot markets, futures, and options.",
+                        "order": 4,
+                        "duration": 7,
                         "partCount": 1,
                         "parts": [
                             {
@@ -231,28 +251,8 @@ course_lessons = [
                                 "title": "Spot vs Derivatives",
                                 "order": 1,
                                 "type": "content",
-                                "duration": 5,
-                                "contentFile": "lessons/chapter_2/2_3_spot-vs-derivatives.html"
-                            }
-                        ]
-                    },
-                    {
-                        "id": "2-4-intro-perpetual-futures",
-                        "slug": "2-4-intro-perpetual-futures",
-                        "title": "Intro to Perpetual Futures",
-                        "description": "How perpetual futures work and why traders use them.",
-                        "order": 4,
-                        "duration": 7,
-                        "partCount": 1,
-                        "parts": [
-                            {
-                                "id": "main",
-                                "slug": "main",
-                                "title": "Intro to Perpetual Futures",
-                                "order": 1,
-                                "type": "content",
                                 "duration": 7,
-                                "contentFile": "lessons/chapter_2/2_4_intro-perpetual-futures.html"
+                                "contentFile": "lessons/chapter_2_understanding_financial_markets/2_4_spot-vs-derivatives.html"
                             }
                         ]
                     },
@@ -272,7 +272,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 8,
-                                "contentFile": "lessons/chapter_2/2_5_leverage-and-margin.html"
+                                "contentFile": "lessons/chapter_2_understanding_financial_markets/2_5_leverage-and-margin.html"
                             },
                             {
                                 "id": "quiz",
@@ -287,20 +287,20 @@ course_lessons = [
                 ]
             },
             # ───────────────────────────────────────────────────────────────────
-            # SECTION 3: Trading Mindset (4 lessons)
+            # SECTION 3: The Trading Mindset (5 lessons)
             # ───────────────────────────────────────────────────────────────────
             {
-                "id": "trading-mindset",
-                "title": "Trading Mindset",
+                "id": "the-trading-mindset",
+                "title": "The Trading Mindset",
                 "description": "Develop the psychology and habits of successful traders.",
                 "order": 3,
-                "sectionFile": "sections/3_trading-mindset.html",
+                "sectionFile": "sections/3_the-trading-mindset.html",
                 "lessons": [
                     {
-                        "id": "3-1-common-trading-mistakes",
-                        "slug": "3-1-common-trading-mistakes",
-                        "title": "Common Trading Mistakes",
-                        "description": "Learn from the most frequent beginner errors.",
+                        "id": "3-1-psychology-of-trading",
+                        "slug": "3-1-psychology-of-trading",
+                        "title": "Psychology of Trading",
+                        "description": "Understanding the mental game of trading.",
                         "order": 1,
                         "duration": 6,
                         "partCount": 1,
@@ -308,39 +308,39 @@ course_lessons = [
                             {
                                 "id": "main",
                                 "slug": "main",
-                                "title": "Common Trading Mistakes",
+                                "title": "Psychology of Trading",
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_3/3_1_common-trading-mistakes.html"
+                                "contentFile": "lessons/chapter_3_the_trading_mindset/3_1_psychology-of-trading.html"
                             }
                         ]
                     },
                     {
-                        "id": "3-2-learning-journey",
-                        "slug": "3-2-learning-journey",
-                        "title": "The Learning Journey",
-                        "description": "Setting realistic expectations for your trading education.",
+                        "id": "3-2-emotional-discipline",
+                        "slug": "3-2-emotional-discipline",
+                        "title": "Emotional Discipline",
+                        "description": "Mastering fear, greed, and everything in between.",
                         "order": 2,
-                        "duration": 5,
+                        "duration": 7,
                         "partCount": 1,
                         "parts": [
                             {
                                 "id": "main",
                                 "slug": "main",
-                                "title": "The Learning Journey",
+                                "title": "Emotional Discipline",
                                 "order": 1,
                                 "type": "content",
-                                "duration": 5,
-                                "contentFile": "lessons/chapter_3/3_2_learning-journey.html"
+                                "duration": 7,
+                                "contentFile": "lessons/chapter_3_the_trading_mindset/3_2_emotional-discipline.html"
                             }
                         ]
                     },
                     {
-                        "id": "3-3-dealing-with-emotions",
-                        "slug": "3-3-dealing-with-emotions",
-                        "title": "Dealing With Emotions",
-                        "description": "Managing fear, greed, and FOMO in trading.",
+                        "id": "3-3-developing-patience-and-discipline",
+                        "slug": "3-3-developing-patience-and-discipline",
+                        "title": "Developing Patience and Discipline",
+                        "description": "The two traits that separate winners from losers.",
                         "order": 3,
                         "duration": 6,
                         "partCount": 1,
@@ -348,19 +348,19 @@ course_lessons = [
                             {
                                 "id": "main",
                                 "slug": "main",
-                                "title": "Dealing With Emotions",
+                                "title": "Developing Patience and Discipline",
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_3/3_3_dealing-with-emotions.html"
+                                "contentFile": "lessons/chapter_3_the_trading_mindset/3_3_developing-patience-and-discipline.html"
                             }
                         ]
                     },
                     {
-                        "id": "3-4-developing-good-habits",
-                        "slug": "3-4-developing-good-habits",
-                        "title": "Developing Good Habits",
-                        "description": "Building routines and discipline for trading success.",
+                        "id": "3-4-building-a-trading-routine",
+                        "slug": "3-4-building-a-trading-routine",
+                        "title": "Building a Trading Routine",
+                        "description": "Creating structure and consistency in your trading day.",
                         "order": 4,
                         "duration": 5,
                         "partCount": 1,
@@ -368,11 +368,31 @@ course_lessons = [
                             {
                                 "id": "main",
                                 "slug": "main",
-                                "title": "Developing Good Habits",
+                                "title": "Building a Trading Routine",
                                 "order": 1,
                                 "type": "content",
                                 "duration": 5,
-                                "contentFile": "lessons/chapter_3/3_4_developing-good-habits.html"
+                                "contentFile": "lessons/chapter_3_the_trading_mindset/3_4_building-a-trading-routine.html"
+                            }
+                        ]
+                    },
+                    {
+                        "id": "3-5-handling-losses-and-setbacks",
+                        "slug": "3-5-handling-losses-and-setbacks",
+                        "title": "Handling Losses and Setbacks",
+                        "description": "Developing resilience and learning from losing trades.",
+                        "order": 5,
+                        "duration": 6,
+                        "partCount": 1,
+                        "parts": [
+                            {
+                                "id": "main",
+                                "slug": "main",
+                                "title": "Handling Losses and Setbacks",
+                                "order": 1,
+                                "type": "content",
+                                "duration": 6,
+                                "contentFile": "lessons/chapter_3_the_trading_mindset/3_5_handling-losses-and-setbacks.html"
                             },
                             {
                                 "id": "quiz",
@@ -387,14 +407,14 @@ course_lessons = [
                 ]
             },
             # ───────────────────────────────────────────────────────────────────
-            # SECTION 4: Risk Management (5 lessons)
+            # SECTION 4: Risk Management Fundamentals (5 lessons)
             # ───────────────────────────────────────────────────────────────────
             {
-                "id": "risk-management",
-                "title": "Risk Management",
+                "id": "risk-management-fundamentals",
+                "title": "Risk Management Fundamentals",
                 "description": "Protect your capital with proven risk management techniques.",
                 "order": 4,
-                "sectionFile": "sections/4_risk-management.html",
+                "sectionFile": "sections/4_risk-management-fundamentals.html",
                 "lessons": [
                     {
                         "id": "4-1-why-risk-management-matters",
@@ -412,7 +432,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 5,
-                                "contentFile": "lessons/chapter_4/4_1_why-risk-management-matters.html"
+                                "contentFile": "lessons/chapter_4_risk_management_fundamentals/4_1_why-risk-management-matters.html"
                             }
                         ]
                     },
@@ -432,7 +452,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 7,
-                                "contentFile": "lessons/chapter_4/4_2_position-sizing.html"
+                                "contentFile": "lessons/chapter_4_risk_management_fundamentals/4_2_position-sizing.html"
                             }
                         ]
                     },
@@ -452,7 +472,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_4/4_3_stop-losses.html"
+                                "contentFile": "lessons/chapter_4_risk_management_fundamentals/4_3_stop-losses.html"
                             }
                         ]
                     },
@@ -472,7 +492,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_4/4_4_risk-reward-ratios.html"
+                                "contentFile": "lessons/chapter_4_risk_management_fundamentals/4_4_risk-reward-ratios.html"
                             }
                         ]
                     },
@@ -492,7 +512,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 5,
-                                "contentFile": "lessons/chapter_4/4_5_portfolio-management.html"
+                                "contentFile": "lessons/chapter_4_risk_management_fundamentals/4_5_portfolio-management.html"
                             },
                             {
                                 "id": "quiz",
@@ -507,14 +527,14 @@ course_lessons = [
                 ]
             },
             # ───────────────────────────────────────────────────────────────────
-            # SECTION 5: Getting Started (5 lessons)
+            # SECTION 5: Getting Started with Trading (5 lessons)
             # ───────────────────────────────────────────────────────────────────
             {
-                "id": "getting-started",
-                "title": "Getting Started",
+                "id": "getting-started-with-trading",
+                "title": "Getting Started with Trading",
                 "description": "Set up your trading environment and make your first trade.",
                 "order": 5,
-                "sectionFile": "sections/5_getting-started.html",
+                "sectionFile": "sections/5_getting-started-with-trading.html",
                 "lessons": [
                     {
                         "id": "5-1-choosing-trading-platform",
@@ -532,7 +552,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 6,
-                                "contentFile": "lessons/chapter_5/5_1_choosing-trading-platform.html"
+                                "contentFile": "lessons/chapter_5_getting_started_with_trading/5_1_choosing-trading-platform.html"
                             }
                         ]
                     },
@@ -552,7 +572,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 7,
-                                "contentFile": "lessons/chapter_5/5_2_platform-navigation.html"
+                                "contentFile": "lessons/chapter_5_getting_started_with_trading/5_2_platform-navigation.html"
                             }
                         ]
                     },
@@ -572,7 +592,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 8,
-                                "contentFile": "lessons/chapter_5/5_3_first-trade.html"
+                                "contentFile": "lessons/chapter_5_getting_started_with_trading/5_3_first-trade.html"
                             }
                         ]
                     },
@@ -592,7 +612,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 5,
-                                "contentFile": "lessons/chapter_5/5_4_understanding-trading-costs.html"
+                                "contentFile": "lessons/chapter_5_getting_started_with_trading/5_4_understanding-trading-costs.html"
                             }
                         ]
                     },
@@ -612,7 +632,7 @@ course_lessons = [
                                 "order": 1,
                                 "type": "content",
                                 "duration": 5,
-                                "contentFile": "lessons/chapter_5/5_5_building-learning-plan.html"
+                                "contentFile": "lessons/chapter_5_getting_started_with_trading/5_5_building-learning-plan.html"
                             },
                             {
                                 "id": "quiz",
@@ -1045,8 +1065,8 @@ if __name__ == "__main__":
     print("  📦 learningPaths  - 1 document")
     print("\n  📂 COURSE STRUCTURE:")
     print("      Section 1: What is Trading (4 lessons + quiz)")
-    print("      Section 2: Understanding Crypto Markets (5 lessons + quiz)")
-    print("      Section 3: Trading Mindset (4 lessons + quiz)")
+    print("      Section 2: Understanding Financial Markets (5 lessons + quiz)")
+    print("      Section 3: Trading Mindset (5 lessons + quiz)")
     print("      Section 4: Risk Management (5 lessons + quiz)")
     print("      Section 5: Getting Started (5 lessons + quiz)")
     print("\n  🔗 URL PATTERN:")

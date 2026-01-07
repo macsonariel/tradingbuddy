@@ -7,79 +7,11 @@
     <title>Dashboard - TradingBuddy</title>
     <link rel="stylesheet" href="../../css/dashboard/user_sidebar_styles.css">
     <link rel="stylesheet" href="../../css/dashboard/dashboard_styles.css">
-    <link rel="stylesheet" href="../../css/dashboard/chart-narrator.css">
-    <style>
-        /* Reset html and body to fill viewport without overflow */
-        html,
-        body {
-            margin: 0;
-            padding: 0;
-            height: 100%;
-            overflow: hidden;
-            box-sizing: border-box;
-        }
-
-        /* Main container: flex row, fills viewport height */
-        .main-container {
-            display: flex !important;
-            width: 100% !important;
-            height: 100vh;
-            overflow: hidden;
-            box-sizing: border-box;
-        }
-
-        /* Main content wrapper: flex column, takes remaining space */
-        .main-content-wrapper {
-            flex: 1 !important;
-            min-width: 0 !important;
-            display: flex !important;
-            flex-direction: column !important;
-            overflow: hidden !important;
-            box-sizing: border-box !important;
-        }
-
-        /* Main content: fills parent, no overflow by default */
-        #main-content {
-            flex: 1 !important;
-            padding: 5px !important;
-            margin: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            box-sizing: border-box !important;
-            overflow: hidden !important;
-            display: flex !important;
-            flex-direction: column !important;
-        }
-
-        /* Route-specific overflow handling - Enable scrolling for specific routes */
-        #main-content[data-route="learning-hub"],
-        #main-content[data-route="concepts"],
-        #main-content[data-route="journal"],
-        #main-content[data-route="settings"] {
-            overflow-y: auto !important;
-            overflow-x: hidden !important;
-            -webkit-overflow-scrolling: touch;
-        }
-
-        /* Ensure home and chart routes maintain their layout */
-        #main-content[data-route="home"],
-        #main-content[data-route="new-analysis"],
-        #main-content[data-route="live-chart"] {
-            overflow: hidden !important;
-        }
-
-        /* Generic container/content resets */
-        .main-content,
-        .container {
-            padding-left: 0 !important;
-            padding-right: 0 !important;
-            margin-left: 0 !important;
-            margin-right: 0 !important;
-            width: 100% !important;
-            max-width: 100% !important;
-            box-sizing: border-box !important;
-        }
-    </style>
+    <!-- Analysis Panel Styles -->
+    <link rel="stylesheet" href="../../css/analysis-panel/panel-base.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/core-panel.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/engine-panel.css">
+    <link rel="stylesheet" href="../../css/dashboard/dashboard-layout.css">
 </head>
 
 <body>
@@ -237,269 +169,231 @@
             <div id="main-content" class="main-content"></div>
         </main>
 
-        <!-- Market Narrator Panel (Right Sidebar) - Compact Warning-Centric Design -->
-        <aside class="narrator-panel" id="narratorPanel">
-            <!-- Scrollable container for main sections -->
-            <div class="narrator-scrollable">
-                <!-- Structure Overview Section (New - Top of Panel) -->
-                <section class="narrator-section structure-overview-section">
-                    <div class="section-header collapsible" id="structureHeader"
-                        onclick="MarketNarrator._toggleSectionBody('structureBody', this)">
-                        <span class="section-icon">📈</span>
-                        <span class="section-title">STRUCTURE</span>
-                        <span class="expand-icon">▲</span>
-                    </div>
-                    <!-- Summary Bar (always visible) -->
-                    <div class="structure-info-row summary-row" id="structureSummaryCard" style="display: none;">
-                        <div class="structure-info-label">
-                            <span class="info-icon">📋</span>
-                            <span class="info-name">Summary</span>
+        <!-- Analysis Panel (Right Sidebar) - Core + Engine Architecture -->
+        <aside class="analysis-panel" id="analysisPanel">
+            <!-- Engine Selector (Scalable Dropdown) -->
+            <div class="engine-selector">
+                <div class="engine-selector-label">Analysis Engine</div>
+                <div class="engine-dropdown" id="engineDropdown">
+                    <button class="engine-dropdown-trigger" id="engineDropdownTrigger">
+                        <span class="selected-engine">
+                            <span class="engine-icon">📈</span>
+                            <span class="engine-name">Price Action</span>
+                        </span>
+                        <span class="dropdown-arrow">▼</span>
+                    </button>
+                    <div class="engine-dropdown-menu" id="engineDropdownMenu">
+                        <div class="engine-search">
+                            <input type="text" placeholder="Search engines..." id="engineSearchInput">
                         </div>
-                        <div class="structure-info-detail" id="structureSummaryText">
-                            Analyzing market structure...
-                        </div>
-                    </div>
-                    <div class="section-body" id="structureBody">
-                        <!-- Structure Info List -->
-                        <div class="structure-info-list">
-                            <!-- Market State -->
-                            <div class="structure-info-row market-state-row" id="marketStateCard">
-                                <div class="structure-info-label">
-                                    <span class="info-icon">📊</span>
-                                    <span class="info-name">Phase</span>
-                                </div>
-                                <div class="structure-info-value" id="marketStateValue">--</div>
-                                <div class="structure-info-detail" id="marketStateDetail">Analyzing...</div>
+                        <div class="engine-list" id="engineList">
+                            <!-- Core Engines -->
+                            <div class="engine-option selected" data-engine="pa" data-name="Price Action">
+                                <span class="engine-icon">📈</span>
+                                <span class="engine-name">Price Action</span>
+                                <span class="engine-tag core">Core</span>
                             </div>
-
-                            <!-- Higher Timeframe -->
-                            <div class="structure-info-row htf-row" id="htfCard">
-                                <div class="structure-info-label">
-                                    <span class="info-icon">🔼</span>
-                                    <span class="info-name">Higher Timeframe Overview</span>
-                                </div>
-                                <div class="structure-info-detail" id="htfDetail">Checking alignment...</div>
+                            <div class="engine-option" data-engine="smc" data-name="Smart Money Concepts">
+                                <span class="engine-icon">🏦</span>
+                                <span class="engine-name">Smart Money Concepts</span>
+                                <span class="engine-tag">SMC</span>
                             </div>
-
-                            <!-- Current Timeframe Internal Structure -->
-                            <div class="structure-info-row ltf-row" id="ltfCard">
-                                <div class="structure-info-label">
-                                    <span class="info-icon">🔍</span>
-                                    <span class="info-name">Lower Timeframe Phases</span>
-                                </div>
-                                <div class="structure-info-detail" id="ltfDetail">Checking internals...</div>
+                            <div class="engine-option" data-engine="ict" data-name="ICT Concepts">
+                                <span class="engine-icon">🎯</span>
+                                <span class="engine-name">ICT Concepts</span>
+                                <span class="engine-tag">ICT</span>
                             </div>
-
-                            <!-- Trading Bias -->
-                            <div class="structure-info-row bias-row" id="biasCard">
-                                <div class="structure-info-label">
-                                    <span class="info-icon">🎯</span>
-                                    <span class="info-name">Bias</span>
-                                </div>
-                                <div class="structure-info-value" id="biasValue">--</div>
-                                <div class="structure-info-detail" id="biasDetail">Evaluating...</div>
+                            <!-- Additional Engines (Future) -->
+                            <div class="engine-option" data-engine="wyckoff" data-name="Wyckoff Method">
+                                <span class="engine-icon">📊</span>
+                                <span class="engine-name">Wyckoff Method</span>
                             </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Events Section (New) -->
-                <section class="narrator-section events-section">
-                    <div class="section-header collapsible" id="eventsHeader"
-                        onclick="MarketNarrator._toggleSectionBody('eventsBody', this)">
-                        <span class="section-icon">⚡</span>
-                        <span class="section-title">EVENTS</span>
-                        <span class="expand-icon">▲</span>
-                    </div>
-                    <!-- Events Summary Row (always visible) -->
-                    <div class="structure-info-row summary-row" id="eventsSummaryCard" style="display: none;">
-                        <div class="structure-info-label">
-                            <span class="info-icon">📋</span>
-                            <span class="info-name">Summary</span>
-                        </div>
-                        <div class="structure-info-detail" id="eventsSummaryText">
-                            No events detected
-                        </div>
-                    </div>
-                    <div class="section-body" id="eventsBody">
-                        <div class="structure-info-list">
-                        </div>
-                    </div>
-                </section>
-
-                <!-- Key Levels Section -->
-                <section class="narrator-section levels-section">
-                    <div class="section-header">
-                        <span class="section-icon">📍</span>
-                        <span class="section-title">KEY LEVELS</span>
-                    </div>
-                    <div class="section-body">
-                        <div class="levels-group resistance">
-                            <div class="levels-group-label">RESISTANCE</div>
-                            <div class="level-row major" id="resistance1D">
-                                <span class="level-line major">═══</span>
-                                <span class="level-price">--</span>
-                                <span class="level-tf">(1D)</span>
-                                <span class="level-distance">--</span>
+                            <div class="engine-option" data-engine="elliott" data-name="Elliott Wave">
+                                <span class="engine-icon">🌊</span>
+                                <span class="engine-name">Elliott Wave</span>
                             </div>
-                            <div class="level-row minor" id="resistance4H">
-                                <span class="level-line minor">───</span>
-                                <span class="level-price">--</span>
-                                <span class="level-tf">(4H)</span>
-                                <span class="level-distance">--</span>
+                            <div class="engine-option" data-engine="harmonic" data-name="Harmonic Patterns">
+                                <span class="engine-icon">🔷</span>
+                                <span class="engine-name">Harmonic Patterns</span>
                             </div>
-                        </div>
-
-                        <div class="current-price-row">
-                            <span class="current-marker">▶</span>
-                            <span class="current-label">Current:</span>
-                            <span class="current-value" id="currentPriceValue">--</span>
-                        </div>
-
-                        <div class="levels-group support">
-                            <div class="levels-group-label">SUPPORT</div>
-                            <div class="level-row minor" id="support4H">
-                                <span class="level-line minor">───</span>
-                                <span class="level-price">--</span>
-                                <span class="level-tf">(4H)</span>
-                                <span class="level-distance">--</span>
+                            <div class="engine-option" data-engine="vsa" data-name="Volume Spread Analysis">
+                                <span class="engine-icon">📉</span>
+                                <span class="engine-name">Volume Spread Analysis</span>
                             </div>
-                            <div class="level-row major" id="support1D">
-                                <span class="level-line major">═══</span>
-                                <span class="level-price">--</span>
-                                <span class="level-tf">(1D)</span>
-                                <span class="level-distance">--</span>
+                            <div class="engine-option" data-engine="orderflow" data-name="Order Flow">
+                                <span class="engine-icon">🔄</span>
+                                <span class="engine-name">Order Flow</span>
+                            </div>
+                            <div class="engine-option" data-engine="auction" data-name="Auction Market Theory">
+                                <span class="engine-icon">⚖️</span>
+                                <span class="engine-name">Auction Market Theory</span>
+                            </div>
+                            <div class="engine-option" data-engine="fib" data-name="Fibonacci Analysis">
+                                <span class="engine-icon">🔢</span>
+                                <span class="engine-name">Fibonacci Analysis</span>
                             </div>
                         </div>
                     </div>
-                </section>
-
-                <!-- Active Warnings Section -->
-                <section class="narrator-section warnings-section">
-                    <div class="section-header collapsible" id="warningsHeader"
-                        onclick="MarketNarrator._toggleSectionBody('warningsBody', this)">
-                        <span class="section-icon">⚠️</span>
-                        <span class="section-title">ACTIVE WARNINGS</span>
-                        <span class="warning-count" id="warningCount">0</span>
-                        <span class="expand-icon">▲</span>
-                    </div>
-                    <!-- Warnings Summary Row (always visible) -->
-                    <div class="structure-info-row summary-row" id="warningsSummaryCard" style="display: none;">
-                        <div class="structure-info-label">
-                            <span class="info-icon">📋</span>
-                            <span class="info-name">Summary</span>
-                        </div>
-                        <div class="structure-info-detail" id="warningsSummaryText">
-                            No active warnings
-                        </div>
-                    </div>
-                    <div class="section-body" id="warningsBody">
-                        <!-- Critical Warnings -->
-                        <div class="warning-group critical" id="criticalWarningsGroup">
-                            <div class="warning-group-header">
-                                <span class="warning-level-badge">🔴 CRITICAL</span>
-                                <span class="warning-group-count" id="criticalWarningCount">(0)</span>
-                            </div>
-                            <div class="warning-detail-list" id="criticalWarningList">
-                                <div class="empty-warning">No critical warnings</div>
-                            </div>
-                        </div>
-
-                        <!-- High Priority Warnings (detailed cards) -->
-                        <div class="warning-group high" id="highWarningsGroup">
-                            <div class="warning-group-header">
-                                <span class="warning-level-badge">🟠 HIGH PRIORITY</span>
-                                <span class="warning-group-count" id="highWarningCount">(0)</span>
-                            </div>
-                            <div class="warning-detail-list" id="highWarningList">
-                                <div class="empty-warning">No high priority warnings</div>
-                            </div>
-                        </div>
-
-                        <!-- Notable Warnings (detailed cards) -->
-                        <div class="warning-group notable" id="notableWarningsGroup" style="display: none;">
-                            <div class="warning-group-header">
-                                <span class="warning-level-badge">🟡 NOTABLE</span>
-                                <span class="warning-group-count" id="notableWarningCount">(0)</span>
-                            </div>
-                            <div class="warning-detail-list" id="notableWarningList">
-                                <div class="empty-warning">No notable warnings</div>
-                            </div>
-                        </div>
-                    </div>
-                </section>
+                </div>
             </div>
 
-            <!-- TF Alignment Section (Sticky at bottom) -->
-            <section class="narrator-section alignment-section">
-                <div class="section-header">
-                    <span class="section-icon">📊</span>
-                    <span class="section-title">TIMEFRAME ALIGNMENT</span>
+            <!-- Scrollable Content -->
+            <div class="panel-scrollable">
+                <!-- CORE PANEL (Always visible - Universal Facts) -->
+                <div class="core-panel" id="corePanel">
+                    <div class="panel-header">
+                        <span class="panel-header-icon">🌍</span>
+                        <span class="panel-header-title">General Overview</span>
+                    </div>
+                    <!-- Structure -->
+                    <section class="panel-section">
+                        <div class="section-header">📊 STRUCTURE</div>
+                        <div class="section-content">
+                            <div class="info-row">
+                                <span class="label">Direction</span>
+                                <span class="value badge neutral" id="coreDirection">--</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">State</span>
+                                <span class="value" id="coreState">--</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Key Levels -->
+                    <section class="panel-section">
+                        <div class="section-header">📍 KEY LEVELS</div>
+                        <div class="section-content">
+                            <div class="level-row resistance">
+                                <span>▲</span>
+                                <span id="protectedHigh">--</span>
+                                <span class="label">protected high</span>
+                            </div>
+                            <div class="level-row support">
+                                <span>▼</span>
+                                <span id="protectedLow">--</span>
+                                <span class="label">protected low</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Liquidity -->
+                    <section class="panel-section">
+                        <div class="section-header">💧 LIQUIDITY</div>
+                        <div class="section-content">
+                            <div class="info-row">
+                                <span class="label">Above</span>
+                                <span class="value" id="buyLiquidity">--</span>
+                            </div>
+                            <div class="info-row">
+                                <span class="label">Below</span>
+                                <span class="value" id="sellLiquidity">--</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Invalidation -->
+                    <section class="panel-section invalidation">
+                        <div class="section-header">⚠️ INVALIDATION</div>
+                        <div class="section-content">
+                            <div id="invalidationPrice" class="invalidation-price">--</div>
+                            <div id="invalidationSignal" class="invalidation-signal">Break of structure</div>
+                        </div>
+                    </section>
                 </div>
-                <div class="section-body">
-                    <div class="tf-row" id="tf1D" data-tf="1d">
-                        <span class="tf-label">1D</span>
-                        <span class="tf-direction neutral">—</span>
-                        <span class="tf-trend">No data</span>
-                        <div class="tf-confidence-bar">
-                            <div class="tf-bar-fill" style="width: 0%"></div>
-                        </div>
-                        <span class="tf-percent">0%</span>
+
+                <!-- ENGINE PANEL (Tab content - Concept Specific) -->
+                <div class="engine-panel" id="enginePanel">
+                    <div class="panel-header engine-header">
+                        <span class="panel-header-icon" id="engineHeaderIcon">📈</span>
+                        <span class="panel-header-title" id="engineHeaderTitle">Price Action Analysis</span>
                     </div>
-                    <div class="tf-row" id="tf4H" data-tf="4h">
-                        <span class="tf-label">4H</span>
-                        <span class="tf-direction neutral">—</span>
-                        <span class="tf-trend">No data</span>
-                        <div class="tf-confidence-bar">
-                            <div class="tf-bar-fill" style="width: 0%"></div>
-                        </div>
-                        <span class="tf-percent">0%</span>
+                    <!-- Price Action Content -->
+                    <div class="engine-content" data-engine="pa">
+                        <section class="panel-section">
+                            <div class="section-header">📈 PHASE</div>
+                            <div class="section-content">
+                                <span id="paPhase" class="phase-badge neutral">--</span>
+                            </div>
+                        </section>
+                        <section class="panel-section">
+                            <div class="section-header">🕯️ PATTERNS</div>
+                            <div class="section-content" id="paPatterns">
+                                <div class="no-data">No patterns detected</div>
+                            </div>
+                        </section>
+                        <section class="panel-section">
+                            <div class="section-header">📐 LEGS</div>
+                            <div class="section-content" id="paLegs">
+                                <div class="no-data">No legs detected</div>
+                            </div>
+                        </section>
                     </div>
-                    <div class="tf-row" id="tf1H" data-tf="1h">
-                        <span class="tf-label">1H</span>
-                        <span class="tf-direction neutral">—</span>
-                        <span class="tf-trend">No data</span>
-                        <div class="tf-confidence-bar">
-                            <div class="tf-bar-fill" style="width: 0%"></div>
-                        </div>
-                        <span class="tf-percent">0%</span>
+
+                    <!-- SMC Content -->
+                    <div class="engine-content" data-engine="smc" style="display: none;">
+                        <section class="panel-section">
+                            <div class="section-header">📦 ORDER BLOCKS</div>
+                            <div class="section-content" id="smcOrderBlocks">
+                                <div class="no-data">No active order blocks</div>
+                            </div>
+                        </section>
+                        <section class="panel-section">
+                            <div class="section-header">📊 FAIR VALUE GAPS</div>
+                            <div class="section-content" id="smcFVGs">
+                                <div class="no-data">No unfilled gaps</div>
+                            </div>
+                        </section>
+                        <section class="panel-section">
+                            <div class="section-header">📖 NARRATIVE</div>
+                            <div class="section-content" id="smcNarrative">
+                                <div class="no-data">Analyzing...</div>
+                            </div>
+                        </section>
                     </div>
                 </div>
-            </section>
+            </div>
+
+            <!-- Quick Summary Bar -->
+            <div class="quick-summary" id="quickSummary">
+                📊 -- | 🎯 -- | ⚠️ --
+            </div>
         </aside>
     </div>
 
-    <!-- Scripts -->
-    <script src="../../js/fragments/market-narrator.js"></script>
-    
+    <!-- Analysis Panel Scripts -->
+    <script src="../../js/analysis-panel/core-panel.js"></script>
+    <script src="../../js/analysis-panel/engine-panel.js"></script>
+    <script src="../../js/analysis-panel/panel-controller.js?v=2.3"></script>
+
     <!-- Auth & Data - Must load before app.js -->
     <script type="module">
         import { requireAuth, getCurrentUser } from '/backend/auth/auth-guard.js';
         import authService from '/backend/auth/auth-service.js';
         import firestoreService from '/backend/auth/firestore-service.js';
         import { DEV_MODE } from '/backend/auth/config.js';
-        
+
         // Require authentication (bypassed in DEV_MODE)
         await requireAuth('/app/html/landing_page/login.html');
-        
+
         // Make services available globally
         window.authService = authService;
         window.firestoreService = firestoreService;
         window.getCurrentUser = getCurrentUser;
         window.DEV_MODE = DEV_MODE;
-        
+
         // Load and display user data
         const user = getCurrentUser();
         if (user) {
             console.log('👤 Current user:', user.displayName || user.email);
-            
+
             // Update sidebar with user info if element exists
             const userNameEl = document.querySelector('.user-name, .username');
             const userEmailEl = document.querySelector('.user-email');
-            
+
             if (userNameEl) userNameEl.textContent = user.displayName || 'User';
             if (userEmailEl) userEmailEl.textContent = user.email;
-            
+
             // Load user settings
             const settings = await firestoreService.getUserSettings();
             if (settings) {
@@ -507,12 +401,12 @@
                 window.userSettings = settings;
             }
         }
-        
+
         if (DEV_MODE) {
             console.log('🔧 Development Mode Active - Auth bypassed');
         }
     </script>
-    
+
     <script src="../../js/dashboard/app.js"></script>
     <script src="../../js/dashboard/user_sidebar_script.js"></script>
 </body>

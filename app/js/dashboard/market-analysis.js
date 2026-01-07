@@ -58,11 +58,11 @@ class MarketAnalysisManager {
         filterBtns.forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const category = e.target.dataset.category;
-                
+
                 // Update active state
                 filterBtns.forEach(b => b.classList.remove('active'));
                 e.target.classList.add('active');
-                
+
                 // Filter cards
                 this.filterWarningCards(category);
             });
@@ -118,7 +118,7 @@ class MarketAnalysisManager {
 
     async loadWarningsAnalysis() {
         console.log('Loading warnings analysis...');
-        
+
         // Get current warnings from MarketNarrator if available
         const warningsData = this.collectWarningsData();
         this.displayWarningsAnalysis(warningsData);
@@ -142,13 +142,13 @@ class MarketAnalysisManager {
         if (window.universalStructureData) {
             const data = window.universalStructureData;
             const currentPrice = window.chartData?.close?.[window.chartData.close.length - 1];
-            
+
             // Check for CHoCH events (critical)
             if (data.events) {
-                const recentChoch = data.events.filter(e => 
+                const recentChoch = data.events.filter(e =>
                     e.type === 'CHoCH' || e.event_type === 'CHoCH'
                 ).slice(-1);
-                
+
                 if (recentChoch.length > 0) {
                     const choch = recentChoch[0];
                     warnings.critical.push({
@@ -167,7 +167,7 @@ class MarketAnalysisManager {
             if (data.key_levels && currentPrice) {
                 const resistance = data.key_levels.resistance || data.resistance;
                 const support = data.key_levels.support || data.support;
-                
+
                 if (resistance) {
                     const distToRes = ((resistance - currentPrice) / currentPrice) * 100;
                     if (distToRes > 0 && distToRes < 1) {
@@ -180,7 +180,7 @@ class MarketAnalysisManager {
                         warnings.categories.levels++;
                     }
                 }
-                
+
                 if (support) {
                     const distToSup = ((currentPrice - support) / currentPrice) * 100;
                     if (distToSup > 0 && distToSup < 1) {
@@ -221,7 +221,7 @@ class MarketAnalysisManager {
         const container = document.getElementById('warningCardsContainer');
         const emptyState = document.getElementById('warningsEmptyState');
         const riskSummary = document.getElementById('riskSummary');
-        
+
         if (!container) return;
 
         // Clear existing cards (except template and empty state)
@@ -558,44 +558,27 @@ class MarketAnalysisManager {
         if (resultsEl) resultsEl.style.display = 'block';
     }
 
+    /**
+     * Load analysis data
+     * LEGACY: universal-market-analysis API was removed - showing message
+     */
     async loadAnalysis() {
-        if (this.isLoading) {
-            console.log('Analysis already loading, skipping...');
-            return;
+        console.log('loadAnalysis called - legacy universal-market-analysis API was removed');
+        this.hideLoading();
+
+        // Show message that this feature is no longer available
+        const resultsEl = document.querySelector('.analysis-results');
+        if (resultsEl) {
+            resultsEl.innerHTML = `
+                <div class="error-message" style="text-align: center; padding: 40px; color: #6b7280;">
+                    <h3 style="color: #9ca3af;">📊 Legacy Analysis Removed</h3>
+                    <p>The Universal Market Analysis feature was removed during cleanup.</p>
+                    <p style="font-size: 12px;">Use the Analysis Panel engines (SMC, Price Action) instead.</p>
+                </div>
+            `;
+            resultsEl.style.display = 'block';
         }
-
-        console.log(`Loading market analysis for ${this.currentSymbol} on ${this.currentTimeframe}...`);
-        this.showLoading();
-
-        try {
-            const response = await fetch(`${this.apiBaseUrl}/universal-market-analysis`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    symbol: this.currentSymbol,
-                    current_timeframe: this.currentTimeframe,
-                    periods: 150, // Optimized default
-                    source: 'binance'
-                })
-            });
-
-            if (!response.ok) {
-                throw new Error(`API error: ${response.statusText}`);
-            }
-
-            const data = await response.json();
-            console.log('Analysis received:', data);
-
-            this.displayAnalysis(data);
-            this.generalAnalysisLoaded = true;
-            this.hideLoading();
-        } catch (error) {
-            console.error('Error loading market analysis:', error);
-            this.showError(error.message);
-            this.hideLoading();
-        }
+        this.generalAnalysisLoaded = true;
     }
 
     displayAnalysis(data) {
@@ -768,7 +751,7 @@ class MarketAnalysisManager {
             const direction = currentTf.volume_direction || 'neutral';
             reactionEl.textContent = direction.charAt(0).toUpperCase() + direction.slice(1);
             reactionEl.style.color = direction === 'increasing' ? '#22c55e' :
-                                     direction === 'decreasing' ? '#ef4444' : '#6b7280';
+                direction === 'decreasing' ? '#ef4444' : '#6b7280';
         }
     }
 
@@ -806,10 +789,10 @@ class MarketAnalysisManager {
         if (regimeEl) {
             const regime = currentTf.volatility_regime || 'NORMAL_VOL';
             const regimeText = regime.replace('_VOL', '').charAt(0) +
-                             regime.replace('_VOL', '').slice(1).toLowerCase();
+                regime.replace('_VOL', '').slice(1).toLowerCase();
             regimeEl.textContent = regimeText;
             regimeEl.style.color = regime === 'HIGH_VOL' ? '#ef4444' :
-                                   regime === 'LOW_VOL' ? '#22c55e' : '#6b7280';
+                regime === 'LOW_VOL' ? '#22c55e' : '#6b7280';
         }
 
         if (rangeEl) {
@@ -868,8 +851,8 @@ class MarketAnalysisManager {
 
         // Smart alert: only show if momentum detected AND diverges from micro
         const isDivergent = momentumDirection !== microDirection &&
-                           momentumDirection !== 'Neutral' &&
-                           microDirection !== 'Neutral';
+            momentumDirection !== 'Neutral' &&
+            microDirection !== 'Neutral';
         const showAlert = momentumDetected && isDivergent;
 
         if (showAlert) {
@@ -896,7 +879,7 @@ class MarketAnalysisManager {
 
         // Define the specific timeframes to display in order
         const targetTimeframes = ['1w', '1d', '4h', '1h', '30m', '15m', '5m'];
-        
+
         // Filter and order timeframes to show only the target ones
         const tfEntries = targetTimeframes
             .map(tf => {
@@ -968,8 +951,8 @@ class MarketAnalysisManager {
 
             // Smart alert: only show if momentum detected AND diverges from micro
             const isDivergent = momentumDirection !== microDirection &&
-                               momentumDirection !== 'Neutral' &&
-                               microDirection !== 'Neutral';
+                momentumDirection !== 'Neutral' &&
+                microDirection !== 'Neutral';
             const showAlert = momentumDetected && isDivergent;
 
             if (showAlert) {
@@ -1080,7 +1063,7 @@ class MarketAnalysisManager {
 
         // Define the specific timeframes to display in order
         const targetTimeframes = ['1w', '1d', '4h', '1h', '30m', '15m', '5m'];
-        
+
         // Filter and order timeframes to show only the target ones
         const tfEntries = targetTimeframes
             .map(tf => {

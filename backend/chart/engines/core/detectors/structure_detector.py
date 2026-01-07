@@ -18,7 +18,9 @@ CHoCH LOGIC:
 """
 from typing import List, Optional
 
-from backend.chart.engines.core.schemas import Candle, SwingPoint, StructureBreak, CharacterChange
+from backend.chart.engines.core.schemas.candle import Candle
+from backend.chart.engines.core.schemas.swing import SwingPoint
+from backend.chart.engines.core.schemas.structure import StructureBreak, CharacterChange
 
 
 def generate_id(prefix: str) -> str:

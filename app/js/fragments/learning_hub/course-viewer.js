@@ -127,7 +127,7 @@ function getMockCourseData(courseId) {
                             title: 'Defining Trading',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_1/1_1_defining-trading.html',
+                            contentFile: 'lessons/chapter_1_what_is_trading/1_1_defining-trading.html',
                             completed: false
                         },
                         {
@@ -135,7 +135,7 @@ function getMockCourseData(courseId) {
                             title: 'Why People Trade',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_1/1_2_why-people-trade.html',
+                            contentFile: 'lessons/chapter_1_what_is_trading/1_2_why-people-trade.html',
                             completed: false
                         },
                         {
@@ -143,7 +143,7 @@ function getMockCourseData(courseId) {
                             title: 'Types of Markets',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_1/1_3_types-of-markets.html',
+                            contentFile: 'lessons/chapter_1_what_is_trading/1_3_types-of-markets.html',
                             completed: false
                         },
                         {
@@ -151,47 +151,47 @@ function getMockCourseData(courseId) {
                             title: 'Trading Styles & Timeframes',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_1/1_4_trading-styles-timeframes.html',
+                            contentFile: 'lessons/chapter_1_what_is_trading/1_4_trading-styles-timeframes.html',
                             hasQuiz: true,
                             completed: false
                         }
                     ]
                 },
-                // Section 2: Understanding Crypto Markets (5 lessons)
+                // Section 2: Understanding Financial Markets (5 lessons)
                 {
-                    slug: 'understanding-crypto-markets',
-                    title: 'Understanding Crypto Markets',
+                    slug: 'understanding-financial-markets',
+                    title: 'Understanding Financial Markets',
                     lessons: [
                         {
-                            slug: '2-1-cryptocurrency-basics',
-                            title: 'Cryptocurrency Basics',
+                            slug: '2-1-how-markets-work',
+                            title: 'How Markets Work',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_2/2_1_cryptocurrency-basics.html',
+                            contentFile: 'lessons/chapter_2_understanding_financial_markets/2_1_how-markets-work.html',
                             completed: false
                         },
                         {
-                            slug: '2-2-how-crypto-markets-work',
-                            title: 'How Crypto Markets Work',
+                            slug: '2-2-market-participants-structure',
+                            title: 'Market Participants & Structure',
                             duration: '7 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_2/2_2_how-crypto-markets-work.html',
+                            contentFile: 'lessons/chapter_2_understanding_financial_markets/2_2_market-participants-structure.html',
                             completed: false
                         },
                         {
-                            slug: '2-3-spot-vs-derivatives',
+                            slug: '2-3-what-moves-markets',
+                            title: 'What Moves Markets',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_2_understanding_financial_markets/2_3_what-moves-markets.html',
+                            completed: false
+                        },
+                        {
+                            slug: '2-4-spot-vs-derivatives',
                             title: 'Spot vs Derivatives',
-                            duration: '5 min',
-                            type: 'lesson',
-                            contentFile: 'lessons/chapter_2/2_3_spot-vs-derivatives.html',
-                            completed: false
-                        },
-                        {
-                            slug: '2-4-intro-perpetual-futures',
-                            title: 'Intro to Perpetual Futures',
                             duration: '7 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_2/2_4_intro-perpetual-futures.html',
+                            contentFile: 'lessons/chapter_2_understanding_financial_markets/2_4_spot-vs-derivatives.html',
                             completed: false
                         },
                         {
@@ -199,63 +199,71 @@ function getMockCourseData(courseId) {
                             title: 'Leverage and Margin',
                             duration: '8 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_2/2_5_leverage-and-margin.html',
+                            contentFile: 'lessons/chapter_2_understanding_financial_markets/2_5_leverage-and-margin.html',
                             hasQuiz: true,
                             completed: false
                         }
                     ]
                 },
-                // Section 3: Trading Mindset (4 lessons)
+                // Section 3: The Trading Mindset (5 lessons)
                 {
-                    slug: 'trading-mindset',
-                    title: 'Trading Mindset',
+                    slug: 'the-trading-mindset',
+                    title: 'The Trading Mindset',
                     lessons: [
                         {
-                            slug: '3-1-common-trading-mistakes',
-                            title: 'Common Trading Mistakes',
+                            slug: '3-1-psychology-of-trading',
+                            title: 'Psychology of Trading',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_3/3_1_common-trading-mistakes.html',
+                            contentFile: 'lessons/chapter_3_the_trading_mindset/3_1_psychology-of-trading.html',
                             completed: false
                         },
                         {
-                            slug: '3-2-learning-journey',
-                            title: 'The Learning Journey',
+                            slug: '3-2-emotional-discipline',
+                            title: 'Emotional Discipline',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_3/3_2_learning-journey.html',
+                            contentFile: 'lessons/chapter_3_the_trading_mindset/3_2_emotional-discipline.html',
                             completed: false
                         },
                         {
-                            slug: '3-3-dealing-with-emotions',
-                            title: 'Dealing With Emotions',
+                            slug: '3-3-developing-patience-and-discipline',
+                            title: 'Developing Patience and Discipline',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_3/3_3_dealing-with-emotions.html',
+                            contentFile: 'lessons/chapter_3_the_trading_mindset/3_3_developing-patience-and-discipline.html',
                             completed: false
                         },
                         {
-                            slug: '3-4-developing-good-habits',
-                            title: 'Developing Good Habits',
+                            slug: '3-4-building-a-trading-routine',
+                            title: 'Building a Trading Routine',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_3/3_4_developing-good-habits.html',
+                            contentFile: 'lessons/chapter_3_the_trading_mindset/3_4_building-a-trading-routine.html',
+                            completed: false
+                        },
+                        {
+                            slug: '3-5-handling-losses-and-setbacks',
+                            title: 'Handling Losses and Setbacks',
+                            duration: '6 min',
+                            type: 'lesson',
+                            contentFile: 'lessons/chapter_3_the_trading_mindset/3_5_handling-losses-and-setbacks.html',
                             hasQuiz: true,
                             completed: false
                         }
                     ]
                 },
-                // Section 4: Risk Management (5 lessons)
+                // Section 4: Risk Management Fundamentals (5 lessons)
                 {
-                    slug: 'risk-management',
-                    title: 'Risk Management',
+                    slug: 'risk-management-fundamentals',
+                    title: 'Risk Management Fundamentals',
                     lessons: [
                         {
                             slug: '4-1-why-risk-management-matters',
                             title: 'Why Risk Management Matters',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_4/4_1_why-risk-management-matters.html',
+                            contentFile: 'lessons/chapter_4_risk_management_fundamentals/4_1_why-risk-management-matters.html',
                             completed: false
                         },
                         {
@@ -263,7 +271,7 @@ function getMockCourseData(courseId) {
                             title: 'Position Sizing',
                             duration: '7 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_4/4_2_position-sizing.html',
+                            contentFile: 'lessons/chapter_4_risk_management_fundamentals/4_2_position-sizing.html',
                             completed: false
                         },
                         {
@@ -271,7 +279,7 @@ function getMockCourseData(courseId) {
                             title: 'Stop Losses',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_4/4_3_stop-losses.html',
+                            contentFile: 'lessons/chapter_4_risk_management_fundamentals/4_3_stop-losses.html',
                             completed: false
                         },
                         {
@@ -279,7 +287,7 @@ function getMockCourseData(courseId) {
                             title: 'Risk/Reward Ratios',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_4/4_4_risk-reward-ratios.html',
+                            contentFile: 'lessons/chapter_4_risk_management_fundamentals/4_4_risk-reward-ratios.html',
                             completed: false
                         },
                         {
@@ -287,23 +295,23 @@ function getMockCourseData(courseId) {
                             title: 'Portfolio Management',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_4/4_5_portfolio-management.html',
+                            contentFile: 'lessons/chapter_4_risk_management_fundamentals/4_5_portfolio-management.html',
                             hasQuiz: true,
                             completed: false
                         }
                     ]
                 },
-                // Section 5: Getting Started (5 lessons)
+                // Section 5: Getting Started with Trading (5 lessons)
                 {
-                    slug: 'getting-started',
-                    title: 'Getting Started',
+                    slug: 'getting-started-with-trading',
+                    title: 'Getting Started with Trading',
                     lessons: [
                         {
                             slug: '5-1-choosing-trading-platform',
                             title: 'Choosing a Trading Platform',
                             duration: '6 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_5/5_1_choosing-trading-platform.html',
+                            contentFile: 'lessons/chapter_5_getting_started_with_trading/5_1_choosing-trading-platform.html',
                             completed: false
                         },
                         {
@@ -311,7 +319,7 @@ function getMockCourseData(courseId) {
                             title: 'Platform Navigation',
                             duration: '7 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_5/5_2_platform-navigation.html',
+                            contentFile: 'lessons/chapter_5_getting_started_with_trading/5_2_platform-navigation.html',
                             completed: false
                         },
                         {
@@ -319,7 +327,7 @@ function getMockCourseData(courseId) {
                             title: 'Your First Trade',
                             duration: '8 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_5/5_3_first-trade.html',
+                            contentFile: 'lessons/chapter_5_getting_started_with_trading/5_3_first-trade.html',
                             completed: false
                         },
                         {
@@ -327,7 +335,7 @@ function getMockCourseData(courseId) {
                             title: 'Understanding Trading Costs',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_5/5_4_understanding-trading-costs.html',
+                            contentFile: 'lessons/chapter_5_getting_started_with_trading/5_4_understanding-trading-costs.html',
                             completed: false
                         },
                         {
@@ -335,7 +343,7 @@ function getMockCourseData(courseId) {
                             title: 'Building Your Learning Plan',
                             duration: '5 min',
                             type: 'lesson',
-                            contentFile: 'lessons/chapter_5/5_5_building-learning-plan.html',
+                            contentFile: 'lessons/chapter_5_getting_started_with_trading/5_5_building-learning-plan.html',
                             hasQuiz: true,
                             completed: false
                         }

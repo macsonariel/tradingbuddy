@@ -1,6 +1,11 @@
 """Core Analysis API Endpoint.
 
-Provides /api/core/analyze endpoint for core structure analysis.
+Provides:
+- /api/core/analysis - MAIN: Full 8-section analysis with liquidity (use this)
+- /api/core/analyze - DEBUG ONLY: Raw core pipeline output (for development)
+
+Note: Analysis uses viewport_candles × 2 for lookback to ensure consistent
+results based on what the user sees on their chart.
 """
 from fastapi import APIRouter, Query, HTTPException
 from typing import Dict, Any
@@ -8,6 +13,7 @@ from dataclasses import asdict
 
 from backend.chart.engines.price_action_engine.engine.data.loaders.binance_adapter import fetch_and_convert
 from backend.chart.engines.core import run_pipeline
+from backend.chart.engines.core.analyzers import analyze_market
 
 router = APIRouter()
 
@@ -34,16 +40,194 @@ def snapshot_to_dict(snapshot) -> Dict[str, Any]:
     }
 
 
+def _get_htf_direction_swings(swings) -> dict:
+    """Get EXTERNAL swings for HTF (Higher Timeframe) direction analysis.
+    
+    HTF direction is determined by comparing external (structural) swings:
+    - HH + HL = Bullish HTF structure
+    - LH + LL = Bearish HTF structure
+    
+    External swings define the structural boundaries of the market.
+    """
+    if not swings:
+        return {"swings": [], "direction": "neutral", "external_count": 0, "total_swings": 0}
+    
+    # Filter to external swings only
+    external_swings = [s for s in swings if getattr(s, 'degree', 'internal') == 'external']
+    
+    if not external_swings:
+        return {"swings": [], "direction": "neutral", "external_count": 0, "total_swings": len(swings)}
+    
+    # Sort by index (chronological order)
+    sorted_externals = sorted(external_swings, key=lambda s: s.index)
+    
+    # Take the last 4 external swings (or all if fewer)
+    last_externals = sorted_externals[-4:] if len(sorted_externals) >= 4 else sorted_externals
+    
+    # Label each external swing with HH/HL/LH/LL
+    result = []
+    prev_high = None
+    prev_low = None
+    
+    # Get previous externals for comparison
+    all_ext_highs = [s for s in sorted_externals if s.kind == "high"]
+    all_ext_lows = [s for s in sorted_externals if s.kind == "low"]
+    
+    if last_externals:
+        first_idx = last_externals[0].index
+        for h in reversed(all_ext_highs):
+            if h.index < first_idx:
+                prev_high = h.price
+                break
+        for l in reversed(all_ext_lows):
+            if l.index < first_idx:
+                prev_low = l.price
+                break
+    
+    for swing in last_externals:
+        label = ""
+        if swing.kind == "high":
+            if prev_high is None:
+                label = "H"
+            elif swing.price > prev_high:
+                label = "HH"
+            else:
+                label = "LH"
+            prev_high = swing.price
+        elif swing.kind == "low":
+            if prev_low is None:
+                label = "L"
+            elif swing.price > prev_low:
+                label = "HL"
+            else:
+                label = "LL"
+            prev_low = swing.price
+        
+        result.append({
+            "index": swing.index,
+            "timestamp": swing.timestamp,
+            "kind": swing.kind,
+            "price": swing.price,
+            "degree": "external",
+            "label": label
+        })
+    
+    # Determine HTF direction from labels
+    labels = [s["label"] for s in result]
+    if "HH" in labels and "HL" in labels:
+        direction = "bullish"
+    elif "LH" in labels and "LL" in labels:
+        direction = "bearish"
+    elif "HH" in labels or "HL" in labels:
+        direction = "bullish"
+    elif "LH" in labels or "LL" in labels:
+        direction = "bearish"
+    else:
+        direction = "neutral"
+    
+    return {
+        "swings": result,
+        "direction": direction,
+        "external_count": len(external_swings),
+        "total_swings": len(swings)
+    }
+
+
+def _get_current_direction_swings(swings) -> dict:
+    """Get last 4 swings for CURRENT (local) direction analysis.
+    
+    Current direction shows recent price action regardless of external/internal.
+    Used to read what price is doing NOW in the short term.
+    """
+    if not swings:
+        return {"swings": [], "direction": "neutral", "total_swings": 0}
+    
+    # Sort by index (chronological order)
+    sorted_swings = sorted(swings, key=lambda s: s.index)
+    
+    # Take the last 4 swings (detector already ensures alternation)
+    last_4 = sorted_swings[-4:] if len(sorted_swings) >= 4 else sorted_swings
+    
+    # Label each swing with HH/HL/LH/LL
+    result = []
+    prev_high = None
+    prev_low = None
+    
+    # Get swings before our selection window for comparison
+    all_highs = [s for s in sorted_swings if s.kind == "high"]
+    all_lows = [s for s in sorted_swings if s.kind == "low"]
+    
+    if last_4:
+        first_idx = last_4[0].index
+        for h in reversed(all_highs):
+            if h.index < first_idx:
+                prev_high = h.price
+                break
+        for l in reversed(all_lows):
+            if l.index < first_idx:
+                prev_low = l.price
+                break
+    
+    for swing in last_4:
+        label = ""
+        if swing.kind == "high":
+            if prev_high is None:
+                label = "H"
+            elif swing.price > prev_high:
+                label = "HH"
+            else:
+                label = "LH"
+            prev_high = swing.price
+        elif swing.kind == "low":
+            if prev_low is None:
+                label = "L"
+            elif swing.price > prev_low:
+                label = "HL"
+            else:
+                label = "LL"
+            prev_low = swing.price
+        
+        result.append({
+            "index": swing.index,
+            "timestamp": swing.timestamp,
+            "kind": swing.kind,
+            "price": swing.price,
+            "degree": getattr(swing, 'degree', 'internal'),
+            "label": label
+        })
+    
+    # Determine current direction from labels
+    labels = [s["label"] for s in result]
+    if "HH" in labels and "HL" in labels:
+        direction = "bullish"
+    elif "LH" in labels and "LL" in labels:
+        direction = "bearish"
+    elif "HH" in labels or "HL" in labels:
+        direction = "bullish"
+    elif "LH" in labels or "LL" in labels:
+        direction = "bearish"
+    else:
+        direction = "neutral"
+    
+    return {
+        "swings": result,
+        "direction": direction,
+        "total_swings": len(swings)
+    }
+
 @router.get("/api/core/analyze")
 async def analyze_core(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
     timeframe: str = Query("1h", description="Chart timeframe"),
-    periods: int = Query(100, description="Number of candles"),
+    periods: int = Query(300, description="Number of candles"),
 ):
     """
-    Analyze market structure using the core pipeline.
+    [DEBUG ONLY] Raw core pipeline output.
     
-    Returns neutral terminology (not SMC/ICT specific).
+    WARNING: This endpoint is for development/debugging only.
+    Use /api/core/analysis for production analysis.
+    
+    Returns raw swings, breaks, legs, etc. in neutral terminology.
     """
     try:
         candles = await fetch_and_convert(symbol, timeframe, periods)
@@ -66,4 +250,269 @@ async def analyze_core(
         raise HTTPException(
             status_code=500,
             detail=f"Error analyzing market structure: {str(e)}"
+        )
+
+
+@router.get("/api/core/analysis")
+async def core_analysis(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    timeframe: str = Query("1h", description="Chart timeframe"),
+    viewport_candles: int = Query(None, description="Visible candles on chart (analysis uses 2x this)"),
+    periods: int = Query(None, description="Override: exact candle count (ignores viewport_candles)"),
+):
+    """
+    [MAIN ENDPOINT] Core 8-Section Market Analysis.
+    
+    Returns human-readable analysis organized into 8 sections:
+    - Section 1: Market Context (external range, HTF direction)
+    - Section 2: Structure (local structure, protected levels)
+    - Section 3: Liquidity (buy/sell side pools)
+    - etc.
+    
+    Periods Calculation:
+    - If viewport_candles is provided: uses viewport_candles × 2
+    - If periods is provided: uses exact value (for debugging)
+    - If neither: defaults to 300
+    
+    This ensures analysis is based on what the user sees plus extra context.
+    """
+    try:
+        # Calculate actual periods to use
+        if periods is not None:
+            # Explicit override - use exact value
+            actual_periods = periods
+        elif viewport_candles is not None:
+            # Viewport-based: use 2x what user sees
+            actual_periods = viewport_candles * 2
+        else:
+            # Default fallback
+            actual_periods = 300
+        
+        candles = await fetch_and_convert(symbol, timeframe, actual_periods)
+        
+        if not candles:
+            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
+        
+        # Run core pipeline
+        snapshot = run_pipeline(candles, symbol, timeframe)
+        
+        # Run core 8-section analysis
+        analysis = analyze_market(snapshot)
+        
+        # Run comprehensive liquidity analysis (lazy import to avoid circular deps)
+        from backend.chart.engines.core.detectors.liquidity_detector import analyze_liquidity
+        liquidity = analyze_liquidity(
+            swings=snapshot.swings,
+            candles=candles,
+            structure_breaks=snapshot.structure_breaks,
+            protected_levels=snapshot.protected_levels,
+            timeframe=timeframe
+        )
+        
+        # Build response
+        return {
+            "success": True,
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "current_price": snapshot.current_price,
+            
+            # 8-Section Analysis (using flat MarketAnalysis attributes)
+            "section_1_context": {
+                "htf_direction": analysis.htf_direction or "neutral",
+                "htf_direction_detail": analysis.htf_direction_detail or "",
+                "external_range": analysis.external_range or f"{analysis.external_low:,.2f} to {analysis.external_high:,.2f}",
+                "htf_leg": analysis.htf_leg or "developing",
+            },
+            "section_2_structure": {
+                "local_structure": analysis.local_structure or "unknown",
+                "protected_count": analysis.protected_count,
+                "protected_levels": analysis.protected_levels or "None",
+                "invalidated_count": analysis.invalidated_count,
+                "recent_event": analysis.recent_event or "No recent events",
+            },
+            "section_3_liquidity": {
+                # Filter to show pools that are actually above/below current price
+                "buy_side_liquidity": f"Above: {', '.join([f'{p.price:,.2f}' for p in sorted([p for p in liquidity.buy_side_pools if p.price > snapshot.current_price and not p.swept], key=lambda x: x.price)[:3]])}",
+                "sell_side_liquidity": f"Below: {', '.join([f'{p.price:,.2f}' for p in sorted([p for p in liquidity.sell_side_pools if p.price < snapshot.current_price and not p.swept], key=lambda x: -x.price)[:3]])}",
+                "liquidity_remaining": f"{liquidity.total_intact} untouched pools ({len([p for p in liquidity.buy_side_pools if p.price > snapshot.current_price and not p.swept])} above, {len([p for p in liquidity.sell_side_pools if p.price < snapshot.current_price and not p.swept])} below)",
+                "next_target": f"{liquidity.next_target.price:,.2f} ({liquidity.next_target.side})" if liquidity.next_target else "None",
+                "trend_liquidity": liquidity.trend_liquidity_side or "No trend liquidity detected",
+            },
+            "section_4_levels": {
+                "valid_zones": analysis.valid_zones or f"{len(snapshot.protected_levels)} protected levels, {len(snapshot.fair_value_gaps)} active FVGs",
+                "invalid_zones": analysis.invalid_zones or "None",
+                "nearest_reaction": analysis.nearest_reaction or "N/A",
+            },
+            "section_5_momentum": {
+                "impulse_strength": analysis.impulse_strength or "N/A",
+                "correction_character": analysis.correction_character or "N/A",
+                "volatility_trend": analysis.volatility_trend or "Normal",
+                "momentum_aligned": analysis.momentum_aligned or "Unknown",
+            },
+            "section_6_direction": {
+                "bias": analysis.directional_bias or "neutral",
+                "reasoning": analysis.bias_reasoning or "",
+                "path": analysis.path_of_least_resistance or "",
+                "confidence": analysis.confidence_level or "low",
+            },
+            "section_7_invalidation": {
+                "swing": analysis.invalidation_swing or "N/A",
+                "signal": analysis.structural_shift_signal or "",
+            },
+            "section_8_projection": {
+                "if_reaches": analysis.if_price_reaches or "",
+                "next_area": analysis.next_area_of_interest or "",
+                "bullish_case": analysis.bullish_scenario or "",
+                "bearish_case": analysis.bearish_scenario or "",
+            },
+            
+            # Core Data Summary
+            "core_data": {
+                "swing_count": len(snapshot.swings),
+                "external_swings": len([s for s in snapshot.swings if s.degree == "external"]),
+                "internal_swings": len([s for s in snapshot.swings if s.degree == "internal"]),
+                "structure_breaks": len(snapshot.structure_breaks),
+                "character_changes": len(snapshot.character_changes),
+                "legs": len(snapshot.legs),
+                "protected_levels": len(snapshot.protected_levels),
+                "liquidity_pools": {
+                    "total": len(liquidity.buy_side_pools) + len(liquidity.sell_side_pools),
+                    "buy_side": len(liquidity.buy_side_pools),
+                    "sell_side": len(liquidity.sell_side_pools),
+                    "intact": liquidity.total_intact,
+                    "swept": liquidity.total_swept,
+                },
+                "fair_value_gaps": len(snapshot.fair_value_gaps),
+            },
+            
+            # Direction Analysis - separated into HTF (structural) and Current (recent)
+            # HTF uses EXTERNAL swings only (structural boundaries)
+            "htf_direction_swings": _get_htf_direction_swings(snapshot.swings),
+            # Current uses last 4 swings (what price is doing now)
+            "current_direction_swings": _get_current_direction_swings(snapshot.swings),
+            
+            # Full liquidity pools for debugging (filtered by price position)
+            "liquidity_pools_detail": {
+                "current_price": snapshot.current_price,
+                # Buy-side: pools ABOVE current price, sorted by proximity (nearest first)
+                "buy_side": [{"price": p.price, "type": p.pool_type, "strength": p.strength, "swept": p.swept} 
+                            for p in sorted([p for p in liquidity.buy_side_pools if p.price > snapshot.current_price], 
+                                           key=lambda x: x.price)[:5]],
+                # Sell-side: pools BELOW current price, sorted by proximity (nearest first)
+                "sell_side": [{"price": p.price, "type": p.pool_type, "strength": p.strength, "swept": p.swept} 
+                             for p in sorted([p for p in liquidity.sell_side_pools if p.price < snapshot.current_price], 
+                                            key=lambda x: -x.price)[:5]],
+            },
+            
+            # S/R Zones (clustered swing points as zones)
+            "sr_zones": {
+                "support_zones": [
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, 
+                     "touches": z.touch_count, "intact": z.is_intact}
+                    for z in (snapshot.sr_analysis.support_zones if snapshot.sr_analysis else [])[:5]
+                ],
+                "resistance_zones": [
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength,
+                     "touches": z.touch_count, "intact": z.is_intact}
+                    for z in (snapshot.sr_analysis.resistance_zones if snapshot.sr_analysis else [])[:5]
+                ],
+                "nearest_support": (snapshot.sr_analysis.nearest_support.midpoint 
+                                   if snapshot.sr_analysis and snapshot.sr_analysis.nearest_support else None),
+                "nearest_resistance": (snapshot.sr_analysis.nearest_resistance.midpoint 
+                                      if snapshot.sr_analysis and snapshot.sr_analysis.nearest_resistance else None),
+                "support_count": snapshot.sr_analysis.support_count if snapshot.sr_analysis else 0,
+                "resistance_count": snapshot.sr_analysis.resistance_count if snapshot.sr_analysis else 0,
+            },
+            
+            "meta": {
+                "candle_count": len(candles),
+                "source": "core_engine",
+            }
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error in core analysis: {str(e)}"
+        )
+
+
+@router.get("/api/core/summary")
+async def core_summary(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    timeframe: str = Query("1h", description="Chart timeframe"),
+    periods: int = Query(300, description="Number of candles"),
+):
+    """
+    Compact Core Summary for UI Panel.
+    
+    Returns essential data in a simple format for the analysis panel.
+    """
+    try:
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+        
+        if not candles:
+            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
+        
+        # Run core pipeline
+        snapshot = run_pipeline(candles, symbol, timeframe)
+        
+        # Run analysis
+        analysis = analyze_market(snapshot)
+        
+        # Get liquidity data (lazy import)
+        from backend.chart.engines.core.detectors.liquidity_detector import analyze_liquidity
+        liquidity = analyze_liquidity(
+            swings=snapshot.swings,
+            candles=candles,
+            structure_breaks=snapshot.structure_breaks,
+            protected_levels=snapshot.protected_levels,
+            timeframe=timeframe
+        )
+        
+        # Find protected levels
+        protected_high = None
+        protected_low = None
+        for level in snapshot.protected_levels:
+            if level.kind == "high" and (protected_high is None or level.price > protected_high):
+                protected_high = level.price
+            elif level.kind == "low" and (protected_low is None or level.price < protected_low):
+                protected_low = level.price
+        
+        # Build compact response
+        return {
+            "success": True,
+            "structure": {
+                "direction": analysis.htf_direction or "neutral",
+                "state": "ranging" if "rang" in (analysis.htf_direction_detail or "").lower() else "trending"
+            },
+            "levels": {
+                "high": protected_high or snapshot.external_high.price if snapshot.external_high else 0,
+                "low": protected_low or snapshot.external_low.price if snapshot.external_low else 0
+            },
+            "liquidity": {
+                "above": [p.price for p in liquidity.buy_side_pools[:5]],
+                "below": [p.price for p in liquidity.sell_side_pools[:5]]
+            },
+            "invalidation": {
+                "price": analysis.invalidation_price or (protected_low or 0),
+                "signal": analysis.structural_shift_signal or "Break of structure"
+            },
+            "events": [
+                {
+                    "type": analysis.recent_event_type or "none",
+                    "description": analysis.recent_event or "No recent events"
+                }
+            ],
+            "current_price": snapshot.current_price
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error in core summary: {str(e)}"
         )

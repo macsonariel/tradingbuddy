@@ -1,0 +1,65 @@
+/**
+ * Core Panel Styles
+ * 
+ * Styles for the Core panel (universal market facts).
+ * Matches dashboard design system.
+ */
+
+/* Core Panel Container */
+.core-panel {
+    background: var(--bg-card, #ffffff);
+    flex-shrink: 0;
+}
+
+/* Level Rows - Price display */
+.level-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 0;
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    font-size: 13px;
+}
+
+.level-row span:first-child {
+    font-size: 10px;
+    opacity: 0.7;
+}
+
+.level-row.resistance {
+    color: #dc2626;
+}
+
+.level-row.support {
+    color: #16a34a;
+}
+
+.level-row .label {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 11px;
+    color: var(--text-muted, #64748b);
+    margin-left: auto;
+}
+
+/* Invalidation Section - Highlighted with subtle warning */
+.panel-section.invalidation {
+    background: rgba(239, 68, 68, 0.04);
+    border-left: 3px solid #ef4444;
+    margin: 8px 12px;
+    border-radius: 0.5rem;
+    padding: 12px 14px;
+    border-bottom: none;
+}
+
+.invalidation-price {
+    font-size: 18px;
+    font-weight: 700;
+    color: #dc2626;
+    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    margin-bottom: 4px;
+}
+
+.invalidation-signal {
+    font-size: 11px;
+    color: var(--text-muted, #64748b);
+}

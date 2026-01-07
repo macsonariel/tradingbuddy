@@ -9,7 +9,7 @@ from backend.chart.engines.price_action_engine.engine.detectors.ranges import de
 from backend.chart.engines.price_action_engine.engine.detectors.imbalance import detect_fvgs
 from backend.chart.engines.core.trackers import collect_recent_events
 from backend.chart.engines.core.analyzers import analyze_actionable, analyze_market, analyze_legs
-from backend.chart.engines.core.detectors import detect_patterns
+from backend.chart.engines.core.detectors import detect_patterns, analyze_liquidity
 
 
 def build_htf_snapshot(
@@ -67,11 +67,24 @@ def build_htf_snapshot(
     # Detect candlestick patterns
     patterns = detect_patterns(candles)
     
+    # Analyze liquidity (comprehensive)
+    liquidity_result = analyze_liquidity(
+        swings=swings,
+        candles=candles,
+        structure_breaks=structure_breaks,
+        protected_levels=protected_levels,
+        timeframe=timeframe
+    )
+    
+    # Extract pools and sweeps from analysis
+    liquidity_pools = liquidity_result.intact_pools + liquidity_result.swept_pools
+    recent_sweeps = liquidity_result.recent_sweeps
+    
     # Collect recent events
     recent_events = collect_recent_events(
         structure_breaks=structure_breaks,
         character_changes=None,
-        sweeps=[],
+        sweeps=recent_sweeps,
         fvgs=fvgs,
         max_events=10,
         current_index=current_index
@@ -85,7 +98,7 @@ def build_htf_snapshot(
         character_changes=None,
         protected_levels=protected_levels,
         fair_value_gaps=fvgs,
-        liquidity_pools=[]
+        liquidity_pools=liquidity_pools
     )
     
     # Build snapshot
@@ -99,8 +112,8 @@ def build_htf_snapshot(
         protected_levels=protected_levels,
         ranges=ranges,
         active_range=active_range,
-        liquidity_pools=[],
-        recent_sweeps=[],
+        liquidity_pools=liquidity_pools,
+        recent_sweeps=recent_sweeps,
         fair_value_gaps=fvgs,
         legs=legs,
         patterns=patterns,
@@ -121,3 +134,4 @@ def build_htf_snapshot(
         snapshot.analysis = None
     
     return snapshot
+

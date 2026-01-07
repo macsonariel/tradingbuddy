@@ -15,7 +15,7 @@ project_root = os.path.dirname(backend_dir)
 if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
-from backend.chart import chart_data_fetcher
+from backend.chart.data import chart_data_fetcher
 
 router = APIRouter()
 

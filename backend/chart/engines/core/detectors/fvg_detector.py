@@ -6,7 +6,8 @@ CONTRACT:
 """
 from typing import List, Optional
 
-from backend.chart.engines.core.schemas import Candle, FairValueGap
+from backend.chart.engines.core.schemas.candle import Candle
+from backend.chart.engines.core.schemas.liquidity import FairValueGap
 
 
 def generate_id(prefix: str) -> str:
@@ -96,18 +97,58 @@ class FVGDetector:
                     if c.low <= fvg.midpoint:
                         fvg.filled = True
                         fill_depth = min(c.low, fvg.high) - fvg.low
-                        fvg.fill_percentage = (fill_depth / fvg.size) * 100
+                        fvg.fill_percentage = min(1.0, (fill_depth / fvg.size))
                         fvg.fill_timestamp = c.timestamp
                         break
                 else:
                     if c.high >= fvg.midpoint:
                         fvg.filled = True
                         fill_depth = fvg.high - max(c.high, fvg.low)
-                        fvg.fill_percentage = (fill_depth / fvg.size) * 100
+                        fvg.fill_percentage = min(1.0, (fill_depth / fvg.size))
                         fvg.fill_timestamp = c.timestamp
                         break
         
+        # Calculate strength for each FVG
+        atr = self._calculate_atr(candles)
+        total_candles = len(candles)
+        for fvg in fvgs:
+            fvg.strength = self._calculate_strength(fvg, atr, total_candles)
+        
         return fvgs
+    
+    def _calculate_strength(
+        self,
+        fvg: FairValueGap,
+        atr: float,
+        total_candles: int
+    ) -> float:
+        """Calculate composite strength score (0-1) for FVG.
+        
+        Factors:
+        - Size relative to ATR (larger = stronger, capped at 0.3)
+        - Unfilled percentage (100% = 0.4, 0% = 0)
+        - Recency (newer = stronger, up to 0.3)
+        """
+        strength = 0.0
+        
+        # Size factor (0-0.3): Larger gaps are more significant
+        if atr > 0:
+            size_ratio = min(fvg.size / atr, 3.0)  # Cap at 3x ATR
+            strength += (size_ratio / 3.0) * 0.3
+        else:
+            strength += 0.15  # Default if no ATR
+        
+        # Fill factor (0-0.4): Unfilled gaps are stronger
+        unfilled = 1.0 - fvg.fill_percentage
+        strength += unfilled * 0.4
+        
+        # Recency factor (0-0.3): Newer gaps are more relevant
+        if total_candles > 0:
+            age = total_candles - fvg.index
+            recency = max(0, 1.0 - (age / total_candles))
+            strength += recency * 0.3
+        
+        return min(1.0, strength)
     
     def _calculate_atr(self, candles: List[Candle], period: int = 14) -> float:
         if len(candles) < 2:

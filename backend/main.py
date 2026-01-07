@@ -20,7 +20,7 @@ if project_root not in sys.path:
     sys.path.insert(0, project_root)
 
 # Now import from backend package
-from backend.api import chart_data, analysis_api
+from backend.api import chart_data
 
 # Import indicators_api with error handling
 try:
@@ -75,9 +75,7 @@ backend_chart = os.path.join(project_root, "backend", "chart")
 app.mount("/backend/chart", StaticFiles(directory=backend_chart), name="backend_chart")
 
 # Include routers
-# Include routers
 app.include_router(chart_data.router)
-app.include_router(analysis_api.router)
 
 # Include indicators router if available
 if indicators_api:
@@ -130,23 +128,6 @@ async def root():
 async def health_check():
     """Health check endpoint"""
     return {"status": "healthy", "timestamp": datetime.utcnow().isoformat()}
-
-
-@app.post("/api/summarize-scanners")
-async def summarize_scanners():
-    """Trigger scanner summary generation and return output path or error."""
-    try:
-        # Import the summary collector and run it
-        from backend.chart.summary import collect_scanners
-
-        # run the collector (it returns integer exit code)
-        rc = collect_scanners.main()
-        if rc == 0:
-            return {"status": "ok", "path": "backend/chart/summary/sum.txt"}
-        else:
-            raise HTTPException(status_code=500, detail=f"collector exited with code {rc}")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 if __name__ == "__main__":

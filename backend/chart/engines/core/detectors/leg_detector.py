@@ -9,7 +9,9 @@ A Leg = Movement from one swing to the next.
 from typing import List, Optional
 from dataclasses import dataclass
 
-from backend.chart.engines.core.schemas import SwingPoint, Leg, Candle
+from backend.chart.engines.core.schemas.swing import SwingPoint
+from backend.chart.engines.core.schemas.leg import Leg
+from backend.chart.engines.core.schemas.candle import Candle
 
 
 def generate_id(prefix: str) -> str:
@@ -44,15 +46,46 @@ class LegDetector:
         swings: List[SwingPoint],
         timeframe: str
     ) -> List[Leg]:
-        """Detect legs from consecutive swings."""
+        """Detect legs from consecutive swings.
+        
+        Produces two types of legs:
+        - Swing legs (scope="swing"): Every swing-to-swing movement
+        - Structural legs (scope="structural"): External/structural-to-structural movements only
+        """
+        if len(swings) < 2:
+            return []
+        
+        # Calculate ATR for normalization
+        atr = self._calculate_atr(candles)
+        
+        # Detect swing legs (all swings)
+        swing_legs = self._detect_legs_from_swings(
+            candles, swings, timeframe, atr, scope="swing"
+        )
+        
+        # Detect structural legs (external/structural swings only)
+        structural_swings = [s for s in swings if s.degree == "external"]
+        structural_legs = self._detect_legs_from_swings(
+            candles, structural_swings, timeframe, atr, scope="structural"
+        )
+        
+        # Combine and return
+        return swing_legs + structural_legs
+    
+    def _detect_legs_from_swings(
+        self,
+        candles: List[Candle],
+        swings: List[SwingPoint],
+        timeframe: str,
+        atr: float,
+        scope: str
+    ) -> List[Leg]:
+        """Detect legs from a list of swings."""
         if len(swings) < 2:
             return []
         
         sorted_swings = sorted(swings, key=lambda s: s.index)
         legs: List[Leg] = []
-        
-        # Calculate ATR for normalization
-        atr = self._calculate_atr(candles)
         
         for i in range(len(sorted_swings) - 1):
             start = sorted_swings[i]
@@ -85,7 +118,7 @@ class LegDetector:
             leg_type = "impulse" if is_impulse else "corrective"
             
             legs.append(Leg(
-                id=generate_id("leg"),
+                id=generate_id(f"leg_{scope}"),
                 start_swing_id=start.id,
                 end_swing_id=end.id,
                 start_price=start.price,
@@ -96,6 +129,7 @@ class LegDetector:
                 end_timestamp=end.timestamp,
                 direction=direction,
                 leg_type=leg_type,
+                scope=scope,  # "swing" or "external"
                 size=size,
                 candle_count=candle_count,
                 momentum=momentum,

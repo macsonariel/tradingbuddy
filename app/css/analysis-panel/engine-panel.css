@@ -1,0 +1,343 @@
+/**
+ * Engine Panel Styles
+ * 
+ * Styles for engine selector and engine-specific content.
+ * Matches dashboard design system.
+ */
+
+/* ============================================
+   ENGINE SELECTOR (Dropdown)
+   ============================================ */
+
+.engine-selector {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-color, #e2e8f0);
+    background: var(--bg-card, #ffffff);
+    flex-shrink: 0;
+}
+
+.engine-selector-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-muted, #64748b);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+}
+
+/* Dropdown Trigger */
+.engine-dropdown {
+    position: relative;
+}
+
+.engine-dropdown-trigger {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 0.5rem;
+    background: var(--bg-card, #ffffff);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary, #0f172a);
+    transition: all 0.2s ease;
+}
+
+.engine-dropdown-trigger:hover {
+    border-color: var(--primary-blue, #2563eb);
+    background: var(--bg-hover, #f1f5f9);
+}
+
+.engine-dropdown-trigger.open {
+    border-color: var(--primary-blue, #2563eb);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.engine-dropdown-trigger .engine-icon {
+    margin-right: 10px;
+    font-size: 14px;
+}
+
+.engine-dropdown-trigger .dropdown-arrow {
+    font-size: 10px;
+    color: var(--text-muted, #64748b);
+    transition: transform 0.2s ease;
+}
+
+.engine-dropdown-trigger.open .dropdown-arrow {
+    transform: rotate(180deg);
+}
+
+/* Dropdown Menu */
+.engine-dropdown-menu {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    background: var(--bg-card, #ffffff);
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 0.5rem;
+    box-shadow: var(--shadow-lg, 0 10px 30px rgba(0, 0, 0, 0.12));
+    z-index: 100;
+    max-height: 320px;
+    overflow: hidden;
+}
+
+.engine-dropdown-menu.open {
+    display: block;
+    animation: dropdownSlide 0.15s ease;
+}
+
+@keyframes dropdownSlide {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Search Box */
+.engine-search {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-color, #e2e8f0);
+}
+
+.engine-search input {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 0.375rem;
+    font-size: 13px;
+    outline: none;
+    box-sizing: border-box;
+    transition: border-color 0.2s;
+}
+
+.engine-search input:focus {
+    border-color: var(--primary-blue, #2563eb);
+}
+
+.engine-search input::placeholder {
+    color: var(--text-muted, #64748b);
+}
+
+/* Engine List */
+.engine-list {
+    max-height: 240px;
+    overflow-y: auto;
+}
+
+.engine-option {
+    padding: 10px 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    font-size: 13px;
+    color: var(--text-secondary, #475569);
+    transition: all 0.15s ease;
+    border-left: 3px solid transparent;
+}
+
+.engine-option:hover {
+    background: var(--bg-hover, #f1f5f9);
+    color: var(--text-primary, #0f172a);
+    border-left-color: var(--primary-blue, #2563eb);
+}
+
+.engine-option.selected {
+    background: rgba(37, 99, 235, 0.08);
+    color: var(--primary-blue, #2563eb);
+    border-left-color: var(--primary-blue, #2563eb);
+}
+
+.engine-option.hidden {
+    display: none;
+}
+
+.engine-option .engine-icon {
+    width: 20px;
+    margin-right: 10px;
+    font-size: 14px;
+    text-align: center;
+}
+
+.engine-option .engine-name {
+    flex: 1;
+    font-weight: 500;
+}
+
+.engine-option .engine-tag {
+    font-size: 9px;
+    padding: 2px 6px;
+    border-radius: 0.25rem;
+    background: var(--bg-hover, #f1f5f9);
+    color: var(--text-muted, #64748b);
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.engine-option .engine-tag.core {
+    background: rgba(37, 99, 235, 0.1);
+    color: var(--primary-blue, #2563eb);
+}
+
+/* ============================================
+   ENGINE PANEL CONTENT
+   ============================================ */
+
+.engine-panel {
+    flex: 1;
+    overflow-y: auto;
+    background: var(--bg-card, #ffffff);
+}
+
+.engine-content {
+    animation: fadeIn 0.2s ease;
+}
+
+.engine-content.hidden {
+    display: none !important;
+}
+
+/* Phase Badge */
+.phase-badge {
+    display: inline-block;
+    padding: 6px 14px;
+    border-radius: 0.375rem;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.phase-badge.bullish {
+    background: rgba(34, 197, 94, 0.1);
+    color: #16a34a;
+    border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.phase-badge.bearish {
+    background: rgba(239, 68, 68, 0.1);
+    color: #dc2626;
+    border: 1px solid rgba(239, 68, 68, 0.2);
+}
+
+.phase-badge.neutral {
+    background: var(--bg-hover, #f1f5f9);
+    color: var(--text-secondary, #475569);
+    border: 1px solid var(--border-color, #e2e8f0);
+}
+
+/* Pattern Items */
+.pattern-item {
+    padding: 8px 10px;
+    background: var(--bg-hover, #f1f5f9);
+    border-radius: 0.375rem;
+    margin-bottom: 6px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-left: 3px solid var(--border-color, #e2e8f0);
+}
+
+.pattern-item:last-child {
+    margin-bottom: 0;
+}
+
+/* Leg Items */
+.leg-item {
+    padding: 6px 10px;
+    border-radius: 0.375rem;
+    margin-bottom: 4px;
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.leg-item.bullish {
+    background: rgba(34, 197, 94, 0.08);
+    color: #16a34a;
+    border-left: 3px solid #22c55e;
+}
+
+.leg-item.bearish {
+    background: rgba(239, 68, 68, 0.08);
+    color: #dc2626;
+    border-left: 3px solid #ef4444;
+}
+
+/* Order Block Items */
+.ob-item {
+    padding: 8px 10px;
+    background: var(--bg-hover, #f1f5f9);
+    border-radius: 0.375rem;
+    margin-bottom: 6px;
+    font-size: 12px;
+    border-left: 3px solid var(--primary-purple, #7c3aed);
+}
+
+/* ============================================
+   QUICK SUMMARY BAR
+   ============================================ */
+
+.quick-summary {
+    background: var(--bg-dark, #f8fafc);
+    border-top: 1px solid var(--border-color, #e2e8f0);
+    color: var(--text-secondary, #475569);
+    padding: 12px 16px;
+    font-size: 12px;
+    font-weight: 500;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+/* ============================================
+   ANIMATIONS
+   ============================================ */
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Nice Scrollbar */
+.engine-list::-webkit-scrollbar,
+.engine-panel::-webkit-scrollbar {
+    width: 6px;
+}
+
+.engine-list::-webkit-scrollbar-track,
+.engine-panel::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.engine-list::-webkit-scrollbar-thumb,
+.engine-panel::-webkit-scrollbar-thumb {
+    background: var(--border-color, #e2e8f0);
+    border-radius: 3px;
+}
+
+.engine-list::-webkit-scrollbar-thumb:hover,
+.engine-panel::-webkit-scrollbar-thumb:hover {
+    background: #cbd5e1;
+}

@@ -6,77 +6,74 @@
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 1: MARKET CONTEXT — 'Where am I?'                   │
 └──────────────────────────────────────────────────────────────┘
-  HTF Direction:   NEUTRAL
-  Detail:          Insufficient data
-  External Range:  Not identified
-  HTF Leg:         UNKNOWN
+  HTF Direction:   BULLISH
+  Detail:          Higher structure forming
+  External Range:  90,863.47 to 94,789.08
+  HTF Leg:         EQUILIBRIUM
 
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 2: STRUCTURE — 'How is price moving?'               │
 └──────────────────────────────────────────────────────────────┘
   Local Structure: BULLISH
-  Protected (5):  Low at 89,314.01; Low at 90,863.47; High at 94,789.08; High at 94,444.44
-  Broken (7):    High at 90,480.62; High at 91,810.00; Low at 91,014.10; High at 91,455.90
+  Protected (6):  Low at 90,863.47; High at 94,789.08; High at 94,444.44; Low at 91,262.94
+  Broken (6):    High at 91,810.00; Low at 91,014.10; High at 91,455.90; High at 93,388.00
   Recent Event:    Down CHoCH at 91,262.94
 
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 3: LIQUIDITY — 'Where are the incentives?'          │
 └──────────────────────────────────────────────────────────────┘
-  Buy-Side:    Above: None identified
-  Sell-Side:   Below: None identified
-  Remaining:   0 untouched pools (0 above, 0 below)
+  Buy-Side:    Above: 94,789.08, 94,444.44, 93,845.03
+  Sell-Side:   Below: 90,863.47, 91,262.94, 92,236.07
+  Remaining:   8 untouched pools (3 above, 5 below)
 
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 4: IMPORTANT LEVELS — 'What matters now?'           │
 └──────────────────────────────────────────────────────────────┘
-  Valid Zones:   5 protected levels, 5 active FVGs
-  Invalid Zones: 7 broken levels
-  Nearest:       Above: 94,444.44 | Below: 91,262.94
+  Valid Zones:   6 protected levels, 5 active FVGs
+  Invalid Zones: 6 broken levels
+  Nearest:       Above: 93,845.03 | Below: 92,236.07
 
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 5: MOMENTUM — 'How strong is the move?'             │
 └──────────────────────────────────────────────────────────────┘
-  Impulse:     strong
-  Correction:  Clean retracement
-  Volatility:  Increasing - expansion phase
-  Aligned:     No - momentum diverging from structure
+  Impulse:     Moderate
+  Correction:  Deep pullback
+  Volatility:  Decreasing - compression phase
+  Aligned:     No - diverging
 
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 6: DIRECTION — 'What is price leaning toward?'      │
 └──────────────────────────────────────────────────────────────┘
   Bias:        Upward pressure
-  Reasoning:   Based on: Local structure breaks
+  Reasoning:   Based on: HTF swing structure, Local structure breaks
   Path:        Higher prices - following structure
-  Confidence:  Low
+  Confidence:  Moderate
 
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 7: INVALIDATION — 'What would prove this wrong?'    │
 └──────────────────────────────────────────────────────────────┘
-  Swing:       Low at 91,262.94
-  Signal:      Break below 91,262.94 shifts structure bearish
+  Swing:       Low at 92,236.07
+  Signal:      Break below 92,236.07 shifts structure bearish
 
 ┌──────────────────────────────────────────────────────────────┐
 │ SECTION 8: PROJECTION — 'What could we learn next?'         │
 └──────────────────────────────────────────────────────────────┘
-  If Reaches:    Reaching 94,444.44: Tests protected high - rejection = bearish, break = bullish continuation
-  Next Area:     Protected high at 94,444.44
-  Bullish Case:  Break above 94,444.44, target next liquidity pool
-  Bearish Case:  Break below 91,262.94, target next liquidity pool
+  If Reaches:    Reaching 93,845.03: Tests protected high - rejection = bearish, break = bullish continuation
+  Next Area:     Protected high at 93,845.03
+  Bullish Case:  Break above 93,845.03, target next liquidity pool
+  Bearish Case:  Break below 92,236.07, target next liquidity pool
 
 ======================================================================
 STATE: RANGING | CLARITY: 100%
-SUMMARY: Upward pressure. HTF: neutral. State: RANGING. Higher prices - following structure.
+SUMMARY: Upward pressure. HTF: bullish. State: RANGING. Higher prices - following structure.
 ======================================================================
 
 LEGS DETECTED: 11
-  1. BEARISH corrective | 94,789.08 -> 93,137.98 | 11 candles
-  2. BULLISH corrective | 93,137.98 -> 94,444.44 | 7 candles
-  3. BEARISH corrective | 94,444.44 -> 91,262.94 | 4 candles
+  1. BEARISH corrective | 94,444.44 -> 91,262.94 | 4 candles
+  2. BULLISH corrective | 91,262.94 -> 93,845.03 | 3 candles
+  3. BEARISH corrective | 93,845.03 -> 92,236.07 | 5 candles
 
-CANDLESTICK PATTERNS: 6
-  🔴 MARUBOZU (bearish) at 93,125.56 - Bearish marubozu at 93,125.56
-  🟢 INSIDE_BAR (bullish) at 93,362.68 - Inside bar at 93,362.68
-  🔴 ENGULFING (bearish) at 93,125.56 - Bearish engulfing at 93,125.56
-  🟢 THREE_WHITE (bullish) at 93,258.05 - Three white soldiers at 93,258.05
-  🟢 THREE_WHITE (bullish) at 93,362.68 - Three white soldiers at 93,362.68
-  🟢 THREE_WHITE (bullish) at 93,747.97 - Three white soldiers at 93,747.97
+CANDLESTICK PATTERNS: 3
+  🔴 PIN_BAR (bearish) at 92,614.84 - Shooting star at 92,614.84
+  🟢 MARUBOZU (bullish) at 92,879.13 - Bullish marubozu at 92,879.13
+  🟢 INSIDE_BAR (bullish) at 92,879.13 - Inside bar at 92,879.13

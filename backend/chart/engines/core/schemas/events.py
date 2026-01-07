@@ -102,11 +102,14 @@ class RecentEvent:
         """Create event from a liquidity sweep."""
         direction = "bullish" if sweep.direction == "up" else "bearish"
         
+        # Handle both PA LiquiditySweep (timestamp) and Core LiquiditySweep (sweep_timestamp)
+        ts = getattr(sweep, 'sweep_timestamp', None) or getattr(sweep, 'timestamp', 0)
+        
         return cls(
             event_type="SWEEP",
             direction=direction,
             price=sweep.sweep_price,
-            timestamp=sweep.timestamp,
+            timestamp=ts,
             significance=EVENT_SIGNIFICANCE[EventType.SWEEP],
             description=f"{direction.title()} sweep at {sweep.sweep_price:,.2f}",
             source_id=sweep.id

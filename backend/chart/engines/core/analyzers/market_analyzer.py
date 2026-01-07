@@ -11,7 +11,12 @@ if TYPE_CHECKING:
 
 
 class MarketAnalyzer:
-    """Produces 8-section market analysis."""
+    """Produces 8-section market analysis.
+    
+    NOTE: This analyzer READS from schemas populated by detectors.
+    It does NOT compute direction or range position - those are
+    now handled by direction_detector and range_detector.
+    """
     
     def analyze(self, snapshot: 'MarketSnapshot') -> MarketAnalysis:
         """Analyze snapshot and produce complete 8-section analysis."""
@@ -103,65 +108,42 @@ class MarketAnalyzer:
     # SECTION 1: MARKET CONTEXT — "Where am I?"
     # =========================================================================
     def _analyze_context(self, snapshot) -> dict:
-        """Where am I in the higher timeframe?"""
-        external = [s for s in snapshot.swings if getattr(s, 'degree', 'internal') == 'external']
+        """Where am I in the higher timeframe?
         
-        # HTF Direction from external swings
-        direction = "neutral"
-        direction_detail = "Insufficient data"
+        READS FROM SCHEMAS (no computation):
+        - snapshot.direction_analysis: HTF direction from alternating swings
+        - snapshot.range_position: Premium/discount/equilibrium zone
+        """
+        # Get direction from schema (computed by direction_detector)
+        dir_analysis = getattr(snapshot, 'direction_analysis', None)
+        if dir_analysis:
+            direction = dir_analysis.direction
+            direction_detail = dir_analysis.direction_detail
+        else:
+            direction = "neutral"
+            direction_detail = "Consolidating"
         
-        if len(external) >= 4:
-            recent = sorted(external, key=lambda s: s.index)[-4:]
-            highs = [s for s in recent if s.kind == 'high']
-            lows = [s for s in recent if s.kind == 'low']
-            
-            hh = len(highs) >= 2 and highs[-1].price > highs[-2].price
-            hl = len(lows) >= 2 and lows[-1].price > lows[-2].price
-            lh = len(highs) >= 2 and highs[-1].price < highs[-2].price
-            ll = len(lows) >= 2 and lows[-1].price < lows[-2].price
-            
-            if hh and hl:
-                direction = "bullish"
-                direction_detail = "HH-HL swing structure"
-            elif lh and ll:
-                direction = "bearish"
-                direction_detail = "LH-LL swing structure"
-            elif hh or hl:
-                direction = "bullish"
-                direction_detail = "Higher structure forming"
-            elif lh or ll:
-                direction = "bearish"
-                direction_detail = "Lower structure forming"
-            else:
-                direction_detail = "Mixed/consolidating"
+        # Get range from schema (computed by range_detector)
+        range_pos = getattr(snapshot, 'range_position', None)
+        if range_pos:
+            high_price = range_pos.external_high
+            low_price = range_pos.external_low
+            leg = range_pos.zone
+            leg_detail = range_pos.zone_detail
+        else:
+            # Fallback to external swings in snapshot
+            ext_high = getattr(snapshot, 'external_high', None)
+            ext_low = getattr(snapshot, 'external_low', None)
+            high_price = ext_high.price if ext_high else 0.0
+            low_price = ext_low.price if ext_low else 0.0
+            leg = "developing"
+            leg_detail = "Range forming"
         
-        # External high/low
-        ext_high = getattr(snapshot, 'external_high', None)
-        ext_low = getattr(snapshot, 'external_low', None)
-        high_price = ext_high.price if ext_high else 0.0
-        low_price = ext_low.price if ext_low else 0.0
-        
+        # Format range string
         if high_price and low_price:
             ext_range = f"{low_price:,.2f} to {high_price:,.2f}"
         else:
-            ext_range = "Not identified"
-        
-        # HTF Leg position
-        current = snapshot.current_price
-        if high_price and low_price:
-            mid = (high_price + low_price) / 2
-            if current > mid + (high_price - mid) * 0.5:
-                leg = "premium"
-                leg_detail = "Upper third of HTF range"
-            elif current < mid - (mid - low_price) * 0.5:
-                leg = "discount"
-                leg_detail = "Lower third of HTF range"
-            else:
-                leg = "equilibrium"
-                leg_detail = "Middle of HTF range"
-        else:
-            leg = "unknown"
-            leg_detail = "HTF range not established"
+            ext_range = "Range developing"
         
         return {
             "direction": direction, "direction_detail": direction_detail,
@@ -301,31 +283,55 @@ class MarketAnalyzer:
         legs = getattr(snapshot, 'legs', [])
         volatility = getattr(snapshot, 'volatility_state', 'normal')
         
-        # Impulse strength
+        # Impulse strength from leg analysis
         if legs:
             last = legs[-1]
-            momentum = getattr(last, 'momentum', 0)
-            if momentum > 1.0:
-                impulse = "strong"
-            elif momentum > 0.5:
-                impulse = "moderate"
+            # Use candle_count and price range as proxy for momentum
+            candles = getattr(last, 'candle_count', 0)
+            price_move = abs(last.end_price - last.start_price)
+            avg_per_candle = price_move / candles if candles > 0 else 0
+            
+            # Classify based on leg type and aggression
+            leg_type = getattr(last, 'leg_type', 'corrective')
+            aggression = getattr(last, 'candle_aggression', 0.5)
+            
+            if leg_type == 'impulse' or aggression > 0.7:
+                impulse = "Strong"
+            elif leg_type == 'compression' or aggression < 0.3:
+                impulse = "Weak"
             else:
-                impulse = "weak"
+                impulse = "Moderate"
             
             # Correction character
-            if last.leg_type == "impulse":
-                correction = "None - in impulse"
-            else:
-                overlap = getattr(last, 'overlap_ratio', 0.5)
-                if overlap > 0.6:
-                    correction = "Complex/overlapping"
-                elif overlap > 0.3:
-                    correction = "Normal pullback"
+            if leg_type == "impulse":
+                correction = "In impulse move"
+            elif leg_type == "corrective":
+                retracement = getattr(last, 'retracement_depth', 0.5)
+                if retracement > 0.6:
+                    correction = "Deep pullback"
+                elif retracement > 0.3:
+                    correction = "Normal retracement"
                 else:
-                    correction = "Clean retracement"
+                    correction = "Shallow pullback"
+            else:
+                correction = f"{leg_type.title()} pattern"
         else:
-            impulse = "Unknown"
-            correction = "No leg data"
+            # Fallback to structure breaks if no legs
+            breaks = snapshot.structure_breaks
+            if breaks:
+                recent = breaks[-3:] if len(breaks) >= 3 else breaks
+                bullish = sum(1 for b in recent if b.direction == 'up')
+                bearish = sum(1 for b in recent if b.direction == 'down')
+                if bullish > bearish:
+                    impulse = "Bullish momentum"
+                elif bearish > bullish:
+                    impulse = "Bearish momentum"
+                else:
+                    impulse = "Mixed momentum"
+                correction = "Multiple structure breaks"
+            else:
+                impulse = "Developing"
+                correction = "Awaiting structure"
         
         # Volatility trend
         if volatility == "expanding":
@@ -338,12 +344,19 @@ class MarketAnalyzer:
         # Momentum alignment with structure
         s2 = self._analyze_structure(snapshot)
         if s2["local"] in ["bullish", "bearish"]:
-            if legs and legs[-1].direction == s2["local"]:
-                aligned = f"Yes - {s2['local']} momentum matches structure"
+            if legs:
+                last_dir = legs[-1].direction
+                # Normalize direction comparison
+                struct = s2["local"]
+                leg_dir = 'bullish' if last_dir in ['up', 'bullish'] else 'bearish'
+                if leg_dir == struct:
+                    aligned = f"Yes - {struct} alignment"
+                else:
+                    aligned = "No - diverging"
             else:
-                aligned = "No - momentum diverging from structure"
+                aligned = "Awaiting leg data"
         else:
-            aligned = "Structure unclear"
+            aligned = "Structure developing"
         
         return {
             "impulse": impulse, "correction": correction,

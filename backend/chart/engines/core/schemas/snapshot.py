@@ -8,6 +8,9 @@ from .leg import Leg
 from .state import StructuralState
 from .liquidity import LiquidityPool, LiquiditySweep, FairValueGap
 from .range import PriceRange, ProtectedLevel
+from .direction import DirectionAnalysis
+from .range_position import RangePosition
+from .sr_zone import SRZone, SRAnalysis
 
 if TYPE_CHECKING:
     from .events import RecentEvent
@@ -54,6 +57,15 @@ class MarketSnapshot:
     # Current state
     structural_state: Optional[StructuralState] = None
     bias: str = "neutral"       # "bullish", "bearish", "neutral"
+    
+    # NEW: Direction analysis from alternating swings
+    direction_analysis: Optional[DirectionAnalysis] = None
+    
+    # NEW: Range position (premium/discount/equilibrium)
+    range_position: Optional[RangePosition] = None
+    
+    # NEW: S/R Zone analysis
+    sr_analysis: Optional[SRAnalysis] = None
     
     # Recent events - "What just happened?"
     recent_events: List = field(default_factory=list)  # List[RecentEvent]

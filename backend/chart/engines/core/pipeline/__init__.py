@@ -13,8 +13,11 @@ from backend.chart.engines.core.schemas import (
 from backend.chart.engines.core.detectors import (
     detect_swings, score_swings, classify_swings,
     detect_structure_events, detect_legs, track_levels,
-    detect_liquidity, detect_fvgs, detect_ranges,
+    detect_fvgs, detect_ranges,
 )
+from backend.chart.engines.core.detectors.direction_detector import detect_direction
+from backend.chart.engines.core.detectors.range_detector import detect_range_position
+from backend.chart.engines.core.detectors.sr_detector import detect_sr_zones
 from backend.chart.engines.core.trackers import collect_recent_events
 from backend.chart.engines.core.analyzers import analyze_actionable, analyze_market
 
@@ -84,14 +87,26 @@ class Pipeline:
         # Stage 4: Legs (depends on swings)
         legs = detect_legs(candles, swings, timeframe)
         
-        # Stage 5: Liquidity (depends on swings)
-        liquidity_pools, sweeps = detect_liquidity(candles, swings, timeframe)
+        # Stage 5: Liquidity (depends on swings, structure, protected_levels)
+        from backend.chart.engines.core.detectors.liquidity_detector import analyze_liquidity
+        liquidity_result = analyze_liquidity(
+            swings=swings,
+            candles=candles,
+            structure_breaks=structure_breaks,
+            protected_levels=protected_levels,
+            timeframe=timeframe
+        )
+        liquidity_pools = liquidity_result.intact_pools + liquidity_result.swept_pools
+        sweeps = liquidity_result.recent_sweeps
         
         # Stage 6: FVGs (no dependencies)
         fvgs = detect_fvgs(candles, timeframe)
         
         # Stage 7: Ranges (no dependencies)
         ranges = detect_ranges(candles, timeframe)
+        
+        # Stage 7b: S/R Zones (depends on swings)
+        sr_analysis = detect_sr_zones(swings, candles, timeframe)
         
         # Find external swings (highest/lowest significance)
         external_high = None
@@ -107,6 +122,17 @@ class Pipeline:
         
         # Determine bias from recent structure
         bias = self._determine_bias(structure_breaks, character_changes)
+        
+        # NEW Stage 8a: Direction Analysis (from alternating swings)
+        direction_analysis = detect_direction(swings, count=4)
+        
+        # NEW Stage 8b: Range Position (premium/discount/equilibrium)
+        range_position = detect_range_position(
+            current_price=current_price,
+            external_high=external_high,
+            external_low=external_low,
+            swings=swings
+        )
         
         # Stage 8: Collect recent events ("What just happened?")
         recent_events = collect_recent_events(
@@ -147,6 +173,9 @@ class Pipeline:
             recent_sweeps=sweeps,
             fair_value_gaps=fvgs,
             bias=bias,
+            direction_analysis=direction_analysis,    # NEW
+            range_position=range_position,            # NEW
+            sr_analysis=sr_analysis,                  # NEW S/R zones
             recent_events=recent_events,
             actionable=actionable
         )

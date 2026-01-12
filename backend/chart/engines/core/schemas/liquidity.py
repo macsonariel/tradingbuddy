@@ -96,6 +96,7 @@ class LiquiditySweep:
     sweep_timestamp: int
     depth: float = 0.0
     timeframe: str = ""
+    levels_swept: int = 1       # How many liquidity levels were swept in one move
     
     # Post-sweep behavior
     rejected: bool = False      # Price rejected after sweep

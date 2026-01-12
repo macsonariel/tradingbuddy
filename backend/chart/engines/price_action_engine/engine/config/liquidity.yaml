@@ -1,5 +1,0 @@
-# Liquidity Detection Configuration
-equal_tolerance_percent: 0.001
-min_touches: 2
-sweep_threshold: 0.0005
-reversal_bars: 3

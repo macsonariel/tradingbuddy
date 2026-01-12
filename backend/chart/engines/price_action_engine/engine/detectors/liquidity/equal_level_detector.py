@@ -1,9 +1,11 @@
-"""Equal Level Detector - detect equal highs/lows
+"""Equal Level Detector - Delegates to Core Engine.
 
-DETECTOR CONTRACT:
-- FACT DETECTION ONLY
-- NO interpretation
-- NO phase decisions
+REFACTORED: This module now delegates equal level detection to the Core engine
+(range liquidity detection) to ensure consistent liquidity detection across all engines.
+
+PA Engine adds:
+- Custom tolerance and touch count configuration
+- PA-specific schema conversion
 """
 from dataclasses import dataclass
 from typing import List, Optional
@@ -14,18 +16,61 @@ from backend.chart.engines.price_action_engine.engine.utils import generate_id
 
 @dataclass
 class EqualLevelConfig:
-    """Configuration for equal level detection."""
-    tolerance_percent: float = 0.001
-    min_touches: int = 2
+    """Configuration for equal level detection.
+    
+    PA Engine specific config that maps to Core's range liquidity detection.
+    """
+    tolerance_percent: float = 0.001  # Max price difference for equal levels
+    min_touches: int = 2              # Minimum touches to form a cluster
+
+
+def _convert_pa_swing_to_core(swing: SwingPoint):
+    """Convert PA SwingPoint to Core SwingPoint format."""
+    from backend.chart.engines.core.schemas.swing import SwingPoint as CoreSwing
+    return CoreSwing(
+        id=swing.id,
+        index=swing.index() if callable(swing.index) else swing.index,
+        timestamp=swing.timestamp() if callable(swing.timestamp) else swing.timestamp,
+        price=swing.price() if callable(swing.price) else swing.price,
+        kind=swing.kind if isinstance(swing.kind, str) else swing.kind.value if hasattr(swing.kind, 'value') else str(swing.kind),
+        strength=getattr(swing, 'strength', 0.5),
+        label=getattr(swing, 'label', ''),
+        timeframe=getattr(swing, 'timeframe', ''),
+        degree=getattr(swing, 'degree', 'internal'),
+    )
+
+
+def _convert_core_pool_to_pa(core_pool) -> LiquidityPool:
+    """Convert Core LiquidityPool to PA LiquidityPool format."""
+    # Map Core's pool_type to PA's type field
+    pool_type = getattr(core_pool, 'pool_type', 'range')
+    if pool_type == 'range':
+        # Determine if equal_highs or equal_lows based on side
+        side = getattr(core_pool, 'side', '')
+        pool_type = 'equal_highs' if 'buy' in side.lower() else 'equal_lows'
+    
+    return LiquidityPool(
+        id=core_pool.id,
+        type=pool_type,
+        price=core_pool.price,
+        swing_ids=getattr(core_pool, 'swing_ids', []),
+        touch_count=getattr(core_pool, 'touch_count', len(getattr(core_pool, 'swing_ids', []))),
+        strength=getattr(core_pool, 'strength', 0.5),
+        first_timestamp=getattr(core_pool, 'timestamp', 0),
+        last_timestamp=getattr(core_pool, 'timestamp', 0),
+        timeframe=core_pool.timeframe,
+    )
 
 
 class EqualLevelDetector:
-    """Detect equal highs and equal lows.
+    """Detect equal highs and equal lows by delegating to Core engine.
     
-    CONTRACT: DETECT ONLY
-    - Input: SwingPoints
-    - Output: LiquidityPool list
-    - NO interpretation
+    This class acts as an adapter, using Core's LiquidityDetector.detect_range_liquidity
+    and converting its output to PA Engine's schema format.
+    
+    PA Engine specific features:
+    - Configurable tolerance percentage
+    - Minimum touch count filtering
     """
     
     def __init__(self, config: Optional[EqualLevelConfig] = None):
@@ -36,69 +81,37 @@ class EqualLevelDetector:
         swings: List[SwingPoint],
         timeframe: str
     ) -> List[LiquidityPool]:
-        """Detect equal highs and lows."""
-        pools: List[LiquidityPool] = []
+        """Detect equal highs and lows using Core engine.
         
-        # Detect equal highs
-        highs = [s for s in swings if s.kind == "high" and s.valid]
-        pools.extend(self._find_equal_levels(highs, "equal_highs", timeframe))
+        Converts PA swings to Core format, runs Core's range liquidity detector,
+        then converts results back to PA format.
+        """
+        from backend.chart.engines.core.detectors.liquidity_detector import LiquidityDetector as CoreLiquidityDetector
+        from backend.chart.engines.core.detectors.liquidity_detector import LiquidityConfig
         
-        # Detect equal lows
-        lows = [s for s in swings if s.kind == "low" and s.valid]
-        pools.extend(self._find_equal_levels(lows, "equal_lows", timeframe))
-        
-        return pools
-    
-    def _find_equal_levels(
-        self,
-        swings: List[SwingPoint],
-        pool_type: str,
-        timeframe: str
-    ) -> List[LiquidityPool]:
-        """Find clusters of equal price levels."""
         if len(swings) < self.config.min_touches:
             return []
         
-        pools: List[LiquidityPool] = []
-        sorted_swings = sorted(swings, key=lambda s: s.price)
+        # Filter valid swings only
+        valid_swings = [s for s in swings if getattr(s, 'valid', True)]
+        if len(valid_swings) < self.config.min_touches:
+            return []
         
-        # Group by similar price
-        groups: List[List[SwingPoint]] = []
-        current_group: List[SwingPoint] = [sorted_swings[0]]
+        # Convert PA swings to Core swings
+        core_swings = [_convert_pa_swing_to_core(s) for s in valid_swings]
         
-        for i in range(1, len(sorted_swings)):
-            group_avg = sum(s.price for s in current_group) / len(current_group)
-            threshold = group_avg * self.config.tolerance_percent
-            
-            if abs(sorted_swings[i].price - group_avg) <= threshold:
-                current_group.append(sorted_swings[i])
-            else:
-                if len(current_group) >= self.config.min_touches:
-                    groups.append(current_group)
-                current_group = [sorted_swings[i]]
+        # Run Core's range liquidity detector (equal levels)
+        core_config = LiquidityConfig(
+            equal_threshold_pct=self.config.tolerance_percent,
+            min_touch_count=self.config.min_touches
+        )
+        core_detector = CoreLiquidityDetector(config=core_config)
+        core_pools = core_detector.detect_range_liquidity(core_swings, timeframe)
         
-        if len(current_group) >= self.config.min_touches:
-            groups.append(current_group)
+        # Convert to PA format
+        pa_pools = [_convert_core_pool_to_pa(pool) for pool in core_pools]
         
-        # Create pools from groups
-        for group in groups:
-            avg_price = sum(s.price for s in group) / len(group)
-            avg_strength = sum(s.strength for s in group) / len(group)
-            swing_ids = [s.id for s in group]
-            
-            pools.append(LiquidityPool(
-                id=generate_id("lp"),
-                type=pool_type,
-                price=avg_price,
-                swing_ids=swing_ids,
-                touch_count=len(group),
-                strength=min(1.0, avg_strength * len(group) / 2),
-                first_timestamp=min(s.timestamp for s in group),
-                last_timestamp=max(s.timestamp for s in group),
-                timeframe=timeframe
-            ))
-        
-        return pools
+        return pa_pools
 
 
 def detect_equal_levels(

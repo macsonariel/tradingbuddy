@@ -129,9 +129,16 @@ class EventTracker:
             filtered = [e for e in filtered if e.index is None or e.index >= lookback_start]
         
         # Sort by timestamp (most recent first), then by significance
+        def get_timestamp(e):
+            # Handle case where timestamp is a method (defensive coding)
+            val = e.timestamp
+            if callable(val):
+                return val()
+            return val
+
         sorted_events = sorted(
             filtered,
-            key=lambda e: (e.timestamp, e.significance),
+            key=lambda e: (get_timestamp(e), e.significance),
             reverse=True
         )
         

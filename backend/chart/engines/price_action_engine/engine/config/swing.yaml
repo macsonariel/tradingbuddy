@@ -1,4 +1,0 @@
-# Swing Detection Configuration
-lookback: 3
-min_swing_size: 0.0
-external_multiplier: 2.0

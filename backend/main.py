@@ -22,20 +22,6 @@ if project_root not in sys.path:
 # Now import from backend package
 from backend.api import chart_data
 
-# Import indicators_api with error handling
-try:
-    from backend.api import indicators_api
-except ImportError as e:
-    print(f"Warning: Could not import indicators_api: {e}")
-    indicators_api = None
-
-# Import price_action_api with error handling
-try:
-    from backend.api import price_action_api
-except ImportError as e:
-    print(f"Warning: Could not import price_action_api: {e}")
-    price_action_api = None
-
 
 app = FastAPI(
     title="Trading Buddy API",
@@ -76,28 +62,6 @@ app.mount("/backend/chart", StaticFiles(directory=backend_chart), name="backend_
 
 # Include routers
 app.include_router(chart_data.router)
-
-# Include indicators router if available
-if indicators_api:
-    app.include_router(indicators_api.router)
-    print("Indicators API router loaded successfully")
-else:
-    print("Warning: Indicators API router not available")
-
-# Include price action router if available
-if price_action_api:
-    app.include_router(price_action_api.router)
-    print("Price Action API router loaded successfully")
-else:
-    print("Warning: Price Action API router not available")
-
-# Include SMC API router
-try:
-    from backend.api import smc_api
-    app.include_router(smc_api.router)
-    print("SMC API router loaded successfully")
-except ImportError as e:
-    print(f"Warning: Could not import smc_api: {e}")
 
 # Include Core API router
 try:

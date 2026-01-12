@@ -1,12 +1,26 @@
 """
 Market Data Fetcher
-Fetches real-time OHLCV data from various sources
+Fetches real-time OHLCV data from various sources.
+
+This is the SINGLE SOURCE for all market data fetching across all engines.
+Use this module instead of engine-specific adapters.
+
+Usage:
+    # For raw dict data:
+    raw_data = await fetch_ohlcv_data("BTCUSDT", "1h", 400)
+    
+    # For Core Engine Candle objects:
+    candles = await async_fetch_and_convert("BTCUSDT", "1h", 400)
 """
 
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, TYPE_CHECKING
 from datetime import datetime
 import os
 import asyncio
+
+# Lazy import for Candle to avoid circular imports
+if TYPE_CHECKING:
+    from backend.chart.engines.core.schemas.candle import Candle
 
 # Try to import httpx, but make it optional
 try:
@@ -201,4 +215,104 @@ async def fetch_from_yahoo(symbol: str, timeframe: str, lookback: int) -> List[D
         raise RuntimeError(f"Failed to fetch data from Yahoo Finance for {symbol}: {e}")
 
 
+# =============================================================================
+# CANDLE CONVERSION UTILITIES
+# =============================================================================
 
+def convert_to_candles(raw_data: List[Dict], timeframe: str = "1h") -> List["Candle"]:
+    """Convert raw OHLCV dicts to Core Engine Candle objects.
+    
+    Args:
+        raw_data: List of dicts with timestamp, open, high, low, close, volume
+        timeframe: Chart timeframe (for Candle metadata)
+        
+    Returns:
+        List of Core Engine Candle objects
+    """
+    from backend.chart.engines.core.schemas.candle import Candle
+    
+    candles = []
+    for item in raw_data:
+        # Handle timestamp conversion
+        timestamp = item.get('timestamp', 0)
+        if isinstance(timestamp, str):
+            try:
+                timestamp = int(datetime.fromisoformat(timestamp.replace('Z', '+00:00')).timestamp() * 1000)
+            except:
+                timestamp = 0
+        elif isinstance(timestamp, (int, float)):
+            # If timestamp is in seconds, convert to milliseconds
+            if timestamp < 1e12:
+                timestamp = int(timestamp * 1000)
+            else:
+                timestamp = int(timestamp)
+        
+        candle = Candle(
+            timestamp=timestamp,
+            open=float(item.get('open', 0)),
+            high=float(item.get('high', 0)),
+            low=float(item.get('low', 0)),
+            close=float(item.get('close', 0)),
+            volume=float(item.get('volume', 0)),
+        )
+        candles.append(candle)
+    
+    return candles
+
+
+async def async_fetch_and_convert(
+    symbol: str = "BTCUSDT",
+    timeframe: str = "1h",
+    lookback: int = 200,
+    source: Optional[str] = None
+) -> List["Candle"]:
+    """Async fetch and convert to Core Engine Candle objects.
+    
+    This is the PRIMARY function for engines to use.
+    
+    Args:
+        symbol: Trading symbol (e.g., BTCUSDT)
+        timeframe: Chart timeframe (1m, 5m, 15m, 1h, 4h, 1d)
+        lookback: Number of candles to fetch
+        source: Data source ('binance', 'yahoo') - defaults to env or 'binance'
+        
+    Returns:
+        List of Core Engine Candle objects
+    """
+    raw_data = await fetch_ohlcv_data(symbol, timeframe, lookback, source)
+    return convert_to_candles(raw_data, timeframe)
+
+
+def fetch_and_convert(
+    symbol: str = "BTCUSDT",
+    timeframe: str = "1h",
+    lookback: int = 200,
+    source: Optional[str] = None
+) -> List["Candle"]:
+    """Synchronous wrapper to fetch and convert data to Candles.
+    
+    Args:
+        symbol: Trading symbol (e.g., BTCUSDT)
+        timeframe: Chart timeframe (1m, 5m, 15m, 1h, 4h, 1d)
+        lookback: Number of candles to fetch
+        source: Data source ('binance', 'yahoo') - defaults to env or 'binance'
+        
+    Returns:
+        List of Core Engine Candle objects
+    """
+    try:
+        loop = asyncio.get_event_loop()
+        if loop.is_running():
+            # If already in async context, use thread
+            import concurrent.futures
+            with concurrent.futures.ThreadPoolExecutor() as pool:
+                raw_data = pool.submit(
+                    lambda: asyncio.run(fetch_ohlcv_data(symbol, timeframe, lookback, source))
+                ).result()
+        else:
+            raw_data = loop.run_until_complete(fetch_ohlcv_data(symbol, timeframe, lookback, source))
+    except RuntimeError:
+        # No event loop, create new one
+        raw_data = asyncio.run(fetch_ohlcv_data(symbol, timeframe, lookback, source))
+    
+    return convert_to_candles(raw_data, timeframe)

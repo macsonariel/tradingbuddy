@@ -48,9 +48,17 @@ class LegAnalyzer:
         self._legs = []
         sorted_swings = sorted(swings, key=lambda s: s.index)
         
-        for i in range(len(sorted_swings) - 1):
-            start = sorted_swings[i]
-            end = sorted_swings[i + 1]
+        # Filter for EXTERNAL swings only - these define structural legs
+        # Internal swings form inside the structure and don't create structural legs
+        external_swings = [s for s in sorted_swings if getattr(s, 'degree', 'internal') == 'external']
+        
+        # If no external swings (or only one), fall back to all swings for minimal analysis
+        if len(external_swings) < 2:
+            external_swings = sorted_swings
+        
+        for i in range(len(external_swings) - 1):
+            start = external_swings[i]
+            end = external_swings[i + 1]
             
             leg = self._create_leg(start, end, candles)
             
@@ -222,6 +230,157 @@ class LegAnalyzer:
             total = 2
             
             leg.impulse_correction_ratio = impulse_count / total
+    
+    # =========================================================================
+    # STRUCTURE STATE TRACKING (for filtering system)
+    # =========================================================================
+    
+    def get_structure_state(
+        self,
+        current_price: float,
+        current_index: int,
+        current_timestamp: int = 0,
+        candles: Optional[List] = None
+    ) -> dict:
+        """Get active and previous leg for filtering.
+        
+        Returns:
+            dict with:
+            - active_leg: Current developing leg (last swing → current price)
+            - previous_leg: Last completed leg
+            - all_legs: List of all complete legs
+        """
+        complete_legs = [l for l in self._legs if l.is_complete]
+        
+        # Create or retrieve developing leg
+        active_leg = self._create_developing_leg(
+            current_price, current_index, current_timestamp, candles
+        )
+        
+        previous_leg = complete_legs[-1] if complete_legs else None
+        
+        return {
+            "active_leg": active_leg,
+            "previous_leg": previous_leg,
+            "all_legs": complete_legs
+        }
+    
+    def _create_developing_leg(
+        self, 
+        current_price: float, 
+        current_index: int,
+        current_timestamp: int = 0,
+        candles: Optional[List] = None
+    ) -> Optional[Leg]:
+        """Create a developing leg from last confirmed swing to current price.
+        
+        The developing leg has:
+        - start_swing_id: Last confirmed swing
+        - end_swing_id: None (not yet confirmed)
+        - end_price: Current price
+        - status: "developing"
+        - high_price/low_price: Actual high/low of candles within leg
+        """
+        complete_legs = [l for l in self._legs if l.is_complete]
+        
+        if not complete_legs:
+            return None
+        
+        last_leg = complete_legs[-1]
+        
+        # The developing leg starts from the end of the last complete leg
+        direction = "bullish" if current_price > last_leg.end_price else "bearish"
+        
+        # Calculate high/low from candles within the leg range
+        start_idx = last_leg.end_index
+        high_price = max(last_leg.end_price, current_price)
+        low_price = min(last_leg.end_price, current_price)
+        
+        if candles and start_idx < len(candles):
+            for i in range(start_idx, len(candles)):
+                candle = candles[i]
+                high_price = max(high_price, candle.high)
+                low_price = min(low_price, candle.low)
+        
+        return Leg(
+            id=f"leg_dev_{uuid.uuid4().hex[:8]}",
+            start_swing_id=last_leg.end_swing_id,
+            end_swing_id=None,  # Not confirmed yet
+            start_price=last_leg.end_price,
+            end_price=current_price,
+            start_index=last_leg.end_index,
+            end_index=current_index,
+            start_timestamp=last_leg.end_timestamp,
+            end_timestamp=current_timestamp,
+            high_price=high_price,
+            low_price=low_price,
+            direction=direction,
+            leg_type="impulse",  # Default, will be classified when complete
+            scope="swing",
+            status="developing",
+            timeframe=self.timeframe
+        )
+    
+    def on_swing_confirmed(
+        self,
+        new_swing: 'SwingPoint',
+        candles: Optional[List] = None
+    ) -> Leg:
+        """Handle when a new swing is confirmed.
+        
+        This is the state transition:
+        1. The developing leg becomes complete
+        2. A new developing leg starts from this swing
+        
+        Args:
+            new_swing: The newly confirmed swing point
+            candles: Candle data for aggression calculation
+            
+        Returns:
+            The newly completed leg
+        """
+        # Get the last complete leg to find start point
+        complete_legs = [l for l in self._legs if l.is_complete]
+        
+        if not complete_legs:
+            # This is the first swing confirmation, can't create a leg yet
+            return None
+        
+        last_leg = complete_legs[-1]
+        
+        # Create the new complete leg (was developing, now confirmed)
+        new_complete_leg = Leg(
+            id=f"leg_{uuid.uuid4().hex[:8]}",
+            start_swing_id=last_leg.end_swing_id,
+            end_swing_id=new_swing.id,
+            start_price=last_leg.end_price,
+            end_price=new_swing.price,
+            start_index=last_leg.end_index,
+            end_index=new_swing.index,
+            start_timestamp=last_leg.end_timestamp,
+            end_timestamp=getattr(new_swing, 'timestamp', 0),
+            direction="bullish" if new_swing.price > last_leg.end_price else "bearish",
+            leg_type="impulse",  # Will be classified
+            scope="swing",
+            status="complete",
+            timeframe=self.timeframe
+        )
+        
+        # Classify the new leg
+        prev_leg = self._legs[-1] if self._legs else None
+        new_complete_leg.leg_type = self._classify_leg(new_complete_leg, prev_leg)
+        new_complete_leg.retracement_depth = self._calc_retracement(new_complete_leg, prev_leg)
+        
+        # Calculate aggression if candles provided
+        if candles:
+            new_complete_leg.candle_aggression = self._calc_aggression(
+                candles, new_complete_leg.start_index, new_complete_leg.end_index
+            )
+        
+        # Add to legs list
+        self._legs.append(new_complete_leg)
+        
+        return new_complete_leg
 
 
 def analyze_legs(
@@ -229,8 +388,33 @@ def analyze_legs(
     breaks: List['StructureBreak'],
     sweeps: Optional[List] = None,
     candles: Optional[List] = None,
-    timeframe: str = ""
+    timeframe: str = "",
+    current_price: float = 0.0
 ) -> List[Leg]:
-    """Functional API for leg analysis."""
+    """Functional API for leg analysis.
+    
+    Args:
+        swings: All swing points
+        breaks: Structure breaks
+        sweeps: Liquidity sweeps
+        candles: Candle data for aggression
+        timeframe: Timeframe string
+        current_price: Current market price (for developing leg)
+        
+    Returns:
+        List of legs including both complete and developing legs.
+        The developing (active) leg has status="developing".
+    """
     analyzer = LegAnalyzer(timeframe=timeframe)
-    return analyzer.analyze(swings, breaks, sweeps, candles)
+    complete_legs = analyzer.analyze(swings, breaks, sweeps, candles)
+    
+    # Add developing leg if we have complete legs and current price
+    if complete_legs and current_price > 0 and candles:
+        current_index = len(candles) - 1
+        current_timestamp = candles[-1].timestamp if candles else 0
+        
+        state = analyzer.get_structure_state(current_price, current_index, current_timestamp, candles)
+        if state.get("active_leg"):
+            complete_legs.append(state["active_leg"])
+    
+    return complete_legs

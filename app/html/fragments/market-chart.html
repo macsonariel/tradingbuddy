@@ -108,6 +108,50 @@
                     </button>
                 </div>
 
+                <!-- Drawing Layers Toggle -->
+                <div class="control-group">
+                    <button class="icon-btn dropdown-toggle" id="layersToggle" title="Toggle Drawing Layers">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2">
+                            <polygon points="12 2 2 7 12 12 22 7 12 2" />
+                            <polyline points="2 17 12 22 22 17" />
+                            <polyline points="2 12 12 17 22 12" />
+                        </svg>
+                    </button>
+                    <div class="dropdown-menu layers-menu" id="layersMenu">
+                        <!-- Core Engine Layers -->
+                        <div class="layers-header">🔧 Core Engine Layers</div>
+                        <label class="layer-toggle">
+                            <input type="checkbox" id="layer-core-swings">
+                            <span class="layer-icon">◉</span>
+                            <span>Core Swings</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" id="layer-core-structure">
+                            <span class="layer-icon">⚡</span>
+                            <span>Core BOS/CHoCH</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" id="layer-core-levels">
+                            <span class="layer-icon">━</span>
+                            <span>Protected Levels</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" id="layer-core-moves">
+                            <span class="layer-icon">📈</span>
+                            <span>Moves</span>
+                        </label>
+
+                        <div class="layers-divider"></div>
+
+                        <!-- Quick Actions -->
+                        <div class="layers-actions">
+                            <button class="layers-action" id="layersShowAll">Show All</button>
+                            <button class="layers-action" id="layersHideAll">Hide All</button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Phase Config Toggle -->
                 <div class="control-group">
                     <button class="icon-btn" id="phaseConfigToggle" title="Phase Tuning">⚙️</button>
@@ -777,27 +821,17 @@
 
         <!-- Legacy render modules removed (structure-client.js, structure-orchestrator.js) -->
 
-        <!-- Price Action Engine (new modular visualization) -->
-        <link rel="stylesheet" href="/backend/chart/engines/price_action_engine/frontend/price-action.css">
-        <script src="/backend/chart/engines/price_action_engine/frontend/price-action-api.js"></script>
-        <script src="/backend/chart/engines/price_action_engine/frontend/swings.js"></script>
-        <script src="/backend/chart/engines/price_action_engine/frontend/structure.js"></script>
-        <script src="/backend/chart/engines/price_action_engine/frontend/ranges.js"></script>
-        <script src="/backend/chart/engines/price_action_engine/frontend/liquidity.js"></script>
-        <script src="/backend/chart/engines/price_action_engine/frontend/price-action-engine.js"></script>
-
-        <!-- SMC Engine (Smart Money Concepts visualization) -->
-        <link rel="stylesheet" href="/backend/chart/engines/smc_engine/frontend/smc.css?v=2.0">
-        <script src="/backend/chart/engines/smc_engine/frontend/smc-api.js?v=2.0"></script>
-        <script src="/backend/chart/engines/smc_engine/frontend/order-blocks.js?v=2.0"></script>
-        <script src="/backend/chart/engines/smc_engine/frontend/breaker-blocks.js?v=2.0"></script>
-        <script src="/backend/chart/engines/smc_engine/frontend/inducement.js?v=2.0"></script>
-        <script src="/backend/chart/engines/smc_engine/frontend/ote-zones.js?v=2.0"></script>
-        <script src="/backend/chart/engines/smc_engine/frontend/smc-engine.js?v=2.0"></script>
+        <!-- Core Engine (raw structure visualization) -->
+        <link rel="stylesheet" href="/backend/chart/engines/core/frontend/core-engine.css?v=1.0">
+        <script src="/backend/chart/engines/core/frontend/core-engine-api.js?v=1.0"></script>
+        <script src="/backend/chart/engines/core/frontend/core-engine.js?v=1.0"></script>
 
         <!-- Market Narrator script loaded from dashboard.html, not here -->
 
         <!-- Main chart script with new modular architecture (ES6 module) -->
+        <!-- Drawing Manager - centralized chart overlay management -->
+        <script src="/js/chart/drawing-manager.js"></script>
+        <script src="/js/chart/drawings/sr-zones.js"></script>
         <script type="module" src="/js/fragments/market-chart.js?v=1.2.0"></script>
 </body>
 

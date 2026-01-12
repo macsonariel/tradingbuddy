@@ -59,7 +59,7 @@ class SwingDetector:
                     timestamp=candles[i].timestamp,
                     price=candles[i].high,
                     kind="high",
-                    degree="internal",  # Strength scorer will update
+                    degree="external",  # Strength scorer will update
                     strength=0.0,
                     timeframe=timeframe
                 ))
@@ -72,7 +72,7 @@ class SwingDetector:
                     timestamp=candles[i].timestamp,
                     price=candles[i].low,
                     kind="low",
-                    degree="internal",
+                    degree="external",
                     strength=0.0,
                     timeframe=timeframe
                 ))

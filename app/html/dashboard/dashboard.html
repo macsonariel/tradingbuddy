@@ -247,7 +247,10 @@
                     </div>
                     <!-- Structure -->
                     <section class="panel-section">
-                        <div class="section-header">📊 STRUCTURE</div>
+                        <div class="section-header">
+                            <span>📊 STRUCTURE</span>
+                            <span class="section-question">What is the market structure?</span>
+                        </div>
                         <div class="section-content">
                             <div class="info-row">
                                 <span class="label">Direction</span>
@@ -262,7 +265,10 @@
 
                     <!-- Key Levels -->
                     <section class="panel-section">
-                        <div class="section-header">📍 KEY LEVELS</div>
+                        <div class="section-header">
+                            <span>📍 KEY LEVELS</span>
+                            <span class="section-question">What are the protected levels?</span>
+                        </div>
                         <div class="section-content">
                             <div class="level-row resistance">
                                 <span>▲</span>
@@ -279,7 +285,10 @@
 
                     <!-- Liquidity -->
                     <section class="panel-section">
-                        <div class="section-header">💧 LIQUIDITY</div>
+                        <div class="section-header">
+                            <span>💧 LIQUIDITY</span>
+                            <span class="section-question">Where is liquidity?</span>
+                        </div>
                         <div class="section-content">
                             <div class="info-row">
                                 <span class="label">Above</span>
@@ -294,7 +303,10 @@
 
                     <!-- Invalidation -->
                     <section class="panel-section invalidation">
-                        <div class="section-header">⚠️ INVALIDATION</div>
+                        <div class="section-header">
+                            <span>⚠️ INVALIDATION</span>
+                            <span class="section-question">Where is my invalidation?</span>
+                        </div>
                         <div class="section-content">
                             <div id="invalidationPrice" class="invalidation-price">--</div>
                             <div id="invalidationSignal" class="invalidation-signal">Break of structure</div>
@@ -310,22 +322,99 @@
                     </div>
                     <!-- Price Action Content -->
                     <div class="engine-content" data-engine="pa">
+                        <!-- Swing Structure -->
                         <section class="panel-section">
-                            <div class="section-header">📈 PHASE</div>
+                            <div class="section-header">
+                                <span>📐 SWING STRUCTURE</span>
+                                <span class="section-question">What is the swing pattern?</span>
+                            </div>
+                            <div class="section-content" id="paSwingStructure">
+                                <div class="swing-chain" id="swingChain">
+                                    <span class="no-data">Loading...</span>
+                                </div>
+                            </div>
+                        </section>
+
+                        <!-- S/R Zones -->
+                        <section class="panel-section">
+                            <div class="section-header">
+                                <span>📊 S/R ZONES</span>
+                                <span class="section-question">Where are support & resistance?</span>
+                            </div>
                             <div class="section-content">
-                                <span id="paPhase" class="phase-badge neutral">--</span>
+                                <div class="level-row resistance" id="paSrResistance">
+                                    <span>▲</span>
+                                    <span id="nearestResistance">--</span>
+                                    <span class="label">nearest resistance</span>
+                                </div>
+                                <div class="level-row support" id="paSrSupport">
+                                    <span>▼</span>
+                                    <span id="nearestSupport">--</span>
+                                    <span class="label">nearest support</span>
+                                </div>
                             </div>
                         </section>
+
+                        <!-- Range Position -->
                         <section class="panel-section">
-                            <div class="section-header">🕯️ PATTERNS</div>
-                            <div class="section-content" id="paPatterns">
-                                <div class="no-data">No patterns detected</div>
+                            <div class="section-header">
+                                <span>📍 RANGE POSITION</span>
+                                <span class="section-question">Where am I in the range?</span>
+                            </div>
+                            <div class="section-content">
+                                <div class="range-display" id="paRangePosition">
+                                    <div class="range-bar">
+                                        <div class="range-zone premium">Premium</div>
+                                        <div class="range-zone equilibrium">Equilibrium</div>
+                                        <div class="range-zone discount">Discount</div>
+                                    </div>
+                                    <div class="range-indicator" id="rangeIndicator"></div>
+                                </div>
+                                <div class="info-row">
+                                    <span class="label">Zone</span>
+                                    <span class="value" id="rangeZone">--</span>
+                                </div>
                             </div>
                         </section>
+
+                        <!-- Fair Value Gaps -->
                         <section class="panel-section">
-                            <div class="section-header">📐 LEGS</div>
-                            <div class="section-content" id="paLegs">
-                                <div class="no-data">No legs detected</div>
+                            <div class="section-header">
+                                <span>📊 FAIR VALUE GAPS</span>
+                                <span class="section-question">Are there unfilled gaps?</span>
+                            </div>
+                            <div class="section-content" id="paFVGs">
+                                <div class="no-data">No unfilled gaps</div>
+                            </div>
+                        </section>
+
+                        <!-- Recent Event -->
+                        <section class="panel-section">
+                            <div class="section-header">
+                                <span>📢 RECENT EVENT</span>
+                                <span class="section-question">What just happened?</span>
+                            </div>
+                            <div class="section-content">
+                                <div id="paRecentEvent" class="event-text">--</div>
+                            </div>
+                        </section>
+
+                        <!-- Trade Setup Analysis -->
+                        <section class="panel-section setup-section">
+                            <div class="section-header">
+                                <span>🎯 TRADE SETUP</span>
+                                <span class="section-question">What setup is forming?</span>
+                            </div>
+                            <div class="section-content">
+                                <div class="setup-card">
+                                    <div class="setup-card-header">
+                                        <span id="paSetupType" class="setup-badge">No Setup</span>
+                                        <span id="paSetupConfidence" class="setup-confidence"></span>
+                                    </div>
+                                    <div id="paSetupAction" class="setup-analysis">
+                                        Waiting for market conditions to form a recognizable setup...
+                                    </div>
+                                </div>
                             </div>
                         </section>
                     </div>
@@ -406,6 +495,11 @@
             console.log('🔧 Development Mode Active - Auth bypassed');
         }
     </script>
+
+    <!-- Alert System -->
+    <script src="../../js/alerts/toast.js"></script>
+    <script src="../../js/alerts/alert-config.js"></script>
+    <script src="../../js/alerts/alert-system.js"></script>
 
     <script src="../../js/dashboard/app.js"></script>
     <script src="../../js/dashboard/user_sidebar_script.js"></script>

@@ -15,6 +15,7 @@ from backend.chart.engines.core.detectors import (
     detect_structure_events, detect_legs, track_levels,
     detect_fvgs, detect_ranges,
 )
+from backend.chart.engines.core.detectors.swing_detector import SwingDetectorConfig
 from backend.chart.engines.core.detectors.direction_detector import detect_direction
 from backend.chart.engines.core.detectors.range_detector import detect_range_position
 from backend.chart.engines.core.detectors.sr_detector import detect_sr_zones
@@ -39,6 +40,25 @@ class Pipeline:
     8. Recent Events (depends on structure, sweeps, fvgs)
     9. Actionable Context (depends on all levels + bias)
     """
+    
+    def _get_lookback_for_timeframe(self, timeframe: str) -> int:
+        """Get appropriate lookback for timeframe.
+        
+        This matches the PA Engine's configuration to ensure consistent
+        swing detection across both engines.
+        """
+        lookback_map = {
+            "1m": 3,
+            "5m": 3,
+            "15m": 3,
+            "30m": 4,
+            "1h": 4,
+            "4h": 5,
+            "1d": 5,
+            "1w": 7,
+            "1M": 7
+        }
+        return lookback_map.get(timeframe, 3)
     
     def run(
         self,
@@ -69,15 +89,21 @@ class Pipeline:
         timestamp = candles[-1].timestamp
         current_index = len(candles) - 1
         
-        # Stage 1: Swings
-        swings = detect_swings(candles, timeframe)
+        # Stage 1: Swings - use timeframe-appropriate lookback
+        lookback = self._get_lookback_for_timeframe(timeframe)
+        config = SwingDetectorConfig(lookback=lookback)
+        swings = detect_swings(candles, timeframe, config)
         swings = score_swings(candles, swings)
+        
+        # Stage 1b: Classify swings (HH/HL/LH/LL labels)
+        from backend.chart.engines.core.detectors.swing_classifier import classify_swings
         swings = classify_swings(swings)
         
-        # Stage 2: Structure (depends on swings)
-        structure_breaks, character_changes = detect_structure_events(
+        # Stage 2: Structure (depends on swings) - detects BOS, CHoCH, moves
+        swings, structure_breaks, character_changes, moves = detect_structure_events(
             candles, swings, timeframe
         )
+        
         
         # Stage 3: Levels (depends on swings, structure)
         protected_levels = track_levels(

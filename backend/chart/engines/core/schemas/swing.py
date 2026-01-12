@@ -1,7 +1,13 @@
-"""Swing - Swing point data models with External/Internal classification."""
+"""Swing Point Schema - Core swing highs/lows data contract
+
+DATA CONTRACT ONLY - NO LOGIC
+
+This is the core/universal swing point schema.
+Engine-specific versions may extend this with additional fields.
+"""
 from dataclasses import dataclass, field
-from typing import Optional, Literal
 from enum import Enum
+from typing import Optional, List
 
 
 class SwingKind(str, Enum):
@@ -11,66 +17,83 @@ class SwingKind(str, Enum):
 
 
 class SwingDegree(str, Enum):
-    """Swing degree - defines structural significance.
-    
-    - EXTERNAL: Defines the structural boundary (box ceiling/floor)
-    - INTERNAL: Inside the current structural box
-    """
-    EXTERNAL = "external"
-    INTERNAL = "internal"
+    """Degree/strength of swing point."""
+    INTERNAL = "internal"   # Minor swing (internal structure)
+    EXTERNAL = "external"   # Major swing (external structure)
+
+
+class SwingLabel(str, Enum):
+    """Label for swing point (HH, HL, LH, LL)."""
+    HH = "HH"   # Higher High
+    HL = "HL"   # Higher Low
+    LH = "LH"   # Lower High
+    LL = "LL"   # Lower Low
 
 
 @dataclass
 class SwingPoint:
-    """A swing point (turning point) in price action.
+    """A swing high or low point in price action.
     
-    Swings are turning point FACTS. They do not interpret trend.
+    Swing points are the basic building blocks of market structure.
+    They represent local extremes (highs and lows) in price.
     
-    Key Fields:
-    - kind: HIGH or LOW
-    - degree: EXTERNAL (structural boundary) or INTERNAL (inside box)
-    - label: HH, HL, LH, LL (set by classifier)
+    Degree Classification:
+    - External: Major swing that defines primary structure (default)
+    - Internal: Minor swing that failed to break structure (was_demoted=True)
     
-    External swings define the "box" - the structural range.
-    Internal swings form inside that box and don't change structure on their own.
+    Archive System:
+    - archived=False: Live external, can still be demoted within current leg
+    - archived=True: Locked external, confirmed by CHoCH, cannot be demoted
     """
+    # Identity
     id: str
-    index: int                      # Candle index
-    timestamp: int                  # Unix timestamp (ms)
-    price: float
-    kind: str                       # "high" or "low"
-    degree: str = "internal"        # "external" or "internal"
-    strength: float = 0.0           # 0.0 - 1.0 prominence score
-    label: Optional[str] = None     # HH, HL, LH, LL
-    valid: bool = True              # False if invalidated
-    timeframe: str = ""
+    index: int              # Bar index in candle array
+    timestamp: int          # Unix timestamp
+    price: float            # Price level (high for swing high, low for swing low)
+    kind: str               # "high" | "low"
     
-    def __post_init__(self):
-        """Validate kind and degree values."""
-        if self.kind not in ("high", "low"):
-            raise ValueError(f"Invalid kind: {self.kind}")
-        if self.degree not in ("external", "internal"):
-            raise ValueError(f"Invalid degree: {self.degree}")
+    # Classification
+    label: Optional[str] = None  # "HH", "HL", "LH", "LL" (set after classification)
     
-    @property
-    def is_external(self) -> bool:
-        """True if this swing defines structural boundary."""
-        return self.degree == "external"
+    # Structure fields (set by structure_detector)
+    broken: bool = False
+    broken_by_id: Optional[str] = None
+    broken_by_price: Optional[float] = None
+    breaks: List[str] = field(default_factory=list)  # IDs of swings this one breaks
+    is_protected: bool = False  # Whether this swing is currently protecting structure
+    is_choch: bool = False       # Whether this swing is a CHoCH point
+    is_bos: bool = False          # Whether this swing creates a BOS
+    is_primary_choch: bool = False  # Whether this is the primary CHoCH
+    choch_invalidated: bool = False
+    invalidated_by_id: Optional[str] = None
     
-    @property
-    def is_internal(self) -> bool:
-        """True if this swing is inside structural box."""
-        return self.degree == "internal"
+    # Degree (set by swing_classifier)
+    # Default: external - swings start as major until demoted
+    degree: str = "external"  # "internal" | "external"
+    was_demoted: bool = False  # True if this swing was demoted from external to internal
+    archived: bool = False  # Locked external - confirmed by CHoCH, cannot be demoted
+    color: Optional[str] = None  # Custom color override (e.g., "yellow" for archived external)
     
-    @property
-    def is_high(self) -> bool:
-        return self.kind == "high"
+    # Move tracking
+    move_id: Optional[str] = None
     
-    @property
-    def is_low(self) -> bool:
-        return self.kind == "low"
+    # Scoring
+    strength: float = 0.0   # 0-1 significance score
+    valid: bool = True      # Whether swing is valid (for filtering)
+    confirmed: bool = True  # Whether the swing is confirmed
+    timeframe: str = ""     # Timeframe string (e.g., "1h", "4h")
 
 
-# Convenience type aliases
-ExternalSwing = SwingPoint  # When degree="external"
-InternalSwing = SwingPoint  # When degree="internal"
+@dataclass
+class BrokenSwingInfo:
+    """Information about a broken swing point.
+    
+    Used by structure detection to track which swings were broken
+    and their properties at time of break.
+    """
+    swing_id: str           # ID of the broken swing
+    swing_price: float      # Price of the broken swing
+    swing_index: int        # Index of the broken swing
+    was_external: bool      # Whether the swing was external degree
+    was_choch: bool = False      # Whether the swing was a CHoCH point
+    was_primary_choch: bool = False  # Whether it was the primary CHoCH

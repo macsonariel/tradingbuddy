@@ -28,6 +28,13 @@
     --error: #ef4444;
     --info: #3b82f6;
     
+    /* Accent colors (used in lesson content) */
+    --accent-red: #ef4444;
+    --accent-green: #10b981;
+    --accent-cyan: #06b6d4;
+    --accent-yellow: #f59e0b;
+    --accent-purple: #8b5cf6;
+    
     /* Sidebar dimensions */
     --sidebar-width: 320px;
     --sidebar-mini-width: 60px;
@@ -613,7 +620,8 @@ body {
 /* Lesson Content Container - Wrapper for dynamically loaded content */
 .lesson-content-container {
     max-width: 900px;
-    margin: 0 300px;
+    margin: 0 auto;
+    width: 100%;
 }
 
 /* Lesson Header */

@@ -5,7 +5,7 @@ CONTRACT:
 - NO interpretation
 - NO phase decisions
 
-Ensures proper alternation: H → L → H → L
+Label Classification: Classifies swings based on price relationships.
 """
 from typing import List, Optional
 
@@ -23,7 +23,7 @@ class SwingClassifier:
     """
     
     def classify(self, swings: List[SwingPoint]) -> List[SwingPoint]:
-        """Classify swings as HH/HL/LH/LL."""
+        """Classify swings with HH/HL/LH/LL labels."""
         if len(swings) < 2:
             return swings
         
@@ -43,25 +43,23 @@ class SwingClassifier:
         last_kind: Optional[str] = None
         
         for swing in swings:
-            if last_kind is None or swing.kind != last_kind:
+            if swing.kind != last_kind:
                 alternating.append(swing)
                 last_kind = swing.kind
             else:
-                # Same kind - keep most extreme
-                if alternating:
-                    prev = alternating[-1]
-                    if swing.kind == "high" and swing.price > prev.price:
-                        alternating[-1] = swing
-                    elif swing.kind == "low" and swing.price < prev.price:
-                        alternating[-1] = swing
+                # Same kind as last - keep the more extreme
+                if swing.kind == "high" and swing.price > alternating[-1].price:
+                    alternating[-1] = swing
+                elif swing.kind == "low" and swing.price < alternating[-1].price:
+                    alternating[-1] = swing
         
         return alternating
     
     def _classify_labels(self, swings: List[SwingPoint]) -> List[SwingPoint]:
-        """Add HH/HL/LH/LL labels."""
+        """Classify swings as HH/HL/LH/LL based on price relationships."""
         last_high: Optional[SwingPoint] = None
         last_low: Optional[SwingPoint] = None
-        classified: List[SwingPoint] = []
+        labeled: List[SwingPoint] = []
         
         for swing in swings:
             label = None
@@ -75,23 +73,29 @@ class SwingClassifier:
                     label = "HL" if swing.price > last_low.price else "LL"
                 last_low = swing
             
-            classified.append(SwingPoint(
+            # Determine degree: HL and LH default to internal, HH and LL to external
+            degree = "internal" if label in ("HL", "LH") else "external"
+            
+            # Create new swing with label (keep all other fields as-is)
+            labeled.append(SwingPoint(
                 id=swing.id,
                 index=swing.index,
                 timestamp=swing.timestamp,
                 price=swing.price,
                 kind=swing.kind,
-                degree=swing.degree,
-                strength=swing.strength,
                 label=label,
+                degree=degree,  # HL/LH = internal, HH/LL = external
+                was_demoted=swing.was_demoted,
+                archived=swing.archived,
+                strength=swing.strength,
                 valid=swing.valid,
                 timeframe=swing.timeframe
             ))
         
-        return classified
+        return labeled
 
 
 def classify_swings(swings: List[SwingPoint]) -> List[SwingPoint]:
-    """Functional API for swing classification."""
+    """Functional API for swing classification (HH/HL/LH/LL labels only)."""
     classifier = SwingClassifier()
     return classifier.classify(swings)

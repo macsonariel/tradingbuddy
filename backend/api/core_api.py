@@ -11,7 +11,7 @@ from fastapi import APIRouter, Query, HTTPException
 from typing import Dict, Any
 from dataclasses import asdict
 
-from backend.chart.engines.price_action_engine.engine.data.loaders.binance_adapter import fetch_and_convert
+from backend.chart.data.chart_data_fetcher import async_fetch_and_convert as fetch_and_convert
 from backend.chart.engines.core import run_pipeline
 from backend.chart.engines.core.analyzers import analyze_market
 
@@ -449,6 +449,7 @@ async def core_summary(
     Compact Core Summary for UI Panel.
     
     Returns essential data in a simple format for the analysis panel.
+    Includes S/R zones, swing structure, and PA-specific data.
     """
     try:
         candles = await fetch_and_convert(symbol, timeframe, periods)
@@ -472,41 +473,108 @@ async def core_summary(
             timeframe=timeframe
         )
         
-        # Find protected levels
+        # Find protected levels (filter by current price position)
         protected_high = None
         protected_low = None
         for level in snapshot.protected_levels:
-            if level.kind == "high" and (protected_high is None or level.price > protected_high):
-                protected_high = level.price
-            elif level.kind == "low" and (protected_low is None or level.price < protected_low):
-                protected_low = level.price
+            if not level.broken:
+                if level.kind == "high" and level.price > snapshot.current_price:
+                    if protected_high is None or level.price < protected_high:
+                        protected_high = level.price  # Nearest above
+                elif level.kind == "low" and level.price < snapshot.current_price:
+                    if protected_low is None or level.price > protected_low:
+                        protected_low = level.price  # Nearest below
+        
+        # Build swing structure (HH/HL/LH/LL)
+        recent_swings = sorted(snapshot.swings, key=lambda s: s.index)[-6:]
+        swing_structure = []
+        for s in recent_swings:
+            swing_type = "H" if s.kind == "high" else "L"
+            swing_structure.append({
+                "type": swing_type,
+                "price": s.price,
+                "degree": s.degree
+            })
+        
+        # S/R Zones
+        sr_data = None
+        if snapshot.sr_analysis:
+            sr_data = {
+                "support": [
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count}
+                    for z in snapshot.sr_analysis.support_zones[:5]
+                ],
+                "resistance": [
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count}
+                    for z in snapshot.sr_analysis.resistance_zones[:5]
+                ],
+                "nearest_support": snapshot.sr_analysis.nearest_support.midpoint if snapshot.sr_analysis.nearest_support else None,
+                "nearest_resistance": snapshot.sr_analysis.nearest_resistance.midpoint if snapshot.sr_analysis.nearest_resistance else None
+            }
+        
+        # Range position
+        range_pos = None
+        if snapshot.range_position:
+            # position_ratio is 0-1, convert to percentage
+            pct = snapshot.range_position.position_ratio * 100
+            range_pos = {
+                "zone": snapshot.range_position.zone,
+                "percentage": pct,
+                "description": f"{snapshot.range_position.zone} zone ({pct:.1f}%)"
+            }
+        
+        # FVGs (unfilled only)
+        fvgs = [
+            {
+                "direction": f.direction,
+                "high": f.high,
+                "low": f.low,
+                "midpoint": f.midpoint,
+                "strength": f.strength,
+                "filled": f.filled
+            }
+            for f in snapshot.fair_value_gaps if not f.filled
+        ][:5]
         
         # Build compact response
         return {
             "success": True,
+            "current_price": snapshot.current_price,
             "structure": {
                 "direction": analysis.htf_direction or "neutral",
-                "state": "ranging" if "rang" in (analysis.htf_direction_detail or "").lower() else "trending"
+                "state": "ranging" if "rang" in (analysis.htf_direction_detail or "").lower() else "trending",
+                "bias": snapshot.bias
             },
             "levels": {
-                "high": protected_high or snapshot.external_high.price if snapshot.external_high else 0,
-                "low": protected_low or snapshot.external_low.price if snapshot.external_low else 0
+                "high": protected_high or (snapshot.external_high.price if snapshot.external_high else 0),
+                "low": protected_low or (snapshot.external_low.price if snapshot.external_low else 0)
             },
             "liquidity": {
-                "above": [p.price for p in liquidity.buy_side_pools[:5]],
-                "below": [p.price for p in liquidity.sell_side_pools[:5]]
+                "above": [p.price for p in sorted([p for p in liquidity.buy_side_pools if p.price > snapshot.current_price], key=lambda x: x.price)[:5]],
+                "below": [p.price for p in sorted([p for p in liquidity.sell_side_pools if p.price < snapshot.current_price], key=lambda x: -x.price)[:5]]
             },
             "invalidation": {
-                "price": analysis.invalidation_price or (protected_low or 0),
+                "price": analysis.invalidation_price or protected_low or 0,
                 "signal": analysis.structural_shift_signal or "Break of structure"
             },
+            # Structure events (BOS/CHoCH)
+            "structure_events": {
+                "bos_count": len(snapshot.structure_breaks),
+                "choch_count": len(snapshot.character_changes),
+                "total_swings": len(snapshot.swings),
+                "moves": len(snapshot.moves) if hasattr(snapshot, 'moves') and snapshot.moves else 0
+            },
+            # PA-specific data
+            "swing_structure": swing_structure,
+            "sr_zones": sr_data,
+            "range_position": range_pos,
+            "fvgs": fvgs,
             "events": [
                 {
                     "type": analysis.recent_event_type or "none",
                     "description": analysis.recent_event or "No recent events"
                 }
-            ],
-            "current_price": snapshot.current_price
+            ]
         }
         
     except Exception as e:
@@ -516,3 +584,4 @@ async def core_summary(
             status_code=500,
             detail=f"Error in core summary: {str(e)}"
         )
+

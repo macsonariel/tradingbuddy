@@ -13,7 +13,7 @@ Canonical Naming:
 """
 
 from .swing import (
-    SwingPoint, SwingDegree, SwingKind
+    SwingPoint, SwingDegree, SwingKind, SwingLabel, BrokenSwingInfo
 )
 from .structure import (
     StructureBreak, CharacterChange, StructureEvent
@@ -42,7 +42,7 @@ from .analysis import MarketAnalysis
 
 __all__ = [
     # Swings
-    "SwingPoint", "SwingDegree", "SwingKind",
+    "SwingPoint", "SwingDegree", "SwingKind", "SwingLabel", "BrokenSwingInfo",
     # Structure events
     "StructureBreak", "CharacterChange", "StructureEvent",
     # Legs

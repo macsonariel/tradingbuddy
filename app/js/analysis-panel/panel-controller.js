@@ -10,7 +10,7 @@ const PanelController = {
     currentEngine: 'pa',  // 'pa' | 'smc' | 'ict'
     symbol: 'BTCUSDT',
     timeframe: '1h',
-    periods: 300,
+    periods: 400,
 
     // Chart reference (set by chart component)
     _chart: null,
@@ -196,13 +196,15 @@ const PanelController = {
      */
     async refresh() {
         try {
-            const [coreData, engineData] = await Promise.all([
-                this._fetchCore(),
-                this._fetchEngine(this.currentEngine)
-            ]);
+            // Fetch core summary (used by both Core and Engine panels)
+            const coreData = await this._fetchCore();
 
+            // Update Core Panel with structure data
             CorePanel.update(coreData);
-            EnginePanel.update(this.currentEngine, engineData);
+
+            // Update Engine Panel with same data (PA uses core data)
+            // Future engines may have separate API endpoints
+            EnginePanel.update(this.currentEngine, coreData);
 
         } catch (error) {
             console.error('❌ Panel refresh failed:', error);
@@ -214,8 +216,9 @@ const PanelController = {
      */
     async _fetchAndUpdateEngine() {
         try {
-            const engineData = await this._fetchEngine(this.currentEngine);
-            EnginePanel.update(this.currentEngine, engineData);
+            // PA uses core data - just refetch core summary
+            const coreData = await this._fetchCore();
+            EnginePanel.update(this.currentEngine, coreData);
         } catch (error) {
             console.error('❌ Engine data fetch failed:', error);
         }
@@ -228,7 +231,27 @@ const PanelController = {
         const url = `/api/core/summary?symbol=${this.symbol}&timeframe=${this.timeframe}&periods=${this.periods}`;
         const resp = await fetch(url);
         if (!resp.ok) throw new Error(`Core API error: ${resp.status}`);
-        return resp.json();
+        const data = await resp.json();
+
+        // Log core data summary
+        console.log('📊 Core summary loaded:', {
+            current_price: data.current_price?.toFixed(2) || 0,
+            direction: data.structure?.direction || 'unknown',
+            state: data.structure?.state || 'unknown',
+            bias: data.structure?.bias || 'neutral',
+            bos_count: data.structure_events?.bos_count || 0,
+            choch_count: data.structure_events?.choch_count || 0,
+            total_swings: data.structure_events?.total_swings || 0,
+            moves: data.structure_events?.moves || 0,
+            protected_high: data.levels?.high?.toFixed(2) || 0,
+            protected_low: data.levels?.low?.toFixed(2) || 0,
+            sr_zones: (data.sr_zones?.support?.length || 0) + (data.sr_zones?.resistance?.length || 0),
+            fvgs: data.fvgs?.length || 0,
+            liquidity_above: data.liquidity?.above?.length || 0,
+            liquidity_below: data.liquidity?.below?.length || 0
+        });
+
+        return data;
     },
 
     /**

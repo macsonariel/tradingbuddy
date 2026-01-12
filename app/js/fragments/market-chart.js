@@ -723,36 +723,21 @@ async function initMarketChart() {
             console.warn('collectAndExportSwings failed at init:', e);
         }
 
-        // Initialize Price Action Engine for visual annotations
+        // Initialize Core Engine for raw structure visualization
         try {
-            if (typeof PriceActionEngine !== 'undefined' && g && baseXScale && baseYScale) {
-                PriceActionEngine.init({
+            if (typeof CoreEngine !== 'undefined' && g && baseXScale && baseYScale) {
+                CoreEngine.init({
                     chartGroup: g,
                     xScale: baseXScale,
                     yScale: baseYScale,
                     symbol: currentSymbol,
-                    timeframe: currentTimeframe
+                    timeframe: currentTimeframe,
+                    candleCount: chartData.x.length || 400
                 });
-                console.log('✅ PriceActionEngine initialized');
+                console.log(`✅ CoreEngine initialized with ${chartData.x.length} candles`);
             }
         } catch (e) {
-            console.warn('PriceActionEngine initialization failed:', e);
-        }
-
-        // Initialize SMC Engine for Smart Money Concepts visualization
-        try {
-            if (typeof SMCEngine !== 'undefined' && g && baseXScale && baseYScale) {
-                SMCEngine.init({
-                    chartGroup: g,
-                    xScale: baseXScale,
-                    yScale: baseYScale,
-                    symbol: currentSymbol,
-                    timeframe: currentTimeframe
-                });
-                console.log('✅ SMCEngine initialized');
-            }
-        } catch (e) {
-            console.warn('SMCEngine initialization failed:', e);
+            console.warn('CoreEngine initialization failed:', e);
         }
     } catch (error) {
         console.error('Failed to initialize market chart:', error);
@@ -1197,9 +1182,9 @@ async function initializeChart() {
                             chartNarrator.updateScales(xScale, yScale);
                         }
 
-                        // Update Price Action Engine annotations after pan
-                        if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.updateScales) {
-                            PriceActionEngine.updateScales(xScale, yScale);
+                        // Update Core Engine annotations after pan
+                        if (typeof CoreEngine !== 'undefined' && CoreEngine.updateScales) {
+                            CoreEngine.updateScales(xScale, yScale);
                         }
                     });
                 }
@@ -1295,9 +1280,9 @@ async function initializeChart() {
                         chartNarrator.updateScales(xScale, yScale);
                     }
 
-                    // Update Price Action Engine annotations after zoom
-                    if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.updateScales) {
-                        PriceActionEngine.updateScales(xScale, yScale);
+                    // Update Core Engine annotations after zoom
+                    if (typeof CoreEngine !== 'undefined' && CoreEngine.updateScales) {
+                        CoreEngine.updateScales(xScale, yScale);
                     }
                 });
             }
@@ -1788,6 +1773,25 @@ function checkNeedMoreCandles() {
 }
 
 /**
+ * Update analysis engines with new candle count and reload their data
+ * Called when more historical candles are loaded via pan/zoom
+ */
+function updateEnginesWithCandleCount(newCandleCount) {
+    console.log(`🔄 Updating engines with ${newCandleCount} candles...`);
+
+    try {
+        // Update CoreEngine
+        if (typeof CoreEngine !== 'undefined' && CoreEngine.setCandleCount) {
+            CoreEngine.setCandleCount(newCandleCount);
+            CoreEngine.loadAnalysis(newCandleCount);
+            console.log(`✅ CoreEngine updated with ${newCandleCount} candles`);
+        }
+    } catch (e) {
+        console.warn('Failed to update CoreEngine:', e);
+    }
+}
+
+/**
  * Load more historical candles (for lazy loading)
  * Fetches older candles and prepends to existing data
  */
@@ -1854,6 +1858,9 @@ async function loadMoreHistoricalCandles() {
 
         // Re-render with new data (but same visible position)
         renderChart();
+
+        // Update engines with new candle count and reload analysis
+        updateEnginesWithCandleCount(chartData.x.length);
 
         console.log(`📊 Total candles now: ${chartData.x.length}`);
 
@@ -2560,6 +2567,27 @@ function renderChart() {
     // Use base scales directly (no zoom transform applied)
     xScale = baseXScale;
     yScale = baseYScale;
+
+    // Initialize DrawingManager if not already done
+    if (typeof DrawingManager !== 'undefined' && !DrawingManager.isInitialized) {
+        if (g) {
+            DrawingManager.init(g, 'chart-clip');
+            // S/R zones drawing disabled - using core structure drawings instead
+            // if (typeof SRZonesDrawing !== 'undefined') {
+            //     SRZonesDrawing.register();
+            // }
+            DrawingManager.setScales(xScale, yScale);
+        }
+    }
+
+    // Update DrawingManager context and refresh if symbol/timeframe changed
+    if (typeof DrawingManager !== 'undefined' && DrawingManager.isInitialized) {
+        const contextChanged = DrawingManager.setContext(currentSymbol, currentTimeframe);
+        DrawingManager.setScales(xScale, yScale);
+        if (contextChanged) {
+            DrawingManager.refresh();  // Full refresh on context change
+        }
+    }
 
     // Update axes and grid (separate function for performance)
     updateAxesAndGrid();
@@ -3285,6 +3313,11 @@ async function updateChartDisplayImmediate() {
     // Wait for all renders to complete
     await Promise.all(promises);
 
+    // Update DrawingManager overlays (S/R zones, etc.) with current scales
+    if (typeof DrawingManager !== 'undefined' && DrawingManager.isInitialized) {
+        DrawingManager.updateScales(xScale, yScale);
+    }
+
     // Update Market Narrator panel with latest data
     if (typeof MarketNarrator !== 'undefined' && MarketNarrator.update) {
         MarketNarrator.update(currentSymbol, currentTimeframe, chartData, universalStructureData);
@@ -3538,9 +3571,9 @@ function setupEventListeners() {
             await resetChart();
             if (wasRunning) await startUpdate();
 
-            // Update Price Action Engine with new symbol
-            if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.setSymbol) {
-                PriceActionEngine.setSymbol(currentSymbol);
+            // Update Core Engine with new symbol
+            if (typeof CoreEngine !== 'undefined' && CoreEngine.setSymbol) {
+                CoreEngine.setSymbol(currentSymbol);
             }
         } finally {
             // Hide loading state after data is loaded
@@ -3598,9 +3631,9 @@ function setupEventListeners() {
                 await resetChart();
                 if (wasRunning) await startUpdate();
 
-                // Update Price Action Engine with new timeframe
-                if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.setTimeframe) {
-                    PriceActionEngine.setTimeframe(currentTimeframe);
+                // Update Core Engine with new timeframe
+                if (typeof CoreEngine !== 'undefined' && CoreEngine.setTimeframe) {
+                    CoreEngine.setTimeframe(currentTimeframe);
                 }
             } finally {
                 // Hide loading state after data is loaded
@@ -4038,6 +4071,11 @@ async function addCandleToChart(candle) {
     const lastPrice = chartData.close[chartData.close.length - 1];
     if (currentPriceEl) {
         currentPriceEl.textContent = `$${lastPrice.toFixed(2)}`;
+    }
+
+    // Check price alerts
+    if (typeof AlertSystem !== 'undefined' && AlertSystem.checkPrice) {
+        AlertSystem.checkPrice(lastPrice);
     }
 
     if (chartData.close.length > 1) {
@@ -5569,7 +5607,7 @@ async function loadHTFPanelData() {
             body: JSON.stringify({
                 symbol: currentSymbol,
                 current_timeframe: selectedHTF,
-                periods: 300,
+                periods: 400,
                 phase_config: phaseAnalyzerConfig  // Include phase config
             })
         });
@@ -6378,6 +6416,7 @@ if (document.readyState === 'loading') {
         initializeRenderOrchestrators();
         initializeRenderModeToggle();
         initializePhaseConfigToolbar();
+        initializeLayersToggle();
         updateHTFBadges(); // Initialize HTF badges on load
         initializeChartAnalysisCard(); // Initialize chart analysis card
         // initializeMarketAnalysis(); // Disabled - container not in DOM
@@ -6392,6 +6431,7 @@ if (document.readyState === 'loading') {
     initializeRenderOrchestrators();
     initializeRenderModeToggle();
     initializePhaseConfigToolbar();
+    initializeLayersToggle();
     updateHTFBadges(); // Initialize HTF badges on load
     initializeChartAnalysisCard(); // Initialize chart analysis card
     // initializeMarketAnalysis(); // Disabled - container not in DOM
@@ -6412,3 +6452,119 @@ window.addEventListener('resize', () => {
         }
     }, 150); // Wait 150ms after resize stops
 });
+
+/**
+ * Initialize drawing layers toggle menu
+ */
+function initializeLayersToggle() {
+    const toggleBtn = document.getElementById('layersToggle');
+    const menu = document.getElementById('layersMenu');
+
+    if (!toggleBtn || !menu) return;
+
+    // Toggle menu on button click
+    toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        menu.classList.toggle('show');
+
+        // Close other dropdowns
+        document.querySelectorAll('.dropdown-menu.show').forEach(m => {
+            if (m !== menu) m.classList.remove('show');
+        });
+    });
+
+    // Close menu when clicking outside
+    document.addEventListener('click', (e) => {
+        if (!menu.contains(e.target) && !toggleBtn.contains(e.target)) {
+            menu.classList.remove('show');
+        }
+    });
+
+    // Core Engine layers
+    const coreLayers = ['core-swings', 'core-structure', 'core-levels', 'core-moves'];
+
+    // Core Layer toggle handlers
+    coreLayers.forEach(layer => {
+        const checkbox = document.getElementById(`layer-${layer}`);
+        if (checkbox) {
+            checkbox.addEventListener('change', () => {
+                // Core layers use a different mechanism - toggle SVG group visibility
+                const layerName = layer.replace('core-', '');
+                toggleCoreLayer(layerName, checkbox.checked);
+                console.log(`🔧 Core ${layerName} layer ${checkbox.checked ? 'shown' : 'hidden'}`);
+            });
+        }
+    });
+
+    // Show All button
+    const showAllBtn = document.getElementById('layersShowAll');
+    if (showAllBtn) {
+        showAllBtn.addEventListener('click', () => {
+            // Show Core layers
+            coreLayers.forEach(layer => {
+                const checkbox = document.getElementById(`layer-${layer}`);
+                if (checkbox) {
+                    checkbox.checked = true;
+                    const layerName = layer.replace('core-', '');
+                    toggleCoreLayer(layerName, true);
+                }
+            });
+            console.log('📐 All layers shown');
+        });
+    }
+
+    // Hide All button
+    const hideAllBtn = document.getElementById('layersHideAll');
+    if (hideAllBtn) {
+        hideAllBtn.addEventListener('click', () => {
+            // Hide Core layers
+            coreLayers.forEach(layer => {
+                const checkbox = document.getElementById(`layer-${layer}`);
+                if (checkbox) {
+                    checkbox.checked = false;
+                    const layerName = layer.replace('core-', '');
+                    toggleCoreLayer(layerName, false);
+                }
+            });
+            console.log('📐 All layers hidden');
+        });
+    }
+
+    console.log('✅ Layers toggle initialized');
+}
+
+/**
+ * Toggle visibility of Core engine layers
+ * Uses CoreEngine to toggle and render layers
+ */
+function toggleCoreLayer(layerName, visible) {
+    // Use CoreEngine if available
+    if (typeof CoreEngine !== 'undefined' && CoreEngine.toggleLayer) {
+        CoreEngine.toggleLayer(layerName, visible);
+
+        // Load data on first enable if not already loaded
+        const state = CoreEngine.getState?.();
+        if (visible && state && !state.dataCached) {
+            CoreEngine.loadAnalysis();
+        }
+    }
+
+    // Also toggle by selector for fallback
+    const selector = `.core-layer-${layerName}`;
+    const layers = document.querySelectorAll(selector);
+    layers.forEach(layer => {
+        layer.style.display = visible ? '' : 'none';
+    });
+
+    // Also check for D3 groups in the main chart
+    if (typeof d3 !== 'undefined' && typeof g !== 'undefined') {
+        const gSelection = g.select ? g : d3.select(g);
+        gSelection.selectAll(selector).style('display', visible ? null : 'none');
+    }
+}
+
+// Expose toggleCoreLayer globally
+if (typeof window !== 'undefined') {
+    window.toggleCoreLayer = toggleCoreLayer;
+}
+

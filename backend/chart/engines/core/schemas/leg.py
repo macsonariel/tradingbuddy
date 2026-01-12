@@ -39,19 +39,26 @@ class Leg:
     Scope:
     - "swing": Movement between any consecutive swings (granular)
     - "structural": Movement between external/structural swings only (HTF structure)
+    
+    Status:
+    - "complete": Both start and end swings are confirmed
+    - "developing": End swing is current price (not yet confirmed)
     """
     id: str
-    start_swing_id: str         # Starting swing point
-    end_swing_id: str           # Ending swing point
-    start_price: float
-    end_price: float
-    start_index: int
-    end_index: int
-    start_timestamp: int
-    end_timestamp: int
-    direction: str              # "bullish" or "bearish"
-    leg_type: str = "impulse"   # "impulse", "corrective", "consolidation", "compression", "post_sweep"
-    scope: str = "swing"        # "swing" (any swing) or "external" (external swings only)
+    start_swing_id: str                  # Starting swing point
+    end_swing_id: Optional[str] = None   # Ending swing (None if developing)
+    start_price: float = 0.0
+    end_price: float = 0.0
+    start_index: int = 0
+    end_index: int = 0
+    start_timestamp: int = 0
+    end_timestamp: int = 0
+    high_price: float = 0.0              # Highest price within leg (for visualization)
+    low_price: float = 0.0               # Lowest price within leg (for visualization)
+    direction: str = ""                  # "bullish" or "bearish"
+    leg_type: str = "impulse"            # "impulse", "corrective", "consolidation", "compression", "post_sweep"
+    scope: str = "swing"                 # "swing" (any swing) or "structural" (external swings only)
+    status: str = "complete"             # "complete" or "developing"
     
     # Characteristics
     size: float = 0.0           # Price distance
@@ -76,6 +83,12 @@ class Leg:
         self.candle_count = self.end_index - self.start_index
         if self.candle_count > 0:
             self.momentum = self.size / self.candle_count
+        
+        # Set high/low if not explicitly provided
+        if self.high_price == 0.0:
+            self.high_price = max(self.start_price, self.end_price)
+        if self.low_price == 0.0:
+            self.low_price = min(self.start_price, self.end_price)
     
     @property
     def is_bullish(self) -> bool:
@@ -102,6 +115,29 @@ class Leg:
     def is_structural_leg(self) -> bool:
         """True if this is a structural leg (external/structural swings only)."""
         return self.scope == "structural"
+    
+    @property
+    def is_developing(self) -> bool:
+        """True if this leg is still developing (endpoint not confirmed)."""
+        return self.status == "developing"
+    
+    @property
+    def is_complete(self) -> bool:
+        """True if this leg is complete (both endpoints confirmed)."""
+        return self.status == "complete"
+    
+    def complete(self, end_swing_id: str, end_price: float, end_index: int, end_timestamp: int):
+        """Mark this leg as complete with confirmed end swing."""
+        self.end_swing_id = end_swing_id
+        self.end_price = end_price
+        self.end_index = end_index
+        self.end_timestamp = end_timestamp
+        self.status = "complete"
+        # Recalculate derived properties
+        self.size = abs(self.end_price - self.start_price)
+        self.candle_count = self.end_index - self.start_index
+        if self.candle_count > 0:
+            self.momentum = self.size / self.candle_count
 
 
 # Type aliases for clarity

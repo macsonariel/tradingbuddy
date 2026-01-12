@@ -124,5 +124,16 @@ class MarketSnapshot:
         if self.actionable:
             return self.actionable.current_thesis
         return "No actionable context available"
+    
+    @property
+    def sr_zones(self) -> List[SRZone]:
+        """Get S/R zones from sr_analysis for compatibility with PA Engine.
+        
+        PA Engine uses sr_zones directly while Core uses sr_analysis.
+        This property enables consistent access pattern across both.
+        """
+        if self.sr_analysis:
+            return self.sr_analysis.all_zones
+        return []
 
 

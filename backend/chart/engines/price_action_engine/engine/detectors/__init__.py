@@ -1,8 +1,28 @@
-"""All detectors - FACT DETECTION ONLY.
+"""Price Action Engine Detectors - Delegates to Core Engine.
 
-NOTE: Core detectors are available in backend.chart.core.detectors
-These engine-specific detectors remain for backward compatibility
-and have engine-specific configurations.
+ARCHITECTURE:
+=============
+The Price Action Engine follows a delegation pattern where Core Engine
+provides the base detection logic, and PA Engine adds its own filtering
+and configuration on top.
+
+Pattern: CORE ENGINE → PA ENGINE ADAPTER → PA-SPECIFIC FEATURES
+
+Re-exports from Core (direct inheritance):
+- Swings: SwingDetector, SwingClassifier, SwingStrengthScorer
+- Zones: SupplyDemandDetector, ZoneDetectorConfig
+
+Delegates to Core (adapter pattern):
+- Structure: StructureBreakDetector → Core's StructureDetector
+- FVG: FVGDetector → Core's FVGDetector (adds percent filtering)
+- Ranges: RangeDetector → Core's RangeDetector (adds compression scoring)
+- Liquidity: EqualLevelDetector → Core's LiquidityDetector.detect_range_liquidity
+- Sweeps: LiquiditySweepDetector → Core's LiquidityDetector.detect_sweeps
+
+PA-specific additions:
+- CompressionDetector: Range compression analysis
+- Sweep classification: stop_hunt vs breakout
+- Respect counting for FVGs
 """
 from .swings import (
     SwingDetector, SwingDetectorConfig, detect_swings,

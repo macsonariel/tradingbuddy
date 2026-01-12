@@ -1,31 +1,23 @@
-# Migration Guide: Old Packages to Core
+# Core Engine Architecture
 
 ## Overview
 
-The `backend.chart.core` package is the new canonical source for market structure analysis.
-Old packages should be migrated to use core.
+The `backend.chart.engines.core` package is the canonical source for market structure analysis.
+All other engines (Price Action Engine, SMC Engine) have been deprecated and removed.
 
 ## Status
 
-| Old Package | Status | Migration Priority |
-|-------------|--------|-------------------|
-| `engines/price_action_engine/` | ⚠️ MIGRATE | High - update to use core |
-| `scanners/universal_structure/` | ⚠️ DEPRECATED | Medium - unique features remain |
-| `analyzer/universal_market_analyzer.py` | ❌ DEPRECATED | Low - bloated, use core |
-| `engines/core/universal_interpreter/` | ✅ KEEP | Move to chart/core/interpreter |
+| Package | Status | Notes |
+|---------|--------|-------|
+| `engines/core/` | ✅ ACTIVE | Main analysis engine |
+| `engines/price_action_engine/` | ❌ DELETED | Was redundant with core |
+| `engines/smc_engine/` | ❌ DELETED | Was redundant with core |
 
-## Import Changes
+## Import Examples
 
-### Old (Deprecated)
+### Core Pipeline
 ```python
-from backend.chart.scanners.universal_structure import detect_swing_structure
-from backend.chart.engines.price_action_engine.engine.schemas import SwingPoint
-from backend.chart.analyzer.universal_market_analyzer import UniversalMarketAnalyzer
-```
-
-### New (Use This)
-```python
-from backend.chart.core import (
+from backend.chart.engines.core import (
     detect_swings, score_swings, classify_swings,
     detect_structure_events, run_pipeline,
     SwingPoint, StructureBreak, CharacterChange,
@@ -33,10 +25,18 @@ from backend.chart.core import (
 )
 ```
 
+### Data Loading
+```python
+from backend.chart.engines.core.data.binance_adapter import (
+    fetch_and_convert,
+    async_fetch_and_convert
+)
+```
+
 ## Full Pipeline Example
 
 ```python
-from backend.chart.core import run_pipeline, Candle
+from backend.chart.engines.core import run_pipeline, Candle
 
 # Get candles somehow
 candles = [Candle(...), ...]
@@ -55,16 +55,10 @@ print(f"Legs: {len(snapshot.legs)}")
 print(f"FVGs: {len(snapshot.fair_value_gaps)}")
 ```
 
-## Files to Update
+## APIs
 
-### High Priority
-1. `backend/api/price_action_api.py` - Use core pipeline
-2. `backend/chart/engines/price_action_engine/` - Point to core
-
-### Medium Priority  
-3. `backend/api/indicators_api.py` - Gradual migration
-4. `backend/chart/scanners/market_analysis.py` - Use core
-
-### Low Priority
-5. Scripts in `scripts/` folder
-6. Documentation files
+| API | Purpose |
+|-----|---------|
+| `core_api.py` | Main Core engine endpoint |
+| `narrative_api.py` | AI-powered market analysis |
+| `chart_data.py` | Raw chart data fetching |

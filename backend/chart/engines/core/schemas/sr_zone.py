@@ -45,6 +45,11 @@ class SRZone:
     broken: bool = False        # If price closed through
     break_timestamp: Optional[int] = None
     
+    # Flip tracking (support↔resistance)
+    flipped_from: Optional[str] = None  # ID of original zone if flipped
+    is_flipped: bool = False
+    original_type: Optional[str] = None  # Original zone type before flip
+    
     @property
     def size(self) -> float:
         """Zone width in price."""

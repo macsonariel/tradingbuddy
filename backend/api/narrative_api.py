@@ -1,7 +1,7 @@
 """Narrative API - Endpoints for human-friendly market analysis."""
 from fastapi import APIRouter, Query, HTTPException
 
-from backend.chart.engines.price_action_engine.engine.data.loaders.binance_adapter import fetch_and_convert
+from backend.chart.data.chart_data_fetcher import async_fetch_and_convert
 from backend.chart.engines.core.pipeline import run_pipeline
 from backend.chart.engines.core.narrative import build_narrative, generate_insights
 
@@ -27,7 +27,7 @@ async def get_narrative(
     """
     try:
         # Fetch candle data
-        candles = await fetch_and_convert(symbol, timeframe, periods)
+        candles = await async_fetch_and_convert(symbol, timeframe, periods)
         
         if not candles:
             raise HTTPException(status_code=404, detail=f"No candle data for {symbol}")

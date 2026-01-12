@@ -9,12 +9,16 @@ backend/
 ├── __init__.py
 ├── main.py                 # Main FastAPI application
 ├── chart/
-│   └── chart_data_fetcher.py  # Market data fetching (Binance, Yahoo)
+│   ├── config/             # Timeframe configuration
+│   ├── data/               # Data fetching utilities
+│   └── engines/            # Analysis engines
+│       └── core/           # Core analysis engine (main)
 ├── api/
 │   ├── __init__.py
 │   ├── chart_data.py       # Chart data endpoints
-│   ├── indicators_api.py   # Technical indicators endpoints
-│   └── zones_api.py        # Supply/demand zones endpoints
+│   ├── core_api.py         # Core analysis endpoints
+│   └── narrative_api.py    # Narrative generation endpoints
+├── auth/                   # Firebase authentication
 └── README.md
 ```
 

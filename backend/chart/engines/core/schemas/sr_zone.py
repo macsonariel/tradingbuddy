@@ -42,13 +42,20 @@ class SRZone:
     timeframe: str = ""
     
     # Status
-    broken: bool = False        # If price closed through
-    break_timestamp: Optional[int] = None
+    broken: bool = False        # If price closed through (at least once)
+    break_count: int = 0        # How many times zone has been broken
+    break_timestamp: Optional[int] = None  # First break
+    last_break_timestamp: Optional[int] = None  # Most recent break
+    invalidated: bool = False   # True if zone was broken too many times
     
     # Flip tracking (support↔resistance)
     flipped_from: Optional[str] = None  # ID of original zone if flipped
     is_flipped: bool = False
     original_type: Optional[str] = None  # Original zone type before flip
+    
+    # Round number (psychological level) tracking
+    is_round_number: bool = False           # If this is a round number level
+    round_number_type: Optional[str] = None  # "major", "minor", or None
     
     @property
     def size(self) -> float:

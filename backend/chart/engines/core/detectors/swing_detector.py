@@ -59,7 +59,7 @@ class SwingDetector:
                     timestamp=candles[i].timestamp,
                     price=candles[i].high,
                     kind="high",
-                    degree="external",  # Strength scorer will update
+                    degree="internal",  # Default to internal, HTF classifier sets external
                     strength=0.0,
                     timeframe=timeframe
                 ))
@@ -72,7 +72,7 @@ class SwingDetector:
                     timestamp=candles[i].timestamp,
                     price=candles[i].low,
                     kind="low",
-                    degree="external",
+                    degree="internal",  # Default to internal, HTF classifier sets external
                     strength=0.0,
                     timeframe=timeframe
                 ))

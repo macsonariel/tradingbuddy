@@ -89,7 +89,8 @@ const renderStates = {
     universalStructure: true,  // ENABLED - shows all structure analysis
     emas: true,         // ENABLED
     consolidation: true,  // ENABLED
-    events: true        // ENABLED - shows BOS/CHoCH labels
+    events: true,        // ENABLED - shows BOS/CHoCH labels
+    patterns: true      // ENABLED - shows triangles/wedges/pennants
 };
 
 // Phase Analyzer Configuration - synced with toolbar inputs
@@ -739,6 +740,20 @@ async function initMarketChart() {
         } catch (e) {
             console.warn('CoreEngine initialization failed:', e);
         }
+
+        // Initialize Price Action Engine for candlestick patterns
+        try {
+            if (typeof PriceActionEngine !== 'undefined' && svg && baseXScale && baseYScale) {
+                PriceActionEngine.init(svg.node(), {
+                    symbol: currentSymbol,
+                    timeframe: currentTimeframe
+                });
+                PriceActionEngine.updateScales(baseXScale, baseYScale);
+                console.log(`✅ PriceActionEngine initialized`);
+            }
+        } catch (e) {
+            console.warn('PriceActionEngine initialization failed:', e);
+        }
     } catch (error) {
         console.error('Failed to initialize market chart:', error);
         // Ensure loading overlay is not left hanging
@@ -1186,6 +1201,30 @@ async function initializeChart() {
                         if (typeof CoreEngine !== 'undefined' && CoreEngine.updateScales) {
                             CoreEngine.updateScales(xScale, yScale);
                         }
+                        // Update Price Action Engine annotations after pan
+                        if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.updateScales) {
+                            PriceActionEngine.updateScales(xScale, yScale);
+                        }
+                        // Update Two-Candle Patterns after pan
+                        if (typeof TwoCandlePatterns !== 'undefined' && TwoCandlePatterns.updateScales) {
+                            TwoCandlePatterns.updateScales(xScale, yScale);
+                        }
+                        // Update Single-Candle Patterns after pan
+                        if (typeof SingleCandlePatterns !== 'undefined' && SingleCandlePatterns.updateScales) {
+                            SingleCandlePatterns.updateScales(xScale, yScale);
+                        }
+                        // Update Three-Candle Patterns after pan
+                        if (typeof ThreeCandlePatterns !== 'undefined' && ThreeCandlePatterns.updateScales) {
+                            ThreeCandlePatterns.updateScales(xScale, yScale);
+                        }
+                        // Update Trendlines after pan
+                        if (typeof Trendlines !== 'undefined' && Trendlines.updateScales) {
+                            Trendlines.updateScales(xScale, yScale);
+                        }
+                        // Update Chart Patterns after pan
+                        if (typeof ChartPatterns !== 'undefined' && ChartPatterns.updateScales) {
+                            ChartPatterns.updateScales(xScale, yScale);
+                        }
                     });
                 }
             }
@@ -1283,6 +1322,30 @@ async function initializeChart() {
                     // Update Core Engine annotations after zoom
                     if (typeof CoreEngine !== 'undefined' && CoreEngine.updateScales) {
                         CoreEngine.updateScales(xScale, yScale);
+                    }
+                    // Update Price Action Engine annotations after zoom
+                    if (typeof PriceActionEngine !== 'undefined' && PriceActionEngine.updateScales) {
+                        PriceActionEngine.updateScales(xScale, yScale);
+                    }
+                    // Update Two-Candle Patterns after zoom
+                    if (typeof TwoCandlePatterns !== 'undefined' && TwoCandlePatterns.updateScales) {
+                        TwoCandlePatterns.updateScales(xScale, yScale);
+                    }
+                    // Update Single-Candle Patterns after zoom
+                    if (typeof SingleCandlePatterns !== 'undefined' && SingleCandlePatterns.updateScales) {
+                        SingleCandlePatterns.updateScales(xScale, yScale);
+                    }
+                    // Update Three-Candle Patterns after zoom
+                    if (typeof ThreeCandlePatterns !== 'undefined' && ThreeCandlePatterns.updateScales) {
+                        ThreeCandlePatterns.updateScales(xScale, yScale);
+                    }
+                    // Update Trendlines after zoom
+                    if (typeof Trendlines !== 'undefined' && Trendlines.updateScales) {
+                        Trendlines.updateScales(xScale, yScale);
+                    }
+                    // Update Chart Patterns after zoom
+                    if (typeof ChartPatterns !== 'undefined' && ChartPatterns.updateScales) {
+                        ChartPatterns.updateScales(xScale, yScale);
                     }
                 });
             }
@@ -2496,6 +2559,16 @@ async function loadHistoricalData() {
             }
         }
 
+        // Load trendline patterns (triangles, wedges, pennants) if enabled
+        if (window.trendlinePatternRenderer && renderStates.patterns) {
+            try {
+                await window.trendlinePatternRenderer.fetchPatterns(currentSymbol, currentTimeframe, chartData.x.length);
+                console.log('✅ Trendline patterns loaded');
+            } catch (error) {
+                console.error('❌ Failed to load trendline patterns:', error);
+            }
+        }
+
         clearTimeout(timeoutId); // Clear timeout on success
         console.log('Chart loaded successfully');
     } catch (error) {
@@ -2597,6 +2670,30 @@ function renderChart() {
 
     // Update structure renders with new scales
     updateStructureRenders();
+
+    // Initialize and render trendline patterns (triangles, wedges, pennants)
+    if (window.trendlinePatternRenderer && renderStates.patterns) {
+        // Initialize if not already done
+        if (!window.trendlinePatternRenderer.patternGroup && g) {
+            window.trendlinePatternRenderer.init(svg, g, xScale, yScale);
+        } else {
+            // Update scales for zoom/pan
+            window.trendlinePatternRenderer.updateScales(xScale, yScale);
+        }
+
+        // Prepare candle data for rendering
+        const patternCandles = chartData.x.map((timestamp, i) => ({
+            timestamp,
+            open: chartData.open[i],
+            high: chartData.high[i],
+            low: chartData.low[i],
+            close: chartData.close[i],
+            volume: chartData.volume[i],
+            index: i
+        }));
+
+        window.trendlinePatternRenderer.render(patternCandles);
+    }
 }
 
 /**
@@ -6481,52 +6578,124 @@ function initializeLayersToggle() {
     });
 
     // Core Engine layers
-    const coreLayers = ['core-swings', 'core-structure', 'core-levels', 'core-moves'];
+    const coreLayers = [
+        'core-swings',      // Swing points with zig-zag
+        'core-structure',   // BOS/CHoCH events
+        'core-levels',      // Protected levels
+        'core-zones',       // Drawing zones
+        'core-sr_zones',    // S/R zones
+        'core-fvgs',        // Fair Value Gaps
+        'core-liquidity',   // Liquidity pools
+        'core-sessions'     // Sessions
+    ];
+
+    // Price Action layers
+    const paLayers = [
+        'pa-single',        // Single candle patterns
+        'pa-twocandle',     // Two-candle patterns
+        'pa-threecandle',   // Three-candle patterns
+        'pa-trendlines',    // Trendlines
+        'pa-channels',      // Channels
+        // Reversal patterns (grouped)
+        'pa-double',        // Double Top/Bottom
+        'pa-triple',        // Triple Top/Bottom
+        'pa-head_shoulders', // Head & Shoulders + Inverse
+        // Continuation patterns (grouped)
+        'pa-flags',         // Bull + Bear Flags
+        'pa-pennants',      // Bull + Bear Pennants
+        'pa-triangles',     // All triangle types
+        'pa-rectangle'      // Rectangle/Range
+    ];
+
+
+    // All layers combined
+    const allLayers = [...coreLayers, ...paLayers];
 
     // Core Layer toggle handlers
     coreLayers.forEach(layer => {
         const checkbox = document.getElementById(`layer-${layer}`);
         if (checkbox) {
-            checkbox.addEventListener('change', () => {
-                // Core layers use a different mechanism - toggle SVG group visibility
+            checkbox.addEventListener('change', async () => {
                 const layerName = layer.replace('core-', '');
-                toggleCoreLayer(layerName, checkbox.checked);
+                await toggleCoreLayer(layerName, checkbox.checked);
                 console.log(`🔧 Core ${layerName} layer ${checkbox.checked ? 'shown' : 'hidden'}`);
             });
         }
     });
 
-    // Show All button
+    // Price Action Layer toggle handlers
+    paLayers.forEach(layer => {
+        const checkbox = document.getElementById(`layer-${layer}`);
+        if (checkbox) {
+            checkbox.addEventListener('change', async () => {
+                const layerName = layer.replace('pa-', '');
+                await togglePriceActionLayer(layerName, checkbox.checked);
+                console.log(`🎯 PA ${layerName} layer ${checkbox.checked ? 'shown' : 'hidden'}`);
+            });
+        }
+    });
+
+    // Show All button - shows all layers
     const showAllBtn = document.getElementById('layersShowAll');
     if (showAllBtn) {
-        showAllBtn.addEventListener('click', () => {
+        showAllBtn.addEventListener('click', async () => {
             // Show Core layers
-            coreLayers.forEach(layer => {
+            for (const layer of coreLayers) {
                 const checkbox = document.getElementById(`layer-${layer}`);
                 if (checkbox) {
                     checkbox.checked = true;
                     const layerName = layer.replace('core-', '');
-                    toggleCoreLayer(layerName, true);
+                    await toggleCoreLayer(layerName, true);
                 }
-            });
+            }
+            // Show PA layers
+            for (const layer of paLayers) {
+                const checkbox = document.getElementById(`layer-${layer}`);
+                if (checkbox) {
+                    checkbox.checked = true;
+                    const layerName = layer.replace('pa-', '');
+                    await togglePriceActionLayer(layerName, true);
+                }
+            }
             console.log('📐 All layers shown');
         });
     }
 
-    // Hide All button
+    // Hide All button - hides all layers
     const hideAllBtn = document.getElementById('layersHideAll');
     if (hideAllBtn) {
-        hideAllBtn.addEventListener('click', () => {
+        hideAllBtn.addEventListener('click', async () => {
             // Hide Core layers
-            coreLayers.forEach(layer => {
+            for (const layer of coreLayers) {
                 const checkbox = document.getElementById(`layer-${layer}`);
                 if (checkbox) {
                     checkbox.checked = false;
                     const layerName = layer.replace('core-', '');
-                    toggleCoreLayer(layerName, false);
+                    await toggleCoreLayer(layerName, false);
                 }
-            });
+            }
+            // Hide PA layers
+            for (const layer of paLayers) {
+                const checkbox = document.getElementById(`layer-${layer}`);
+                if (checkbox) {
+                    checkbox.checked = false;
+                    const layerName = layer.replace('pa-', '');
+                    await togglePriceActionLayer(layerName, false);
+                }
+            }
             console.log('📐 All layers hidden');
+        });
+    }
+
+    // Sync initial checkbox states with CoreEngine visibility defaults
+    if (typeof CoreEngine !== 'undefined' && CoreEngine.getVisibility) {
+        const visibility = CoreEngine.getVisibility();
+        coreLayers.forEach(layer => {
+            const layerName = layer.replace('core-', '');
+            const checkbox = document.getElementById(`layer-${layer}`);
+            if (checkbox && visibility.hasOwnProperty(layerName)) {
+                checkbox.checked = visibility[layerName];
+            }
         });
     }
 
@@ -6534,23 +6703,185 @@ function initializeLayersToggle() {
 }
 
 /**
+ * Toggle visibility of Price Action engine layers
+ */
+async function togglePriceActionLayer(layerName, visible) {
+    console.log(`[Layers] Toggle PA layer: ${layerName} = ${visible}`);
+
+    switch (layerName) {
+        case 'single':
+            if (typeof SingleCandlePatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await SingleCandlePatterns.test(symbol, timeframe);
+                } else {
+                    SingleCandlePatterns.clear();
+                }
+            }
+            break;
+        case 'twocandle':
+            if (typeof TwoCandlePatterns !== 'undefined') {
+                if (visible) {
+                    // Get current symbol/timeframe and test
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await TwoCandlePatterns.test(symbol, timeframe);
+                } else {
+                    TwoCandlePatterns.clear();
+                }
+            }
+            break;
+        case 'threecandle':
+            if (typeof ThreeCandlePatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ThreeCandlePatterns.test(symbol, timeframe);
+                } else {
+                    ThreeCandlePatterns.clear();
+                }
+            }
+            break;
+        case 'trendlines':
+            if (typeof Trendlines !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await Trendlines.testTrendlines(symbol, timeframe);
+                } else {
+                    Trendlines.clearTrendlines();
+                }
+            }
+            break;
+        case 'channels':
+            if (typeof Trendlines !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await Trendlines.testChannels(symbol, timeframe);
+                } else {
+                    Trendlines.clearChannels();
+                }
+            }
+            break;
+        case 'patterns':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.test(symbol, timeframe);
+                } else {
+                    ChartPatterns.clear();
+                }
+            }
+            break;
+        // Grouped reversal patterns
+        case 'double':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.testContinuation(symbol, timeframe, ['double_top', 'double_bottom']);
+                } else {
+                    ChartPatterns.clearPatternType('double_top');
+                    ChartPatterns.clearPatternType('double_bottom');
+                }
+            }
+            break;
+        case 'triple':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.testContinuation(symbol, timeframe, ['triple_top', 'triple_bottom']);
+                } else {
+                    ChartPatterns.clearPatternType('triple_top');
+                    ChartPatterns.clearPatternType('triple_bottom');
+                }
+            }
+            break;
+        case 'head_shoulders':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.testContinuation(symbol, timeframe, ['head_shoulders', 'inverse_head_shoulders']);
+                } else {
+                    ChartPatterns.clearPatternType('head_shoulders');
+                    ChartPatterns.clearPatternType('inverse_head_shoulders');
+                }
+            }
+            break;
+        // Grouped continuation patterns
+        case 'flags':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.testContinuation(symbol, timeframe, ['bull_flag', 'bear_flag']);
+                } else {
+                    ChartPatterns.clearPatternType('bull_flag');
+                    ChartPatterns.clearPatternType('bear_flag');
+                }
+            }
+            break;
+        case 'pennants':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.testContinuation(symbol, timeframe, ['bull_pennant', 'bear_pennant']);
+                } else {
+                    ChartPatterns.clearPatternType('bull_pennant');
+                    ChartPatterns.clearPatternType('bear_pennant');
+                }
+            }
+            break;
+        case 'triangles':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.testContinuation(symbol, timeframe, ['ascending_triangle', 'descending_triangle', 'symmetrical_triangle']);
+                } else {
+                    ChartPatterns.clearPatternType('ascending_triangle');
+                    ChartPatterns.clearPatternType('descending_triangle');
+                    ChartPatterns.clearPatternType('symmetrical_triangle');
+                }
+            }
+            break;
+        case 'rectangle':
+            if (typeof ChartPatterns !== 'undefined') {
+                if (visible) {
+                    const symbol = window.currentSymbol || 'BTCUSDT';
+                    const timeframe = window.currentTimeframe || '1h';
+                    await ChartPatterns.testContinuation(symbol, timeframe, ['rectangle']);
+                } else {
+                    ChartPatterns.clearPatternType('rectangle');
+                }
+            }
+            break;
+        default:
+            console.warn(`[Layers] Unknown PA layer: ${layerName}`);
+    }
+}
+
+/**
  * Toggle visibility of Core engine layers
  * Uses CoreEngine to toggle and render layers
  */
-function toggleCoreLayer(layerName, visible) {
-    // Use CoreEngine if available
+async function toggleCoreLayer(layerName, visible) {
+    // Use CoreEngine if available (it handles data loading automatically now)
     if (typeof CoreEngine !== 'undefined' && CoreEngine.toggleLayer) {
-        CoreEngine.toggleLayer(layerName, visible);
-
-        // Load data on first enable if not already loaded
-        const state = CoreEngine.getState?.();
-        if (visible && state && !state.dataCached) {
-            CoreEngine.loadAnalysis();
-        }
+        await CoreEngine.toggleLayer(layerName, visible);
     }
 
+    // Map layer name to CSS class (handle underscores for hyphenated class names)
+    const layerClass = layerName.replace('_', '-');
+    const selector = `.core-layer-${layerClass}`;
+
     // Also toggle by selector for fallback
-    const selector = `.core-layer-${layerName}`;
     const layers = document.querySelectorAll(selector);
     layers.forEach(layer => {
         layer.style.display = visible ? '' : 'none';

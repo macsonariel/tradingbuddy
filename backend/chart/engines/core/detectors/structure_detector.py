@@ -142,6 +142,8 @@ class StructureDetector:
                                 breaking_swing_timestamp=swing.timestamp,
                                 broken_swing_ids=broken_high_ids if broken_high_ids else [last_protected_high.id],
                                 broken_swing_prices=broken_high_prices if broken_high_prices else [last_protected_high.price],
+                                broken_swing_timestamp=last_protected_high.timestamp,
+                                broken_swing_index=last_protected_high.index,
                                 level=last_protected_high.price,
                                 break_price=swing.price,
                                 break_index=swing.index,
@@ -160,12 +162,9 @@ class StructureDetector:
                             character_changes.append(choch)
                             swing.is_choch = True
                             
-                            # Mark last protected high as broken and demote if not archived
+                            # Mark last protected high as broken
                             last_protected_high.broken = True
                             last_protected_high.broken_by_id = swing.id
-                            if not last_protected_high.archived:
-                                last_protected_high.degree = "internal"
-                                last_protected_high.was_demoted = True
                             
                             # Set pending CHoCH - trend will change after BOS confirms
                             # The CHoCH swing needs to be broken by a BOS for trend to officially change
@@ -207,6 +206,8 @@ class StructureDetector:
                                 breaking_swing_timestamp=swing.timestamp,
                                 broken_swing_ids=broken_high_ids if broken_high_ids else [last_high.id],
                                 broken_swing_prices=broken_high_prices if broken_high_prices else [last_high.price],
+                                broken_swing_timestamp=last_high.timestamp,
+                                broken_swing_index=last_high.index,
                                 level=last_high.price,
                                 break_price=swing.price,
                                 break_index=swing.index,
@@ -223,10 +224,6 @@ class StructureDetector:
                             last_high.broken = True
                             last_high.broken_by_id = swing.id
                             
-                            # Demote to internal if broken and not archived
-                            if not last_high.archived:
-                                last_high.degree = "internal"
-                                last_high.was_demoted = True
                             
                             # Check if this BOS confirms a pending upward CHoCH
                             if pending_choch_direction == "up" and pending_choch_swing is not None:
@@ -246,13 +243,6 @@ class StructureDetector:
                                         last_protected_low = protected_low
                                     protected_high = None
                                     
-                                    # Highlight last external low (origin of bullish move) yellow
-                                    for s in reversed(sorted_swings[:sorted_swings.index(swing)]):
-                                        if s.kind == "low" and s.degree == "external":
-                                            s.color = "yellow"
-                                            s.archived = True
-                                            print(f"[DEBUG] Highlighted swing {s.id} YELLOW")
-                                            break
                                     
                                     # Clear pending CHoCH
                                     pending_choch_swing = None
@@ -323,6 +313,8 @@ class StructureDetector:
                                 breaking_swing_timestamp=swing.timestamp,
                                 broken_swing_ids=broken_low_ids if broken_low_ids else [last_protected_low.id],
                                 broken_swing_prices=broken_low_prices if broken_low_prices else [last_protected_low.price],
+                                broken_swing_timestamp=last_protected_low.timestamp,
+                                broken_swing_index=last_protected_low.index,
                                 level=last_protected_low.price,
                                 break_price=swing.price,
                                 break_index=swing.index,
@@ -341,12 +333,9 @@ class StructureDetector:
                             character_changes.append(choch)
                             swing.is_choch = True
                             
-                            # Mark last protected low as broken and demote if not archived
+                            # Mark last protected low as broken
                             last_protected_low.broken = True
                             last_protected_low.broken_by_id = swing.id
-                            if not last_protected_low.archived:
-                                last_protected_low.degree = "internal"
-                                last_protected_low.was_demoted = True
                             
                             # Set pending CHoCH - trend will change after BOS confirms
                             pending_choch_swing = swing
@@ -386,6 +375,8 @@ class StructureDetector:
                                 breaking_swing_timestamp=swing.timestamp,
                                 broken_swing_ids=broken_low_ids if broken_low_ids else [last_low.id],
                                 broken_swing_prices=broken_low_prices if broken_low_prices else [last_low.price],
+                                broken_swing_timestamp=last_low.timestamp,
+                                broken_swing_index=last_low.index,
                                 level=last_low.price,
                                 break_price=swing.price,
                                 break_index=swing.index,
@@ -402,10 +393,6 @@ class StructureDetector:
                             last_low.broken = True
                             last_low.broken_by_id = swing.id
                             
-                            # Demote to internal if broken and not archived
-                            if not last_low.archived:
-                                last_low.degree = "internal"
-                                last_low.was_demoted = True
                             
                             # Check if this BOS confirms a pending downward CHoCH
                             if pending_choch_direction == "down" and pending_choch_swing is not None:
@@ -424,12 +411,6 @@ class StructureDetector:
                                         last_protected_high = protected_high
                                     protected_low = None
                                     
-                                    # Highlight last external high (origin of bearish move) yellow
-                                    for s in reversed(sorted_swings[:sorted_swings.index(swing)]):
-                                        if s.kind == "high" and s.degree == "external":
-                                            s.color = "yellow"
-                                            s.archived = True
-                                            break
                                     
                                     # Clear pending CHoCH
                                     pending_choch_swing = None
@@ -468,91 +449,9 @@ class StructureDetector:
         if current_move and current_move.state == "active":
             moves.append(current_move)
         
-        # Post-processing: Highlight extreme swings between consecutive archived LL/HH patterns
-        # Find all archived LLs and HHs
-        ll_swings = [s for s in sorted_swings if s.label == "LL" and s.archived]
-        hh_swings = [s for s in sorted_swings if s.label == "HH" and s.archived]
-        
-        # For every 2 consecutive LLs, find the highest HH between them
-        for i in range(len(ll_swings) - 1):
-            ll1 = ll_swings[i]
-            ll2 = ll_swings[i + 1]
-            
-            # Find all highs between these two LLs
-            highs_between = [s for s in sorted_swings 
-                           if s.kind == "high" 
-                           and s.index > ll1.index 
-                           and s.index < ll2.index]
-            
-            if highs_between:
-                # Find the highest high
-                highest = max(highs_between, key=lambda s: s.price)
-                # Highlight the highest yellow
-                highest.color = "yellow"
-                highest.archived = True
-                
-                # Un-archive all other highs between these LLs
-                for h in highs_between:
-                    if h.id != highest.id and h.archived:
-                        h.archived = False
-                        h.color = None
-        
-        # For every 2 consecutive HHs, find the lowest LL between them
-        for i in range(len(hh_swings) - 1):
-            hh1 = hh_swings[i]
-            hh2 = hh_swings[i + 1]
-            
-            # Find all lows between these two HHs
-            lows_between = [s for s in sorted_swings 
-                          if s.kind == "low" 
-                          and s.index > hh1.index 
-                          and s.index < hh2.index]
-            
-            if lows_between:
-                # Find the lowest low
-                lowest = min(lows_between, key=lambda s: s.price)
-                # Highlight the lowest yellow
-                lowest.color = "yellow"
-                lowest.archived = True
-                
-                # Un-archive all other lows between these HHs
-                for l in lows_between:
-                    if l.id != lowest.id and l.archived:
-                        l.archived = False
-                        l.color = None
-        
-        # Current market extremes: Ensure last lowest EXT LL and last highest EXT HH are archived
-        # Find all external LLs and HHs (not broken)
-        ext_lls = [s for s in sorted_swings if s.label == "LL" and s.degree == "external" and not s.broken]
-        ext_hhs = [s for s in sorted_swings if s.label == "HH" and s.degree == "external" and not s.broken]
-        
-        # Get the last (most recent) lowest LL and highest HH
-        last_lowest_ll = min(ext_lls, key=lambda s: s.price) if ext_lls else None
-        last_highest_hh = max(ext_hhs, key=lambda s: s.price) if ext_hhs else None
-        
-        # Check if recently broken (market trending) - only one extreme needs to be checked
-        # If both exist and are not broken, ensure both are archived
-        if last_lowest_ll and last_highest_hh:
-            # Both extremes exist - archive whichever is not archived
-            if not last_lowest_ll.archived:
-                last_lowest_ll.archived = True
-                last_lowest_ll.color = "yellow"
-            if not last_highest_hh.archived:
-                last_highest_hh.archived = True
-                last_highest_hh.color = "yellow"
-        elif last_lowest_ll:
-            # Only LL exists (HH was broken - bearish) - ensure LL is archived
-            if not last_lowest_ll.archived:
-                last_lowest_ll.archived = True
-                last_lowest_ll.color = "yellow"
-        elif last_highest_hh:
-            # Only HH exists (LL was broken - bullish) - ensure HH is archived
-            if not last_highest_hh.archived:
-                last_highest_hh.archived = True
-                last_highest_hh.color = "yellow"
-        
         # Log summary
-        print(f"\n[Structure Detection] BOS: {len(structure_breaks)}, CHoCH: {len(character_changes)}, Moves: {len(moves)}")
+        external_count = sum(1 for s in sorted_swings if s.degree == "external")
+        print(f"\n[Structure Detection] BOS: {len(structure_breaks)}, CHoCH: {len(character_changes)}, Moves: {len(moves)}, External: {external_count}")
         
         return sorted_swings, structure_breaks, character_changes, moves
 

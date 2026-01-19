@@ -3,7 +3,7 @@
 This module provides the core analysis pipeline that runs all
 detectors and produces a MarketSnapshot containing all detected facts.
 """
-from typing import List
+from typing import List, Optional
 from dataclasses import dataclass
 
 from backend.chart.engines.core.schemas import (
@@ -19,8 +19,13 @@ from backend.chart.engines.core.detectors.swing_detector import SwingDetectorCon
 from backend.chart.engines.core.detectors.direction_detector import detect_direction
 from backend.chart.engines.core.detectors.range_detector import detect_range_position
 from backend.chart.engines.core.detectors.sr_detector import detect_sr_zones
+from backend.chart.engines.core.detectors.htf_swing_classifier import (
+    classify_swings_from_htf, get_htf_for_timeframe
+)
+from backend.chart.rendering import detect_drawing_zones
 from backend.chart.engines.core.trackers import collect_recent_events
 from backend.chart.engines.core.analyzers import analyze_actionable, analyze_market
+from backend.chart.engines.core.core_interpreter import CoreInterpreter
 
 
 class Pipeline:
@@ -39,7 +44,12 @@ class Pipeline:
     7. Ranges (no dependencies)
     8. Recent Events (depends on structure, sweeps, fvgs)
     9. Actionable Context (depends on all levels + bias)
+    10. Interpreter (processes snapshot for state/bias/phase)
     """
+    
+    def __init__(self):
+        """Initialize pipeline with interpreter."""
+        self.interpreter = CoreInterpreter()
     
     def _get_lookback_for_timeframe(self, timeframe: str) -> int:
         """Get appropriate lookback for timeframe.
@@ -64,7 +74,8 @@ class Pipeline:
         self,
         candles: List[Candle],
         symbol: str,
-        timeframe: str
+        timeframe: str,
+        htf_swings: Optional[List[SwingPoint]] = None
     ) -> MarketSnapshot:
         """Run the full analysis pipeline.
         
@@ -72,6 +83,7 @@ class Pipeline:
             candles: Input candle data
             symbol: Trading symbol (e.g., "BTCUSDT")
             timeframe: Timeframe string (e.g., "1h")
+            htf_swings: Optional higher timeframe swings for external classification
             
         Returns:
             MarketSnapshot with all detected elements
@@ -98,6 +110,13 @@ class Pipeline:
         # Stage 1b: Classify swings (HH/HL/LH/LL labels)
         from backend.chart.engines.core.detectors.swing_classifier import classify_swings
         swings = classify_swings(swings)
+        
+        # Stage 1c: HTF-based external classification
+        # If HTF swings are provided, classify LTF swings as external/internal
+        htf = get_htf_for_timeframe(timeframe)
+        if htf_swings and htf:
+            swings = classify_swings_from_htf(swings, htf_swings, htf, ltf_timeframe=timeframe)
+            print(f"[Pipeline] HTF classification complete: {sum(1 for s in swings if s.degree == 'external')} external swings")
         
         # Stage 2: Structure (depends on swings) - detects BOS, CHoCH, moves
         swings, structure_breaks, character_changes, moves = detect_structure_events(
@@ -145,6 +164,10 @@ class Pipeline:
                 external_high = max(highs, key=lambda s: s.price)
             if lows:
                 external_low = min(lows, key=lambda s: s.price)
+        
+        # Stage 7c: Drawing Zones (depends on external swings)
+        drawing_zones = detect_drawing_zones(swings, candles)
+        print(f"[Pipeline] Drawing zones created: {len(drawing_zones)}")
         
         # Determine bias from recent structure
         bias = self._determine_bias(structure_breaks, character_changes)
@@ -198,10 +221,12 @@ class Pipeline:
             liquidity_pools=liquidity_pools,
             recent_sweeps=sweeps,
             fair_value_gaps=fvgs,
+            moves=moves,                              # Market moves
             bias=bias,
-            direction_analysis=direction_analysis,    # NEW
-            range_position=range_position,            # NEW
-            sr_analysis=sr_analysis,                  # NEW S/R zones
+            direction_analysis=direction_analysis,
+            range_position=range_position,
+            sr_analysis=sr_analysis,
+            drawing_zones=drawing_zones,              # Drawing zones
             recent_events=recent_events,
             actionable=actionable
         )
@@ -209,6 +234,12 @@ class Pipeline:
         # Stage 10: Market analysis (Q1-Q9 answers)
         analysis = analyze_market(snapshot)
         snapshot.analysis = analysis
+        
+        # Stage 11: Interpreter (state/bias/phase from events)
+        # Reset interpreter for fresh analysis
+        self.interpreter.reset()
+        interpretation = self.interpreter.process_snapshot(snapshot)
+        snapshot.interpretation = interpretation
         
         return snapshot
     
@@ -241,7 +272,8 @@ class Pipeline:
 def run_pipeline(
     candles: List[Candle],
     symbol: str,
-    timeframe: str
+    timeframe: str,
+    htf_swings: Optional[List[SwingPoint]] = None
 ) -> MarketSnapshot:
     """Functional API for running the core pipeline.
     
@@ -249,12 +281,13 @@ def run_pipeline(
         candles: Input candle data
         symbol: Trading symbol
         timeframe: Timeframe string
+        htf_swings: Optional HTF swings for external classification
         
     Returns:
         MarketSnapshot with all detected elements
     """
     pipeline = Pipeline()
-    return pipeline.run(candles, symbol, timeframe)
+    return pipeline.run(candles, symbol, timeframe, htf_swings)
 
 
 __all__ = ["Pipeline", "run_pipeline"]

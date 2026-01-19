@@ -11,6 +11,7 @@
     <!-- Chart narrator CSS loaded from dashboard.html -->
     <!-- D3.js CDN -->
     <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="../../js/chart/trendline-patterns.js" defer></script>
     <script src="../../js/dashboard/market-analysis.js" defer></script>
 </head>
 
@@ -119,30 +120,148 @@
                         </svg>
                     </button>
                     <div class="dropdown-menu layers-menu" id="layersMenu">
-                        <!-- Core Engine Layers -->
-                        <div class="layers-header">🔧 Core Engine Layers</div>
-                        <label class="layer-toggle">
-                            <input type="checkbox" id="layer-core-swings">
-                            <span class="layer-icon">◉</span>
-                            <span>Core Swings</span>
-                        </label>
-                        <label class="layer-toggle">
-                            <input type="checkbox" id="layer-core-structure">
-                            <span class="layer-icon">⚡</span>
-                            <span>Core BOS/CHoCH</span>
-                        </label>
-                        <label class="layer-toggle">
-                            <input type="checkbox" id="layer-core-levels">
-                            <span class="layer-icon">━</span>
-                            <span>Protected Levels</span>
-                        </label>
-                        <label class="layer-toggle">
-                            <input type="checkbox" id="layer-core-moves">
-                            <span class="layer-icon">📈</span>
-                            <span>Moves</span>
-                        </label>
+                        <!-- Structure Layers (Core) -->
+                        <div class="layers-section">
+                            <div class="layers-header">📊 Structure</div>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-swings">
+                                <span class="layer-icon">◉</span>
+                                <span>Swing Points</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-structure">
+                                <span class="layer-icon">⚡</span>
+                                <span>BOS / CHoCH</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-levels">
+                                <span class="layer-icon">🛡️</span>
+                                <span>Protected Levels</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-zones" checked>
+                                <span class="layer-icon">▭</span>
+                                <span>Drawing Zones</span>
+                            </label>
+                        </div>
 
                         <div class="layers-divider"></div>
+
+                        <!-- Levels & Imbalances (Core) -->
+                        <div class="layers-section">
+                            <div class="layers-header">🧱 Levels & Imbalances</div>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-sr_zones">
+                                <span class="layer-icon">━</span>
+                                <span>S/R Zones</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-fvgs">
+                                <span class="layer-icon">▤</span>
+                                <span>Fair Value Gaps</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-liquidity">
+                                <span class="layer-icon">💰</span>
+                                <span>Liquidity Pools</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-core-sessions">
+                                <span class="layer-icon">🕐</span>
+                                <span>Sessions</span>
+                            </label>
+                        </div>
+
+                        <div class="layers-divider"></div>
+
+                        <!-- Candlestick Patterns (Price Action) -->
+                        <div class="layers-section">
+                            <div class="layers-header">🕯️ Candlestick Patterns</div>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-single">
+                                <span class="layer-icon">●</span>
+                                <span>Single Candle</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-twocandle">
+                                <span class="layer-icon">◐◑</span>
+                                <span>Two-Candle</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-threecandle">
+                                <span class="layer-icon">◐◑◐</span>
+                                <span>Three-Candle</span>
+                            </label>
+                        </div>
+
+                        <div class="layers-divider"></div>
+
+                        <!-- Chart Structures (Price Action) -->
+                        <div class="layers-section">
+                            <div class="layers-header">📈 Chart Structures</div>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-trendlines">
+                                <span class="layer-icon">╱</span>
+                                <span>Trendlines</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-channels">
+                                <span class="layer-icon">▱</span>
+                                <span>Channels</span>
+                            </label>
+                        </div>
+
+                        <div class="layers-divider"></div>
+
+                        <!-- Reversal Patterns (Price Action) -->
+                        <div class="layers-section">
+                            <div class="layers-header">🔄 Reversal Patterns</div>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-double">
+                                <span class="layer-icon">∩∪</span>
+                                <span>Double Top/Bottom</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-triple">
+                                <span class="layer-icon">∩∩∪</span>
+                                <span>Triple Top/Bottom</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-head_shoulders">
+                                <span class="layer-icon">◠◡◠</span>
+                                <span>Head & Shoulders</span>
+                            </label>
+                        </div>
+
+                        <div class="layers-divider"></div>
+
+                        <!-- Continuation Patterns (Price Action) -->
+                        <div class="layers-section">
+                            <div class="layers-header">📐 Continuation Patterns</div>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-flags">
+                                <span class="layer-icon">⚑</span>
+                                <span>Flags</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-pennants">
+                                <span class="layer-icon">▷</span>
+                                <span>Pennants</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-triangles">
+                                <span class="layer-icon">△</span>
+                                <span>Triangles</span>
+                            </label>
+                            <label class="layer-toggle">
+                                <input type="checkbox" id="layer-pa-rectangle">
+                                <span class="layer-icon">▭</span>
+                                <span>Rectangle/Range</span>
+                            </label>
+                        </div>
+
+                        <div class="layers-divider"></div>
+
 
                         <!-- Quick Actions -->
                         <div class="layers-actions">
@@ -824,7 +943,18 @@
         <!-- Core Engine (raw structure visualization) -->
         <link rel="stylesheet" href="/backend/chart/engines/core/frontend/core-engine.css?v=1.0">
         <script src="/backend/chart/engines/core/frontend/core-engine-api.js?v=1.0"></script>
-        <script src="/backend/chart/engines/core/frontend/core-engine.js?v=1.0"></script>
+        <script src="/backend/chart/engines/core/frontend/drawing-zones.js?v=1.0"></script>
+        <script src="/backend/chart/engines/core/frontend/core-engine.js?v=1.2"></script>
+
+        <!-- Price Action Engine -->
+        <link rel="stylesheet" href="/backend/chart/engines/price_action/frontend/price-action.css?v=1.0">
+        <script src="/backend/chart/engines/price_action/frontend/price-action-api.js?v=1.0"></script>
+        <script src="/backend/chart/engines/price_action/frontend/price-action-engine.js?v=1.0"></script>
+        <script src="/backend/chart/engines/price_action/frontend/single-candle-patterns.js?v=1.0"></script>
+        <script src="/backend/chart/engines/price_action/frontend/two-candle-patterns.js?v=1.0"></script>
+        <script src="/backend/chart/engines/price_action/frontend/three-candle-patterns.js?v=1.0"></script>
+        <script src="/backend/chart/engines/price_action/frontend/trendlines.js?v=1.3"></script>
+        <script src="/backend/chart/engines/price_action/frontend/chart-patterns.js?v=1.0"></script>
 
         <!-- Market Narrator script loaded from dashboard.html, not here -->
 

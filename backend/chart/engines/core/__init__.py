@@ -8,7 +8,7 @@ Structure:
 - schemas/: Data models (SwingPoint, StructureBreak, etc.)
 - detectors/: Fact detection (no interpretation)
 - pipeline/: Orchestration and data flow
-- universal_interpreter/: State machine and narrative
+- core_interpreter/: State machine and narrative
 
 Canonical Naming:
 - External/Internal (not macro/micro)
@@ -78,14 +78,6 @@ def detect_ranges(*args, **kwargs):
     return _get_detectors().detect_ranges(*args, **kwargs)
 
 
-def detect_supply_demand_zones(*args, **kwargs):
-    return _get_detectors().detect_supply_demand_zones(*args, **kwargs)
-
-
-def update_zone_status(*args, **kwargs):
-    return _get_detectors().update_zone_status(*args, **kwargs)
-
-
 # Lazy loading for pipeline
 def _get_pipeline():
     from backend.chart.engines.core import pipeline
@@ -101,10 +93,16 @@ class Pipeline:
         return _get_pipeline().Pipeline(*args, **kwargs)
 
 
-# Import universal_interpreter separately (complex dependencies)
+# Import core_interpreter separately (complex dependencies)
 def get_interpreter():
-    """Get the UniversalInterpreter class (lazy load)."""
-    from backend.chart.engines.core.universal_interpreter import UniversalInterpreter
+    """Get the CoreInterpreter class (lazy load)."""
+    from backend.chart.engines.core.core_interpreter import CoreInterpreter
+    return CoreInterpreter
+
+
+def get_base_interpreter():
+    """Get the base UniversalInterpreter class (lazy load)."""
+    from backend.chart.engines.core.core_interpreter import UniversalInterpreter
     return UniversalInterpreter
 
 
@@ -123,10 +121,9 @@ __all__ = [
     "detect_swings", "score_swings", "classify_swings",
     "detect_structure_events", "detect_legs", "track_levels",
     "analyze_liquidity", "detect_fvgs", "detect_ranges",
-    "detect_supply_demand_zones", "update_zone_status",
     # Pipeline (lazy loaded)
     "Pipeline", "run_pipeline",
     # Interpreter (lazy)
-    "get_interpreter",
+    "get_interpreter", "get_base_interpreter",
 ]
 

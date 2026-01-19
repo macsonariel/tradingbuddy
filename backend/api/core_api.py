@@ -6,21 +6,29 @@ Provides:
 
 Note: Analysis uses viewport_candles × 2 for lookback to ensure consistent
 results based on what the user sees on their chart.
+
+HTF External Classification:
+- For 4H timeframe, Daily swing points define external swings
+- External swings on LTF are those that match swing points on HTF
 """
 from fastapi import APIRouter, Query, HTTPException
-from typing import Dict, Any
+from typing import Dict, Any, List, Optional
 from dataclasses import asdict
 
 from backend.chart.data.chart_data_fetcher import async_fetch_and_convert as fetch_and_convert
 from backend.chart.engines.core import run_pipeline
 from backend.chart.engines.core.analyzers import analyze_market
+from backend.chart.engines.core.detectors.htf_swing_classifier import (
+    get_htf_for_timeframe, fetch_htf_swings
+)
+from backend.chart.rendering import RenderOrchestrator
 
 router = APIRouter()
 
 
 def snapshot_to_dict(snapshot) -> Dict[str, Any]:
     """Convert MarketSnapshot to JSON-serializable dict."""
-    return {
+    result = {
         "symbol": snapshot.symbol,
         "timeframe": snapshot.timeframe,
         "timestamp": snapshot.timestamp,
@@ -37,7 +45,47 @@ def snapshot_to_dict(snapshot) -> Dict[str, Any]:
         "liquidity_pools": [asdict(lp) for lp in snapshot.liquidity_pools],
         "recent_sweeps": [asdict(sw) for sw in snapshot.recent_sweeps],
         "fair_value_gaps": [asdict(fvg) for fvg in snapshot.fair_value_gaps],
+        "drawing_zones": [z.to_dict() for z in snapshot.drawing_zones] if snapshot.drawing_zones else [],
+        "moves": [asdict(m) for m in snapshot.moves] if snapshot.moves else [],
     }
+    
+    # Add direction analysis if available
+    if snapshot.direction_analysis:
+        result["direction_analysis"] = snapshot.direction_analysis.to_dict()
+    
+    # Add range position if available
+    if snapshot.range_position:
+        result["range_position"] = snapshot.range_position.to_dict()
+    
+    # Add S/R analysis if available
+    if snapshot.sr_analysis:
+        result["sr_analysis"] = {
+            "support_zones": [asdict(z) for z in snapshot.sr_analysis.support_zones],
+            "resistance_zones": [asdict(z) for z in snapshot.sr_analysis.resistance_zones],
+            "all_zones": [asdict(z) for z in snapshot.sr_analysis.all_zones],
+            "nearest_support": asdict(snapshot.sr_analysis.nearest_support) if snapshot.sr_analysis.nearest_support else None,
+            "nearest_resistance": asdict(snapshot.sr_analysis.nearest_resistance) if snapshot.sr_analysis.nearest_resistance else None,
+            "support_count": snapshot.sr_analysis.support_count,
+            "resistance_count": snapshot.sr_analysis.resistance_count,
+        }
+    
+    # Add recent events if available
+    if snapshot.recent_events:
+        result["recent_events"] = [e.to_dict() for e in snapshot.recent_events]
+    
+    # Add actionable context if available
+    if snapshot.actionable:
+        result["actionable"] = snapshot.actionable.to_dict()
+    
+    # Add market analysis if available
+    if snapshot.analysis:
+        result["analysis"] = snapshot.analysis.to_dict()
+    
+    # Add interpreter result if available
+    if snapshot.interpretation:
+        result["interpretation"] = snapshot.interpretation
+    
+    return result
 
 
 def _get_htf_direction_swings(swings) -> dict:
@@ -235,7 +283,14 @@ async def analyze_core(
         if not candles:
             raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
         
-        snapshot = run_pipeline(candles, symbol, timeframe)
+        # Fetch HTF swings for external classification
+        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
+        
+        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
+        
+        # Add HTF info to meta
+        htf = get_htf_for_timeframe(timeframe)
+        external_count = sum(1 for s in snapshot.swings if s.degree == "external")
         
         return {
             "success": True,
@@ -243,6 +298,9 @@ async def analyze_core(
             "meta": {
                 "candle_count": len(candles),
                 "current_price": candles[-1].close if candles else 0,
+                "htf_timeframe": htf,
+                "htf_swings_count": len(htf_swings) if htf_swings else 0,
+                "external_swings_count": external_count,
             }
         }
         
@@ -293,8 +351,11 @@ async def core_analysis(
         if not candles:
             raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
         
-        # Run core pipeline
-        snapshot = run_pipeline(candles, symbol, timeframe)
+        # Fetch HTF swings for external classification
+        htf_swings = await fetch_htf_swings(symbol, timeframe, actual_periods)
+        
+        # Run core pipeline with HTF swings
+        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
         
         # Run core 8-section analysis
         analysis = analyze_market(snapshot)
@@ -457,8 +518,11 @@ async def core_summary(
         if not candles:
             raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
         
-        # Run core pipeline
-        snapshot = run_pipeline(candles, symbol, timeframe)
+        # Fetch HTF swings for external classification
+        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
+        
+        # Run core pipeline with HTF swings
+        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
         
         # Run analysis
         analysis = analyze_market(snapshot)
@@ -501,12 +565,12 @@ async def core_summary(
         if snapshot.sr_analysis:
             sr_data = {
                 "support": [
-                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count}
-                    for z in snapshot.sr_analysis.support_zones[:5]
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count, "timestamp": z.timestamp, "break_count": z.break_count}
+                    for z in snapshot.sr_analysis.support_zones[:5] if not z.invalidated
                 ],
                 "resistance": [
-                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count}
-                    for z in snapshot.sr_analysis.resistance_zones[:5]
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count, "timestamp": z.timestamp, "break_count": z.break_count}
+                    for z in snapshot.sr_analysis.resistance_zones[:5] if not z.invalidated
                 ],
                 "nearest_support": snapshot.sr_analysis.nearest_support.midpoint if snapshot.sr_analysis.nearest_support else None,
                 "nearest_resistance": snapshot.sr_analysis.nearest_resistance.midpoint if snapshot.sr_analysis.nearest_resistance else None
@@ -583,5 +647,173 @@ async def core_summary(
         raise HTTPException(
             status_code=500,
             detail=f"Error in core summary: {str(e)}"
+        )
+
+
+@router.get("/api/core/render")
+async def core_render(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    timeframe: str = Query("1h", description="Chart timeframe"),
+    periods: int = Query(300, description="Number of candles"),
+    zone_index: int = Query(0, description="Zone index to display (0 = most recent, -1 = live zone)"),
+    show_all_zones: bool = Query(False, description="Show all zones instead of filtering"),
+):
+    """
+    Zone-Filtered Rendering Data.
+    
+    Returns drawing data filtered to only show elements within the active zone.
+    This is the primary endpoint for the chart renderer.
+    
+    The RenderOrchestrator filters all drawings (swings, FVGs, structure events,
+    liquidity, etc.) to only show within the selected zone's boundaries.
+    
+    Args:
+        zone_index: Which zone to show (0 = most recent, 1 = previous, etc.)
+        show_all_zones: If True, show all zones without filtering
+    """
+    try:
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+        
+        if not candles:
+            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
+        
+        # Fetch HTF swings for external classification
+        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
+        
+        # Run core pipeline
+        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
+        
+        # Create render orchestrator and set zones
+        orchestrator = RenderOrchestrator()
+        
+        # Debug: Check drawing zones from snapshot
+        print(f"[RenderAPI] snapshot.drawing_zones count: {len(snapshot.drawing_zones) if snapshot.drawing_zones else 0}")
+        if snapshot.drawing_zones:
+            print(f"[RenderAPI] First zone: {snapshot.drawing_zones[0]}")
+        
+        # Use the zones from the snapshot
+        if snapshot.drawing_zones:
+            from backend.chart.rendering import DrawingZone, ZoneDirection
+            zones = []
+            for z in snapshot.drawing_zones:
+                if hasattr(z, 'to_dict'):
+                    # Already a DrawingZone object
+                    zones.append(z)
+                else:
+                    # Convert from dict
+                    zones.append(DrawingZone(
+                        id=z.get('id', ''),
+                        direction=ZoneDirection(z.get('direction', 'bullish')),
+                        start_timestamp=z.get('start_timestamp', 0),
+                        start_price=z.get('start_price', 0),
+                        start_index=z.get('start_index', 0),
+                        start_swing_id=z.get('start_swing_id', ''),
+                        start_kind=z.get('start_kind', ''),
+                        end_timestamp=z.get('end_timestamp', 0),
+                        end_price=z.get('end_price', 0),
+                        end_index=z.get('end_index', 0),
+                        end_swing_id=z.get('end_swing_id', ''),
+                        end_kind=z.get('end_kind', ''),
+                        zone_high=z.get('zone_high', 0),
+                        zone_low=z.get('zone_low', 0),
+                        zone_high_index=z.get('zone_high_index', 0),
+                        zone_low_index=z.get('zone_low_index', 0),
+                        candle_count=z.get('candle_count', 0),
+                        swing_count=z.get('swing_count', 0),
+                    ))
+            orchestrator.set_zones(zones)
+        
+        # Handle live zone (zone_index = -1)
+        # Live zone = from end of prev_zone to current candle
+        is_live_zone = zone_index == -1
+        
+        if is_live_zone and orchestrator.zones:
+            # Create synthetic live zone from end of prev_zone to last candle
+            prev_zone = orchestrator.zones[0]  # Most recent completed zone
+            last_candle_index = len(candles) - 1
+            last_candle = candles[-1] if candles else None
+            
+            # Create a synthetic DrawingZone for the live zone
+            live_zone = DrawingZone(
+                id="live_zone",
+                direction=ZoneDirection.BULLISH if prev_zone.end_kind == "low" else ZoneDirection.BEARISH,
+                start_timestamp=prev_zone.end_timestamp,
+                start_price=prev_zone.end_price,
+                start_index=prev_zone.end_index,
+                start_swing_id=prev_zone.end_swing_id,
+                start_kind=prev_zone.end_kind,
+                end_timestamp=last_candle.timestamp if last_candle else 0,
+                end_price=last_candle.close if last_candle else 0,
+                end_index=last_candle_index,
+                end_swing_id="current",
+                end_kind="current",
+                zone_high=max(c.high for c in candles[prev_zone.end_index:]) if prev_zone.end_index < len(candles) else 0,
+                zone_low=min(c.low for c in candles[prev_zone.end_index:]) if prev_zone.end_index < len(candles) else 0,
+                candle_count=last_candle_index - prev_zone.end_index + 1,
+                swing_count=0,
+            )
+            
+            # Set the live zone as active (temporarily add it)
+            orchestrator.set_live_zone(live_zone)
+            print(f"[RenderAPI] Live zone: index {prev_zone.end_index} → {last_candle_index} ({live_zone.candle_count} candles)")
+        elif is_live_zone:
+            # No completed zones, show all data
+            orchestrator.show_all_zones = True
+        else:
+            # Set active zone and filtering mode
+            orchestrator.set_active_zone(zone_index)
+            orchestrator.show_all_zones = show_all_zones
+        
+        # Get filtered data
+        filtered_data = orchestrator.filter_snapshot(snapshot)
+        
+        # Add S/R zones (not filtered by zone)
+        if snapshot.sr_analysis:
+            filtered_data["sr_zones"] = {
+                "support": [
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count, "timestamp": z.timestamp, "break_count": z.break_count}
+                    for z in snapshot.sr_analysis.support_zones[:5] if not z.invalidated
+                ],
+                "resistance": [
+                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count, "timestamp": z.timestamp, "break_count": z.break_count}
+                    for z in snapshot.sr_analysis.resistance_zones[:5] if not z.invalidated
+                ],
+                "nearest_support": snapshot.sr_analysis.nearest_support.midpoint if snapshot.sr_analysis.nearest_support else None,
+                "nearest_resistance": snapshot.sr_analysis.nearest_resistance.midpoint if snapshot.sr_analysis.nearest_resistance else None
+            }
+        
+        # Add zone navigation info with proper naming
+        zone_info = orchestrator.get_zone_info(candles)
+        actual_zone_index = zone_index if not is_live_zone else -1
+        filtered_data["zone_nav"] = {
+            "current_index": actual_zone_index,
+            "current_name": "live" if is_live_zone else orchestrator.get_zone_name(zone_index),
+            "total_zones": len(orchestrator.zones),
+            "has_older": True,  # Can always go to prev from live
+            "has_newer": not is_live_zone and zone_index > 0,
+            "is_live": is_live_zone,
+        }
+        filtered_data["zone_info"] = zone_info
+        print(f"[RenderAPI] zone_nav: {filtered_data['zone_nav']}")
+        
+        # Add zone summary for UI
+        filtered_data["zone_summary"] = orchestrator.get_zone_summary()
+        
+        return {
+            "success": True,
+            "data": filtered_data,
+            "meta": {
+                "candle_count": len(candles),
+                "zone_index": zone_index,
+                "show_all_zones": show_all_zones,
+            }
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error in core render: {str(e)}"
         )
 

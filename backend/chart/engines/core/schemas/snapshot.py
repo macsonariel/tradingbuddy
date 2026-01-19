@@ -1,11 +1,11 @@
 """Snapshot - Complete market analysis snapshot."""
 from dataclasses import dataclass, field
-from typing import List, Optional, Any, TYPE_CHECKING
+from typing import List, Optional, Any, Dict, TYPE_CHECKING
 
 from .swing import SwingPoint
 from .structure import StructureBreak, CharacterChange
 from .leg import Leg
-from .state import StructuralState
+from .move import Move
 from .liquidity import LiquidityPool, LiquiditySweep, FairValueGap
 from .range import PriceRange, ProtectedLevel
 from .direction import DirectionAnalysis
@@ -15,6 +15,7 @@ from .sr_zone import SRZone, SRAnalysis
 if TYPE_CHECKING:
     from .events import RecentEvent
     from .actionable import ActionableContext
+    from backend.chart.rendering import DrawingZone
 
 
 @dataclass
@@ -54,8 +55,10 @@ class MarketSnapshot:
     # Imbalances
     fair_value_gaps: List[FairValueGap] = field(default_factory=list)
     
-    # Current state
-    structural_state: Optional[StructuralState] = None
+    # Moves (directional segments)
+    moves: List[Move] = field(default_factory=list)
+    
+    # Current bias
     bias: str = "neutral"       # "bullish", "bearish", "neutral"
     
     # NEW: Direction analysis from alternating swings
@@ -67,6 +70,9 @@ class MarketSnapshot:
     # NEW: S/R Zone analysis
     sr_analysis: Optional[SRAnalysis] = None
     
+    # NEW: Drawing zones (zones between external swings)
+    drawing_zones: List = field(default_factory=list)  # List[DrawingZone]
+    
     # Recent events - "What just happened?"
     recent_events: List = field(default_factory=list)  # List[RecentEvent]
     
@@ -75,6 +81,9 @@ class MarketSnapshot:
     
     # Market analysis - consolidated Q1-Q9 answers
     analysis: Optional[Any] = None  # MarketAnalysis
+    
+    # Interpreter result - state/bias/phase/confidence
+    interpretation: Optional[Dict[str, Any]] = None
     
     @property
     def has_bullish_bias(self) -> bool:
@@ -135,5 +144,18 @@ class MarketSnapshot:
         if self.sr_analysis:
             return self.sr_analysis.all_zones
         return []
+    
+    @property
+    def active_move(self) -> Optional[Move]:
+        """Get the current active move."""
+        active_moves = [m for m in self.moves if m.is_active]
+        return active_moves[-1] if active_moves else None
+    
+    @property
+    def move_direction(self) -> str:
+        """Get current move direction."""
+        if self.active_move:
+            return self.active_move.direction
+        return "neutral"
 
 

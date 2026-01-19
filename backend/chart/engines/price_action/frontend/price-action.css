@@ -1,0 +1,92 @@
+/**
+ * Price Action Engine Styles
+ */
+
+/* Pattern markers */
+.price-action-pattern {
+    transition: opacity 0.2s ease;
+}
+
+.price-action-pattern:hover {
+    opacity: 0.8;
+}
+
+.price-action-pattern circle {
+    transition: all 0.2s ease;
+}
+
+.price-action-pattern:hover circle {
+    filter: brightness(1.2);
+}
+
+/* Pattern labels */
+.pa-label {
+    pointer-events: none;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+/* Multi-candle pattern markers */
+.price-action-multi {
+    opacity: 0.8;
+    transition: opacity 0.2s ease;
+}
+
+.price-action-multi:hover {
+    opacity: 1;
+}
+
+/* Tooltip */
+.pa-tooltip {
+    animation: fadeIn 0.15s ease-out;
+}
+
+@keyframes fadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(-5px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+/* Pattern type specific styles */
+.pa-hammer circle,
+.pa-inverted_hammer circle {
+    stroke-width: 2;
+}
+
+.pa-doji circle {
+    stroke-dasharray: 3, 2;
+}
+
+.pa-shooting_star circle,
+.pa-hanging_man circle {
+    stroke-width: 2;
+}
+
+.pa-marubozu_bullish circle,
+.pa-marubozu_bearish circle {
+    fill-opacity: 0.4;
+}
+
+/* Layer visibility */
+.price-action-layer.hidden {
+    display: none;
+}
+
+/* S/R indicator */
+.price-action-pattern .sr-indicator {
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.6;
+    }
+}
+

@@ -57,39 +57,14 @@ const ConsolePrint = (function () {
             console.log(`   Current Price: ${data.current_price?.toLocaleString() || 'N/A'}`);
             console.log(`   Bias:          ${data.bias?.toUpperCase() || 'NEUTRAL'}`);
 
-            // Structural Box
-            console.log('%c\n📦 STRUCTURAL BOX', 'font-weight: bold; color: #f59e0b');
-            if (data.external_high) {
-                console.log(`   External High: ${data.external_high.price?.toLocaleString()}`);
-            } else {
-                console.log('   External High: Not detected');
-            }
-            if (data.external_low) {
-                console.log(`   External Low:  ${data.external_low.price?.toLocaleString()}`);
-            } else {
-                console.log('   External Low:  Not detected');
-            }
-
             // Swings - DETAILED
             console.log('%c\n🔄 SWINGS', 'font-weight: bold; color: #8b5cf6');
             const allSwings = data.swings || [];
-            const extSwings = allSwings.filter(s => s.degree === 'external');
-            const intSwings = allSwings.filter(s => s.degree === 'internal');
             const highSwings = allSwings.filter(s => s.kind === 'high');
             const lowSwings = allSwings.filter(s => s.kind === 'low');
 
             console.log(`   Total: ${allSwings.length}`);
             console.log(`   ⬆️ Highs: ${highSwings.length} | ⬇️ Lows: ${lowSwings.length}`);
-            console.log(`   External: ${extSwings.length} | Internal: ${intSwings.length}`);
-
-            if (extSwings.length > 0) {
-                console.log('\n   🔥 External Swings (Key Structure):');
-                extSwings.forEach(s => {
-                    const type = s.kind === 'high' ? '⬆️ High' : '⬇️ Low';
-                    const label = s.label ? ` [${s.label}]` : '';
-                    console.log(`      ${type} @ ${s.price?.toFixed(2)}${label}`);
-                });
-            }
 
             // Structure Events - DETAILED WITH LISTS
             console.log('%c\n📐 STRUCTURE EVENTS', 'font-weight: bold; color: #ef4444');
@@ -201,7 +176,7 @@ const ConsolePrint = (function () {
             // Summary - ACTIVE
             console.log('%c\n📋 ACTIVE CORE SUMMARY', 'font-weight: bold; color: #22c55e');
             const summaryItems = [];
-            if (extSwings.length > 0) summaryItems.push(`🔄 ${extSwings.length} external swings`);
+            if (allSwings.length > 0) summaryItems.push(`🔄 ${allSwings.length} swings`);
             if (sbBullish.length > 0) summaryItems.push(`🟢 ${sbBullish.length} bullish BOS`);
             if (sbBearish.length > 0) summaryItems.push(`🔴 ${sbBearish.length} bearish BOS`);
             if (unfilledFvgs.length > 0) summaryItems.push(`📊 ${unfilledFvgs.length} unfilled FVGs`);
@@ -267,25 +242,9 @@ const ConsolePrint = (function () {
             const allSwings = data.swings || [];
             const highs = allSwings.filter(s => s.kind === 'high');
             const lows = allSwings.filter(s => s.kind === 'low');
-            const ext = allSwings.filter(s => s.degree === 'external');
-            const int = allSwings.filter(s => s.degree === 'internal');
 
             console.log(`   Total: ${allSwings.length}`);
             console.log(`   ⬆️ Highs: ${highs.length} | ⬇️ Lows: ${lows.length}`);
-            console.log(`   External: ${ext.length} | Internal: ${int.length}`);
-
-            if (ext.length > 0) {
-                console.log('\n   🔥 External Swings (Key Structure):');
-                ext.forEach(s => {
-                    const type = s.kind === 'high' ? '⬆️ High' : '⬇️ Low';
-                    const label = s.label ? ` [${s.label}]` : '';
-                    console.log(`      ${type} @ ${s.price?.toFixed(2)}${label}`);
-                });
-            }
-
-            if (int.length > 0) {
-                console.log(`\n   📜 Internal Swings: ${int.length} (within structure)`);
-            }
 
             // Structure Breaks - DETAILED WITH LISTS
             console.log('%c\n⚡ STRUCTURE BREAKS', 'font-weight: bold; color: #ef4444');
@@ -1141,7 +1100,7 @@ const ConsolePrint = (function () {
             console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #f59e0b');
             console.log('%c│ CORE DATA SUMMARY                                           │', 'color: #f59e0b; font-weight: bold');
             console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #f59e0b');
-            console.log(`  Swings:          ${core.swing_count} total (${core.external_swings} external, ${core.internal_swings} internal)`);
+            console.log(`  Swings:          ${core.swing_count} total`);
             console.log(`  Breaks:          ${core.structure_breaks} structure breaks, ${core.character_changes} character changes`);
             console.log(`  Legs:            ${core.legs}`);
             console.log(`  Protected:       ${core.protected_levels} levels`);
@@ -1154,16 +1113,16 @@ const ConsolePrint = (function () {
             if (htfDir && htfDir.swings && htfDir.swings.length > 0) {
                 const dirColor = htfDir.direction === 'bullish' ? '#00ff00' : htfDir.direction === 'bearish' ? '#ff0000' : '#888';
                 console.log('\n%c┌─────────────────────────────────────────────────────────────┐', 'color: #22c55e');
-                console.log('%c│ HTF DIRECTION (External/Structural Swings)                  │', 'color: #22c55e; font-weight: bold');
+                console.log('%c│ HTF DIRECTION (Structural Swings)                           │', 'color: #22c55e; font-weight: bold');
                 console.log('%c└─────────────────────────────────────────────────────────────┘', 'color: #22c55e');
                 console.log(`  %cHTF Direction: ${htfDir.direction.toUpperCase()}`, `color: ${dirColor}; font-weight: bold`);
-                console.log(`  External swings: ${htfDir.external_count} / ${htfDir.total_swings} total`);
+                console.log(`  Swings: ${htfDir.total_swings} total`);
                 htfDir.swings.forEach((s, i) => {
                     const arrow = s.kind === 'high' ? '▲' : '▼';
                     const color = s.label.includes('H') && s.kind === 'low' ? '#00ff00' :
                         s.label.includes('L') && s.kind === 'high' ? '#ff0000' :
                             s.kind === 'high' ? '#00aaff' : '#ffaa00';
-                    console.log(`    %c${i + 1}. ${arrow} ${s.label.padEnd(2)} @ ${s.price.toLocaleString()} %c(external, idx: ${s.index})`, `color: ${color}; font-weight: bold`, 'color: #888');
+                    console.log(`    %c${i + 1}. ${arrow} ${s.label.padEnd(2)} @ ${s.price.toLocaleString()} %c(idx: ${s.index})`, `color: ${color}; font-weight: bold`, 'color: #888');
                 });
             }
 
@@ -1180,7 +1139,7 @@ const ConsolePrint = (function () {
                     const color = s.label.includes('H') && s.kind === 'low' ? '#00ff00' :
                         s.label.includes('L') && s.kind === 'high' ? '#ff0000' :
                             s.kind === 'high' ? '#00aaff' : '#ffaa00';
-                    console.log(`    %c${i + 1}. ${arrow} ${s.label.padEnd(2)} @ ${s.price.toLocaleString()} %c(${s.degree}, idx: ${s.index})`, `color: ${color}; font-weight: bold`, 'color: #888');
+                    console.log(`    %c${i + 1}. ${arrow} ${s.label.padEnd(2)} @ ${s.price.toLocaleString()} %c(idx: ${s.index})`, `color: ${color}; font-weight: bold`, 'color: #888');
                 });
             }
 

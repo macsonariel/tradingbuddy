@@ -44,6 +44,10 @@ class StructureEvent:
     broken_swing_ids: List[str] = field(default_factory=list)
     broken_swing_prices: List[float] = field(default_factory=list)
     
+    # Primary broken swing location (for label positioning)
+    broken_swing_timestamp: int = 0
+    broken_swing_index: int = 0
+    
     # Backward compatibility (deprecated, use breaking_swing_*)
     level: float = 0.0                # Price level that was tested
     break_price: float = 0.0          # Actual break price

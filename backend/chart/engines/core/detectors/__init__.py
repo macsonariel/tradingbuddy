@@ -18,13 +18,9 @@ from .leg_detector import LegDetector, detect_legs
 from .level_tracker import LevelTracker, track_levels
 from .fvg_detector import FVGDetector, detect_fvgs
 from .range_detector import RangeDetector, detect_ranges
-from .zone_detector import (
-    SupplyDemandDetector, detect_supply_demand_zones,
-    update_zone_status, ZoneDetectorConfig
-)
-from .pattern_detector import (
-    CandlestickPatternDetector, detect_patterns, PatternDetectorConfig
-)
+from .time_levels_detector import TimeLevelsDetector, detect_time_levels
+
+# Note: zone_detector and pattern_detector were moved to backend/chart/_other/
 
 
 # Lazy loading for liquidity_detector to avoid circular imports
@@ -112,11 +108,8 @@ __all__ = [
     "FVGDetector", "detect_fvgs",
     # Ranges
     "RangeDetector", "detect_ranges",
-    # Supply/Demand Zones
-    "SupplyDemandDetector", "detect_supply_demand_zones",
-    "update_zone_status", "ZoneDetectorConfig",
-    # Candlestick Patterns
-    "CandlestickPatternDetector", "detect_patterns", "PatternDetectorConfig",
+    # Time-based levels
+    "TimeLevelsDetector", "detect_time_levels",
 ]
 
 

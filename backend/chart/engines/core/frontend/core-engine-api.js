@@ -51,10 +51,36 @@ const CoreEngineAPI = (function () {
         }
     }
 
+    /**
+     * Get zone-filtered render data
+     * @param {string} symbol - Trading symbol
+     * @param {string} timeframe - Chart timeframe
+     * @param {number} periods - Number of candles
+     * @param {number} zoneIndex - Zone index to display (0 = most recent)
+     * @param {boolean} showAllZones - Show all zones without filtering
+     * @returns {Promise<Object>} - Filtered render data
+     */
+    async function getRender(symbol, timeframe, periods = 300, zoneIndex = 0, showAllZones = false) {
+        const url = `${API_BASE}/render?symbol=${symbol}&timeframe=${timeframe}&periods=${periods}&zone_index=${zoneIndex}&show_all_zones=${showAllZones}`;
+
+        try {
+            const response = await fetch(url);
+            if (!response.ok) {
+                throw new Error(`Core API error: ${response.status}`);
+            }
+            const result = await response.json();
+            return result.data || result;
+        } catch (error) {
+            console.error('Core API render error:', error);
+            throw error;
+        }
+    }
+
     // Public API
     return {
         getAnalysis,
-        getSummary
+        getSummary,
+        getRender
     };
 })();
 

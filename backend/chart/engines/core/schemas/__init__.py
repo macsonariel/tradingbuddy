@@ -34,8 +34,10 @@ from .range import (
 from .zone import (
     SupplyDemandZone, ZoneType, ZoneStatus
 )
+from .sr_zone import SRZone
 from .candle import Candle
 from .snapshot import MarketSnapshot
+from .move import Move
 from .events import RecentEvent, EventType
 from .actionable import ActionableLevel, ActionableContext
 from .analysis import MarketAnalysis
@@ -56,8 +58,10 @@ __all__ = [
     "PriceRange", "ProtectedLevel",
     # Zones
     "SupplyDemandZone", "ZoneType", "ZoneStatus",
+    # S/R Zones
+    "SRZone",
     # Base
-    "Candle", "MarketSnapshot",
+    "Candle", "MarketSnapshot", "Move",
     # Events
     "RecentEvent", "EventType",
     # Actionable

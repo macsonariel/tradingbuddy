@@ -73,9 +73,6 @@ class SwingClassifier:
                     label = "HL" if swing.price > last_low.price else "LL"
                 last_low = swing
             
-            # Determine degree: HL and LH default to internal, HH and LL to external
-            degree = "internal" if label in ("HL", "LH") else "external"
-            
             # Create new swing with label (keep all other fields as-is)
             labeled.append(SwingPoint(
                 id=swing.id,
@@ -84,9 +81,8 @@ class SwingClassifier:
                 price=swing.price,
                 kind=swing.kind,
                 label=label,
-                degree=degree,  # HL/LH = internal, HH/LL = external
+                degree=swing.degree,  # Preserve original degree
                 was_demoted=swing.was_demoted,
-                archived=swing.archived,
                 strength=swing.strength,
                 valid=swing.valid,
                 timeframe=swing.timeframe

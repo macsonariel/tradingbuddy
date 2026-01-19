@@ -73,10 +73,8 @@ const EnginePanel = {
             if (data.swing_structure.length > 0) {
                 // Build swing chain display
                 const chain = data.swing_structure.map(s => {
-                    const isExternal = s.degree === 'external';
                     const baseClass = s.type === 'H' ? 'swing-high' : 'swing-low';
-                    const degreeClass = isExternal ? 'external' : 'internal';
-                    return `<span class="swing-point ${baseClass} ${degreeClass}" title="${s.price.toLocaleString()}">${s.type}</span>`;
+                    return `<span class="swing-point ${baseClass}" title="${s.price.toLocaleString()}">${s.type}</span>`;
                 }).join('<span class="swing-arrow">→</span>');
                 swingChainEl.innerHTML = chain;
             } else {

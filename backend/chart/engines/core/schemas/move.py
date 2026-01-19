@@ -24,7 +24,7 @@ class Move:
     external_high_id: Optional[str] = None
     external_high_price: float = 0.0
     external_low_id: Optional[str] = None
-    external_low_price: float = float('inf')
+    external_low_price: float = 0.0  # Changed from inf - 0 means not set
     
     # Protected references - most recent internal structure (for CHoCH detection)
     # In bullish: protected_low = most recent HL (pullback low) that led to HH
@@ -32,7 +32,7 @@ class Move:
     protected_high_id: Optional[str] = None
     protected_high_price: float = 0.0
     protected_low_id: Optional[str] = None
-    protected_low_price: float = float('inf')
+    protected_low_price: float = 0.0  # Changed from inf - 0 means not set
     
     # Candidate protected levels - awaiting confirmation by next swing
     # HL becomes protected only after HH confirms it (bullish)
@@ -40,7 +40,7 @@ class Move:
     candidate_protected_high_id: Optional[str] = None
     candidate_protected_high_price: float = 0.0
     candidate_protected_low_id: Optional[str] = None
-    candidate_protected_low_price: float = float('inf')
+    candidate_protected_low_price: float = 0.0  # Changed from inf - 0 means not set
     
     # Primary CHoCH tracking
     primary_choch_id: Optional[str] = None

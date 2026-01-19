@@ -79,6 +79,22 @@ try:
 except ImportError as e:
     print(f"Warning: Could not import narrative_api: {e}")
 
+# Include Price Action API router
+try:
+    from backend.api import price_action_api
+    app.include_router(price_action_api.router)
+    print("Price Action API router loaded successfully")
+except ImportError as e:
+    print(f"Warning: Could not import price_action_api: {e}")
+
+# Include Indicators API router
+try:
+    from backend.api import indicators_api
+    app.include_router(indicators_api.router)
+    print("Indicators API router loaded successfully")
+except ImportError as e:
+    print(f"Warning: Could not import indicators_api: {e}")
+
 
 
 

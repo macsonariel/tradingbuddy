@@ -18,6 +18,13 @@ from datetime import datetime
 import os
 import asyncio
 
+# Load environment variables from .env file
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass  # dotenv not installed, use system env vars
+
 # Lazy import for Candle to avoid circular imports
 if TYPE_CHECKING:
     from backend.chart.engines.core.schemas.candle import Candle
@@ -38,32 +45,167 @@ except ImportError:
     REQUESTS_AVAILABLE = False
     requests = None
 
+# Try to import polygon client for Massive.com/Polygon.io forex data
+try:
+    from polygon import RESTClient as PolygonClient
+    POLYGON_AVAILABLE = True
+except ImportError:
+    POLYGON_AVAILABLE = False
+    PolygonClient = None
+
+# =============================================================================
+# CACHING INFRASTRUCTURE
+# =============================================================================
+
+# In-memory cache for API responses
+# Structure: {cache_key: {"data": [...], "timestamp": datetime, "ttl": seconds}}
+_data_cache: Dict[str, Dict] = {}
+
+# Pending requests for deduplication (prevents duplicate concurrent requests)
+_pending_requests: Dict[str, asyncio.Future] = {}
+
+# Default TTL values (in seconds)
+CACHE_TTL_REALTIME = 30      # 30s for real-time data (1m, 5m timeframes)
+CACHE_TTL_STANDARD = 120     # 2min for standard timeframes (15m, 1h)
+CACHE_TTL_HISTORICAL = 300   # 5min for historical data (4h, 1d, 1w)
+
+
+def _get_cache_key(symbol: str, timeframe: str, lookback: int) -> str:
+    """Generate cache key for a request."""
+    return f"{symbol.upper()}_{timeframe}_{lookback}"
+
+
+def _get_ttl_for_timeframe(timeframe: str) -> int:
+    """Get appropriate TTL based on timeframe."""
+    if timeframe in ("1m", "5m"):
+        return CACHE_TTL_REALTIME
+    elif timeframe in ("15m", "1h"):
+        return CACHE_TTL_STANDARD
+    else:
+        return CACHE_TTL_HISTORICAL
+
+
+def _get_from_cache(cache_key: str) -> Optional[List[Dict]]:
+    """Get data from cache if valid (not expired)."""
+    if cache_key not in _data_cache:
+        return None
+    
+    cached = _data_cache[cache_key]
+    elapsed = (datetime.now() - cached["timestamp"]).total_seconds()
+    
+    if elapsed > cached["ttl"]:
+        # Cache expired, remove it
+        del _data_cache[cache_key]
+        return None
+    
+    return cached["data"]
+
+
+def _set_cache(cache_key: str, data: List[Dict], ttl: int) -> None:
+    """Store data in cache with TTL."""
+    _data_cache[cache_key] = {
+        "data": data,
+        "timestamp": datetime.now(),
+        "ttl": ttl
+    }
+
+
+def clear_cache(symbol: Optional[str] = None) -> int:
+    """Clear cache entries. If symbol provided, only clear that symbol's entries.
+    
+    Returns number of entries cleared.
+    """
+    global _data_cache
+    
+    if symbol is None:
+        count = len(_data_cache)
+        _data_cache = {}
+        return count
+    
+    symbol_upper = symbol.upper()
+    keys_to_delete = [k for k in _data_cache if k.startswith(symbol_upper + "_")]
+    for key in keys_to_delete:
+        del _data_cache[key]
+    return len(keys_to_delete)
+
+
 async def fetch_ohlcv_data(
     symbol: str,
     timeframe: str = "1h",
     lookback: int = 100,
-    source: Optional[str] = None
+    source: Optional[str] = None,
+    use_cache: bool = True
 ) -> List[Dict]:
     """
     Fetch OHLCV data from market data provider (real-time when possible)
     
     Args:
-        symbol: Trading symbol (e.g., BTCUSD, BTCUSDT, XAUUSD, EURUSD)
+        symbol: Trading symbol (e.g., BTCUSD, BTCUSDT, XAUUSD, EURUSD, GBPUSD)
         timeframe: Chart timeframe (1m, 5m, 15m, 1h, 4h, 1d)
         lookback: Number of candles to fetch
-        source: Data source ('binance', 'yahoo', 'dummy')
+        source: Data source ('binance', 'yahoo', 'massive') - auto-detected for forex
+        use_cache: Whether to use cached data if available (default: True)
     
     Returns:
         List of OHLCV dictionaries with timestamp, open, high, low, close, volume
     """
-    source = source or os.getenv("DATA_SOURCE", "binance")
+    # Forex pairs that should use Massive.com/Polygon.io
+    FOREX_PAIRS = {"EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD"}
     
-    if source == "binance":
-        return await fetch_from_binance(symbol, timeframe, lookback)
-    elif source == "yahoo":
-        return await fetch_from_yahoo(symbol, timeframe, lookback)
+    # Auto-detect forex pairs and route to Massive.com
+    symbol_upper = symbol.upper()
+    if symbol_upper in FOREX_PAIRS or symbol_upper.startswith("C:"):
+        source = "massive"
     else:
-        raise ValueError(f"Unknown data source: {source}. Supported sources: binance, yahoo")
+        source = source or os.getenv("DATA_SOURCE", "binance")
+    
+    # Generate cache key
+    cache_key = _get_cache_key(symbol, timeframe, lookback)
+    
+    # Check cache first
+    if use_cache:
+        cached_data = _get_from_cache(cache_key)
+        if cached_data is not None:
+            print(f"📦 Cache hit for {cache_key}")
+            return cached_data
+    
+    # Check for pending request (deduplication)
+    if cache_key in _pending_requests:
+        print(f"⏳ Waiting for pending request: {cache_key}")
+        return await _pending_requests[cache_key]
+    
+    # Create a future for this request to enable deduplication
+    loop = asyncio.get_event_loop()
+    future = loop.create_future()
+    _pending_requests[cache_key] = future
+    
+    try:
+        # Fetch data from source
+        if source == "binance":
+            data = await fetch_from_binance(symbol, timeframe, lookback)
+        elif source == "yahoo":
+            data = await fetch_from_yahoo(symbol, timeframe, lookback)
+        elif source == "massive":
+            data = await fetch_from_massive(symbol, timeframe, lookback)
+        else:
+            raise ValueError(f"Unknown data source: {source}. Supported sources: binance, yahoo, massive")
+        
+        # Store in cache
+        ttl = _get_ttl_for_timeframe(timeframe)
+        _set_cache(cache_key, data, ttl)
+        print(f"💾 Cached {len(data)} candles for {cache_key} (TTL: {ttl}s)")
+        
+        # Resolve the future for any waiting requests
+        future.set_result(data)
+        return data
+        
+    except Exception as e:
+        # Set exception on future so waiting requests also fail
+        future.set_exception(e)
+        raise
+    finally:
+        # Remove from pending requests
+        _pending_requests.pop(cache_key, None)
 
 
 async def fetch_from_binance(symbol: str, timeframe: str, lookback: int) -> List[Dict]:
@@ -213,6 +355,96 @@ async def fetch_from_yahoo(symbol: str, timeframe: str, lookback: int) -> List[D
     except Exception as e:
         print(f"Error fetching from Yahoo Finance: {e}")
         raise RuntimeError(f"Failed to fetch data from Yahoo Finance for {symbol}: {e}")
+
+
+async def fetch_from_massive(symbol: str, timeframe: str, lookback: int) -> List[Dict]:
+    """
+    Fetch OHLCV data from Massive.com/Polygon.io API for forex pairs.
+    
+    Requires MASSIVE_API_KEY environment variable to be set.
+    Symbol format: EURUSD, GBPUSD (will be converted to C:EURUSD format)
+    """
+    if not POLYGON_AVAILABLE:
+        raise ImportError("polygon-api-client not installed. Run: pip install polygon-api-client")
+    
+    api_key = os.getenv("MASSIVE_API_KEY")
+    if not api_key or api_key == "your_api_key_here":
+        raise ValueError("MASSIVE_API_KEY environment variable not set. Add your API key to .env file.")
+    
+    try:
+        # Convert symbol to Polygon forex format (C:EURUSD)
+        symbol_upper = symbol.upper()
+        if not symbol_upper.startswith("C:"):
+            polygon_symbol = f"C:{symbol_upper}"
+        else:
+            polygon_symbol = symbol_upper
+        
+        # Map timeframe to Polygon multiplier and timespan
+        timeframe_map = {
+            "1m": (1, "minute"),
+            "5m": (5, "minute"),
+            "15m": (15, "minute"),
+            "30m": (30, "minute"),
+            "1h": (1, "hour"),
+            "4h": (4, "hour"),
+            "1d": (1, "day"),
+            "1w": (1, "week"),
+        }
+        multiplier, timespan = timeframe_map.get(timeframe, (1, "hour"))
+        
+        # Calculate date range
+        from datetime import timedelta
+        end_date = datetime.now()
+        
+        # Estimate how many days we need based on timeframe
+        if timespan == "minute":
+            days_needed = max(1, (lookback * multiplier) // (60 * 24) + 1)
+        elif timespan == "hour":
+            days_needed = max(1, (lookback * multiplier) // 24 + 1)
+        elif timespan == "day":
+            days_needed = lookback * multiplier + 1
+        elif timespan == "week":
+            days_needed = lookback * multiplier * 7 + 1
+        else:
+            days_needed = lookback
+        
+        start_date = end_date - timedelta(days=days_needed)
+        
+        # Use Polygon client to fetch forex data
+        client = PolygonClient(api_key)
+        
+        # Fetch aggregates (forex uses same endpoint)
+        aggs = client.get_aggs(
+            ticker=polygon_symbol,
+            multiplier=multiplier,
+            timespan=timespan,
+            from_=start_date.strftime("%Y-%m-%d"),
+            to=end_date.strftime("%Y-%m-%d"),
+            limit=50000
+        )
+        
+        if not aggs:
+            raise ValueError(f"No data returned for {polygon_symbol}")
+        
+        # Convert to our format
+        ohlcv_data = []
+        for bar in aggs:
+            ohlcv_data.append({
+                "timestamp": datetime.fromtimestamp(bar.timestamp / 1000).isoformat(),
+                "open": float(bar.open),
+                "high": float(bar.high),
+                "low": float(bar.low),
+                "close": float(bar.close),
+                "volume": float(bar.volume) if bar.volume else 0.0
+            })
+        
+        # Sort by timestamp and return requested amount
+        ohlcv_data.sort(key=lambda x: x["timestamp"])
+        return ohlcv_data[-lookback:] if len(ohlcv_data) > lookback else ohlcv_data
+        
+    except Exception as e:
+        print(f"Error fetching from Massive.com/Polygon: {e}")
+        raise RuntimeError(f"Failed to fetch data from Massive.com for {symbol}: {e}")
 
 
 # =============================================================================

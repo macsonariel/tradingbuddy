@@ -115,7 +115,7 @@ body {
 
 header {
     display: flex;
-    justify-content: space-between;
+    justify-content: flex-start;
     align-items: center;
     padding: 8px 16px;
     background: var(--bg-primary);
@@ -191,6 +191,7 @@ header h1 {
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
+    flex: 1;
 }
 
 .nav-right-chart {
@@ -291,6 +292,526 @@ header h1 {
     background: var(--bg-secondary);
     border-radius: 6px;
     position: relative;
+}
+
+/* ============================================
+   MODERN CONTROL GROUP - Symbol & Timeframe
+   ============================================ */
+
+.control-group--modern {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.08) 0%,
+            rgba(255, 255, 255, 0.04) 100%);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow:
+        0 4px 16px rgba(0, 0, 0, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    transition: all 0.3s ease;
+}
+
+[data-theme="light"] .control-group--modern {
+    background: linear-gradient(135deg,
+            rgba(255, 255, 255, 0.95) 0%,
+            rgba(248, 250, 252, 0.9) 100%);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow:
+        0 4px 20px rgba(0, 0, 0, 0.06),
+        0 1px 3px rgba(0, 0, 0, 0.04),
+        inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+.control-group--modern:hover {
+    box-shadow:
+        0 6px 24px rgba(0, 0, 0, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+/* Favorite Timeframes Container */
+.favorite-timeframes {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+
+/* Timeframe Chip */
+.tf-chip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    background: linear-gradient(135deg,
+            rgba(41, 98, 255, 0.15) 0%,
+            rgba(41, 98, 255, 0.08) 100%);
+    border: 1px solid rgba(41, 98, 255, 0.25);
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--blue);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+    user-select: none;
+}
+
+.tf-chip:hover {
+    background: linear-gradient(135deg,
+            rgba(41, 98, 255, 0.25) 0%,
+            rgba(41, 98, 255, 0.15) 100%);
+    border-color: rgba(41, 98, 255, 0.4);
+    transform: translateY(-1px);
+    box-shadow: 0 3px 8px rgba(41, 98, 255, 0.2);
+}
+
+.tf-chip.active {
+    background: linear-gradient(135deg,
+            var(--blue) 0%,
+            #1e53e5 100%);
+    border-color: var(--blue);
+    color: white;
+    box-shadow: 0 2px 8px rgba(41, 98, 255, 0.35);
+}
+
+.tf-chip.active:hover {
+    background: linear-gradient(135deg,
+            #1e53e5 0%,
+            #1244cc 100%);
+}
+
+/* Chip remove button */
+.tf-chip .chip-remove {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-left: 2px;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.15);
+    opacity: 0;
+    transition: all 0.2s ease;
+    font-size: 10px;
+    line-height: 1;
+}
+
+.tf-chip:hover .chip-remove {
+    opacity: 1;
+}
+
+.tf-chip .chip-remove:hover {
+    background: rgba(239, 68, 68, 0.8);
+    color: white;
+}
+
+.tf-chip.active .chip-remove {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+/* Control Divider */
+.control-divider {
+    width: 1px;
+    height: 24px;
+    background: linear-gradient(to bottom,
+            transparent,
+            var(--border-color),
+            transparent);
+    margin: 0 4px;
+    flex-shrink: 0;
+}
+
+/* Select Wrapper */
+.select-wrapper,
+.timeframe-wrapper {
+    display: flex;
+    align-items: center;
+    position: relative;
+}
+
+.timeframe-wrapper {
+    gap: 4px;
+}
+
+/* Modern Select Input */
+.select-input--modern {
+    padding: 7px 32px 7px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23787b86' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    min-width: 90px;
+}
+
+.select-input--modern:hover {
+    background-color: var(--bg-hover);
+    border-color: var(--border-color);
+}
+
+.select-input--modern:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 3px rgba(41, 98, 255, 0.15);
+}
+
+/* Favorite Star Button */
+.favorite-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.favorite-btn:hover {
+    background: var(--bg-hover);
+    color: #fbbf24;
+    transform: scale(1.1);
+}
+
+.favorite-btn.is-favorite {
+    color: #fbbf24;
+}
+
+.favorite-btn.is-favorite .star-icon {
+    fill: #fbbf24;
+}
+
+.favorite-btn .star-icon {
+    width: 18px;
+    height: 18px;
+    transition: all 0.2s ease;
+}
+
+.favorite-btn:active {
+    transform: scale(0.95);
+}
+
+/* Add animation for favoriting */
+@keyframes starPop {
+    0% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.3);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+.favorite-btn.animating .star-icon {
+    animation: starPop 0.3s ease;
+}
+
+/* Chip entrance animation */
+@keyframes chipSlideIn {
+    from {
+        opacity: 0;
+        transform: translateX(-10px) scale(0.9);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateX(0) scale(1);
+    }
+}
+
+.tf-chip {
+    animation: chipSlideIn 0.25s ease-out;
+}
+
+/* Chip exit animation class */
+.tf-chip.removing {
+    animation: chipSlideIn 0.2s ease-in reverse;
+}
+
+/* ============================================
+   SYMBOL SELECT IN SYMBOL-INFO
+   ============================================ */
+
+.symbol-select-wrapper {
+    position: relative;
+}
+
+.symbol-select {
+    padding: 6px 32px 6px 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg width='10' height='6' viewBox='0 0 10 6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23787b86' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    min-width: 110px;
+}
+
+.symbol-select:hover {
+    border-color: var(--blue);
+    background-color: var(--bg-hover);
+}
+
+.symbol-select:focus {
+    outline: none;
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.15);
+}
+
+/* ============================================
+   HEADER CONTROLS LAYOUT
+   ============================================ */
+
+.control-group--primary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+}
+
+.header-controls-spacer {
+    flex: 1;
+    min-width: 40px;
+}
+
+/* Push drawing tools and right-side controls to the right */
+.drawing-tools {
+    margin-left: auto;
+}
+
+/* ============================================
+   TIMEFRAME SPLIT BUTTON (matches Indicators)
+   ============================================ */
+
+.timeframe-select-hidden {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+    width: 0;
+    height: 0;
+}
+
+.timeframe-split-btn {
+    display: flex;
+    align-items: stretch;
+    background: var(--bg-secondary);
+    border-radius: 6px;
+    overflow: visible;
+    border: 1px solid var(--border-color);
+    transition: all 0.2s ease;
+    position: relative;
+}
+
+.timeframe-split-btn:hover {
+    border-color: var(--blue);
+    box-shadow: 0 0 0 2px rgba(41, 98, 255, 0.15);
+}
+
+.timeframe-main-btn {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: transparent;
+    border: none;
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.timeframe-main-btn:hover {
+    background: var(--bg-hover);
+}
+
+.timeframe-main-btn svg {
+    width: 14px;
+    height: 14px;
+    stroke: currentColor;
+    fill: none;
+}
+
+.timeframe-current {
+    font-weight: 600;
+}
+
+.timeframe-dropdown-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 8px;
+    background: transparent;
+    border: none;
+    border-left: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.timeframe-dropdown-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.timeframe-dropdown-btn svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+}
+
+.timeframe-dropdown-btn.active {
+    background: var(--bg-active);
+}
+
+
+/* Dropdown Menu (for timeframe split button) */
+.timeframe-dropdown-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 140px;
+    background: var(--bg-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    z-index: 9999;
+    padding: 6px;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition: all 0.2s ease;
+}
+
+[data-theme="dark"] .timeframe-dropdown-menu {
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+.timeframe-dropdown-menu.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+/* Dropdown Items */
+.timeframe-dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.timeframe-dropdown-item:hover {
+    background: var(--bg-hover);
+}
+
+.timeframe-dropdown-item.active {
+    background: linear-gradient(135deg, rgba(41, 98, 255, 0.12) 0%, rgba(41, 98, 255, 0.06) 100%);
+}
+
+.timeframe-dropdown-item.active .tf-label {
+    color: var(--blue);
+    font-weight: 600;
+}
+
+.tf-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+/* Inline Star Button */
+.tf-star-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    transition: all 0.15s ease;
+    opacity: 0.4;
+}
+
+.tf-star-btn svg {
+    width: 14px;
+    height: 14px;
+}
+
+.timeframe-dropdown-item:hover .tf-star-btn {
+    opacity: 1;
+}
+
+.tf-star-btn:hover {
+    background: var(--bg-hover);
+    color: #fbbf24;
+    opacity: 1;
+}
+
+.tf-star-btn.is-favorite {
+    color: #fbbf24 !important;
+    opacity: 1;
+}
+
+.tf-star-btn.is-favorite svg {
+    fill: #fbbf24 !important;
+    stroke: #fbbf24 !important;
+}
+
+.tf-star-btn.is-favorite:hover {
+    opacity: 0.7;
+}
+
+/* Star animation */
+@keyframes starPopInline {
+    0% {
+        transform: scale(1);
+    }
+
+    50% {
+        transform: scale(1.3);
+    }
+
+    100% {
+        transform: scale(1);
+    }
+}
+
+.tf-star-btn.animating svg {
+    animation: starPopInline 0.3s ease;
 }
 
 /* ============================================
@@ -511,47 +1032,7 @@ header h1 {
     color: white;
 }
 
-/* ============================================
-   ANIMATION ORCHESTRATOR CONTROLS
-   ============================================ */
-.orchestrator-controls {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    background: var(--bg-secondary);
-    border-radius: 6px;
-    border: 1px solid var(--border-color);
-}
-
-.orchestrator-controls .icon-btn {
-    padding: 6px;
-    min-width: 28px;
-    min-height: 28px;
-}
-
-.orchestrator-controls .icon-btn svg {
-    width: 14px;
-    height: 14px;
-}
-
-.orchestrator-controls #orchestratorPlayBtn.active {
-    background: var(--red);
-    color: white;
-}
-
-.orchestrator-state {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-tertiary);
-    padding: 2px 8px;
-    background: var(--bg-primary);
-    border-radius: 4px;
-    min-width: 60px;
-    text-align: center;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
+/* Legacy orchestrator-controls removed - not used */
 
 .toggle-btn {
     padding: 4px 10px;
@@ -720,7 +1201,7 @@ header h1 {
 .engine-tab.active {
     background: var(--bg-primary);
     color: var(--blue);
-    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
 /* Tab Panes */
@@ -972,6 +1453,74 @@ header h1 {
 
 [data-theme="dark"] .chart-reset-btn:hover {
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+}
+
+/* ============================================
+   FLOATING CHART TOOLS (FAB Buttons)
+   ============================================ */
+
+.chart-floating-tools {
+    position: absolute;
+    bottom: 16px;
+    right: 80px;
+    /* Move left to avoid Y-axis labels */
+    display: flex;
+    flex-direction: row;
+    /* Horizontal layout */
+    gap: 10px;
+    z-index: 100;
+    transition: transform 0.2s ease;
+}
+
+.chart-tool-fab {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(30, 41, 59, 0.9);
+    color: white;
+    font-size: 18px;
+    cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(8px);
+}
+
+.chart-tool-fab:hover {
+    transform: scale(1.1);
+    background: rgba(30, 41, 59, 0.95);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.chart-tool-fab:active {
+    transform: scale(0.95);
+}
+
+/* Light theme variant */
+[data-theme="light"] .chart-tool-fab {
+    background: rgba(255, 255, 255, 0.95);
+    color: #1e293b;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.15);
+}
+
+[data-theme="light"] .chart-tool-fab:hover {
+    background: #ffffff;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+
+/* Dark theme variant */
+[data-theme="dark"] .chart-tool-fab {
+    background: rgba(15, 23, 42, 0.9);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="dark"] .chart-tool-fab:hover {
+    background: rgba(15, 23, 42, 0.95);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
 }
 
 .indicator-panel {
@@ -1855,6 +2404,101 @@ header h1 {
 
 .phase-config-toolbar .config-btn.reset:hover {
     background: var(--bg-hover);
+}
+
+/* Preset Selector Styles */
+.phase-config-toolbar .preset-section {
+    margin-bottom: 16px;
+}
+
+.phase-config-toolbar .preset-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 10px;
+}
+
+.phase-config-toolbar .preset-buttons {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.phase-config-toolbar .preset-btn {
+    flex: 1;
+    padding: 10px 8px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+    background: var(--bg-primary);
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: center;
+}
+
+.phase-config-toolbar .preset-btn:hover {
+    border-color: var(--blue);
+    color: var(--text-primary);
+}
+
+.phase-config-toolbar .preset-btn.active {
+    background: linear-gradient(135deg, var(--blue), #6366f1);
+    border-color: var(--blue);
+    color: white;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.3);
+}
+
+.phase-config-toolbar .preset-description {
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-style: italic;
+    text-align: center;
+    padding: 6px;
+    background: var(--bg-tertiary);
+    border-radius: 4px;
+}
+
+/* Advanced Settings Collapsible */
+.phase-config-toolbar .advanced-settings {
+    margin-top: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 6px;
+}
+
+.phase-config-toolbar .advanced-settings summary {
+    padding: 10px 14px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    background: var(--bg-tertiary);
+    border-radius: 6px;
+    list-style: none;
+}
+
+.phase-config-toolbar .advanced-settings summary::-webkit-details-marker {
+    display: none;
+}
+
+.phase-config-toolbar .advanced-settings summary::before {
+    content: "▸ ";
+    font-size: 10px;
+}
+
+.phase-config-toolbar .advanced-settings[open] summary::before {
+    content: "▾ ";
+}
+
+.phase-config-toolbar .advanced-settings[open] summary {
+    border-radius: 6px 6px 0 0;
+    border-bottom: 1px solid var(--border-color);
+}
+
+.phase-config-toolbar .advanced-content {
+    padding: 12px;
 }
 
 /* ============================================

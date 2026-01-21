@@ -1,0 +1,284 @@
+/**
+ * MTF Confluence Styles
+ * 
+ * Styles for the Multi-Timeframe Confluence panel.
+ */
+
+/* MTF Confluence Card Container */
+.mtf-confluence-card {
+    margin: 12px;
+    border-radius: 12px;
+    padding: 0;
+    background: linear-gradient(135deg, #faf5ff 0%, #ffffff 100%);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    overflow: hidden;
+}
+
+.mtf-confluence-card .section-header {
+    margin: 0;
+    padding: 10px 16px;
+    border-radius: 0;
+    background: transparent;
+}
+
+.mtf-confluence-card .section-header>span:first-child {
+    background: transparent;
+    color: var(--text-primary, #1e293b);
+}
+
+.mtf-confluence-card .section-content {
+    padding: 8px 12px 12px;
+}
+
+/* MTF Grid - Timeframe Display */
+.mtf-grid {
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 6px;
+    background: var(--bg-card, #ffffff);
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.mtf-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: all 0.2s ease;
+    flex: 1;
+}
+
+.mtf-item:hover {
+    background: var(--bg-hover, #f8fafc);
+}
+
+.mtf-item.current {
+    background: rgba(139, 92, 246, 0.1);
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.3);
+}
+
+.mtf-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-muted, #94a3b8);
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.mtf-item.current .mtf-label {
+    color: #7c3aed;
+}
+
+.mtf-indicator {
+    font-size: 18px;
+    line-height: 1;
+}
+
+.mtf-indicator.loading {
+    opacity: 0.5;
+}
+
+.mtf-indicator.bullish {
+    color: #22c55e;
+}
+
+.mtf-indicator.bearish {
+    color: #ef4444;
+}
+
+.mtf-indicator.neutral {
+    color: #f59e0b;
+}
+
+.mtf-indicator.unknown,
+.mtf-indicator.error {
+    color: #94a3b8;
+}
+
+/* Summary */
+.mtf-summary {
+    background: var(--bg-hover, #f8fafc);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+}
+
+.summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    margin-bottom: 4px;
+}
+
+.summary-row:last-child {
+    margin-bottom: 0;
+}
+
+.summary-label {
+    color: var(--text-muted, #94a3b8);
+}
+
+.summary-value {
+    font-weight: 600;
+    color: var(--text-primary, #1e293b);
+}
+
+.summary-value.confluence-bullish {
+    color: #16a34a;
+}
+
+.summary-value.confluence-bearish {
+    color: #dc2626;
+}
+
+.summary-value.confluence-mixed {
+    color: #f59e0b;
+}
+
+/* Note */
+.mtf-note {
+    font-size: 11px;
+    color: var(--text-muted, #94a3b8);
+    text-align: center;
+    padding: 6px;
+    font-style: italic;
+}
+
+/* Dark mode support - OS preference */
+@media (prefers-color-scheme: dark) {
+    .mtf-confluence-card {
+        background: linear-gradient(135deg, #2e1065 0%, #0f172a 100%);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+    }
+
+    .mtf-grid {
+        background: #1e293b;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+    }
+
+    .mtf-item:hover {
+        background: #0f172a;
+    }
+
+    .mtf-item.current {
+        background: rgba(139, 92, 246, 0.2);
+        box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.4);
+    }
+
+    .mtf-summary {
+        background: #1e293b;
+    }
+
+    .summary-value {
+        color: #e2e8f0;
+    }
+}
+
+/* Dark mode support - Manual toggle */
+[data-theme="dark"] .mtf-confluence-card {
+    background: linear-gradient(135deg, #2e1065 0%, #0f172a 100%);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+[data-theme="dark"] .mtf-grid {
+    background: #1e293b;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+[data-theme="dark"] .mtf-item:hover {
+    background: #0f172a;
+}
+
+[data-theme="dark"] .mtf-item.current {
+    background: rgba(139, 92, 246, 0.2);
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.4);
+}
+
+[data-theme="dark"] .mtf-summary {
+    background: #1e293b;
+}
+
+[data-theme="dark"] .summary-value {
+    color: #e2e8f0;
+}
+
+[data-theme="dark"] .summary-label {
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .mtf-label {
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .mtf-note {
+    color: #94a3b8;
+}
+
+[data-theme="dark"] .summary-value.confluence-bullish {
+    color: #4ade80;
+}
+
+[data-theme="dark"] .summary-value.confluence-bearish {
+    color: #f87171;
+}
+
+[data-theme="dark"] .summary-value.confluence-mixed {
+    color: #fbbf24;
+}
+
+/* Light mode override - when user explicitly selects light theme */
+[data-theme="light"] .mtf-confluence-card {
+    background: linear-gradient(135deg, #faf5ff 0%, #ffffff 100%);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="light"] .mtf-grid {
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="light"] .mtf-item:hover {
+    background: #f8fafc;
+}
+
+[data-theme="light"] .mtf-item.current {
+    background: rgba(139, 92, 246, 0.1);
+    box-shadow: 0 0 0 2px rgba(139, 92, 246, 0.3);
+}
+
+[data-theme="light"] .mtf-summary {
+    background: #f8fafc;
+}
+
+[data-theme="light"] .summary-value {
+    color: #1e293b;
+}
+
+[data-theme="light"] .summary-label {
+    color: #94a3b8;
+}
+
+[data-theme="light"] .mtf-label {
+    color: #94a3b8;
+}
+
+[data-theme="light"] .mtf-note {
+    color: #94a3b8;
+}
+
+[data-theme="light"] .summary-value.confluence-bullish {
+    color: #16a34a;
+}
+
+[data-theme="light"] .summary-value.confluence-bearish {
+    color: #dc2626;
+}
+
+[data-theme="light"] .summary-value.confluence-mixed {
+    color: #f59e0b;
+}

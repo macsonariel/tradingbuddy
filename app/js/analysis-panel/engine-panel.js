@@ -166,34 +166,93 @@ const EnginePanel = {
             }
         }
 
+        // Candlestick Patterns
+        this._updateCandlestickPatterns(data);
+
+        // Chart Patterns
+        this._updateChartPatterns(data);
+
         // Fetch and display setup invalidation data
         this._fetchSetupData();
     },
 
     /**
+     * Update candlestick patterns section
+     */
+    _updateCandlestickPatterns(data) {
+        const container = document.getElementById('paCandlesticks');
+        if (!container) return;
+
+        const patterns = data.candlestick_patterns || data.single_candle_patterns || [];
+
+        if (patterns.length === 0) {
+            container.innerHTML = '<div class="no-data">No recent patterns</div>';
+            return;
+        }
+
+        // Show latest 4 patterns
+        const recentPatterns = patterns.slice(-4);
+        container.innerHTML = recentPatterns.map(p => {
+            const isBullish = p.direction === 'bullish' || p.signal === 'bullish';
+            const dirClass = isBullish ? 'bullish' : 'bearish';
+            const icon = isBullish ? '🟢' : '🔴';
+            const name = p.name || p.pattern_type || p.type || 'Unknown';
+            return `<div class="pattern-item ${dirClass}">${icon} ${name}</div>`;
+        }).join('');
+    },
+
+    /**
+     * Update chart patterns section
+     */
+    _updateChartPatterns(data) {
+        const container = document.getElementById('paChartPatterns');
+        if (!container) return;
+
+        const patterns = data.chart_patterns || data.trendline_patterns || [];
+
+        if (patterns.length === 0) {
+            container.innerHTML = '<div class="no-data">No active patterns</div>';
+            return;
+        }
+
+        // Show latest 3 chart patterns
+        const activePatterns = patterns.slice(0, 3);
+        container.innerHTML = activePatterns.map(p => {
+            const status = p.status || p.state || 'forming';
+            const statusClass = status === 'complete' ? 'complete' : 'forming';
+            const name = p.pattern_type || p.type || p.name || 'Unknown';
+            const icon = this._getPatternIcon(name);
+            return `
+                <div class="chart-pattern-item ${statusClass}">
+                    <span class="pattern-icon">${icon}</span>
+                    <span class="pattern-name">${name}</span>
+                    <span class="pattern-status">${status}</span>
+                </div>`;
+        }).join('');
+    },
+
+    /**
+     * Get icon for chart pattern type
+     */
+    _getPatternIcon(patternName) {
+        const name = (patternName || '').toLowerCase();
+        if (name.includes('triangle')) return '📐';
+        if (name.includes('wedge')) return '⬆️';
+        if (name.includes('flag')) return '🚩';
+        if (name.includes('pennant')) return '🏁';
+        if (name.includes('head') || name.includes('shoulder')) return '👤';
+        if (name.includes('double')) return '🔄';
+        if (name.includes('channel')) return '📊';
+        return '📈';
+    },
+
+    /**
      * Fetch setup data from API and update UI
+     * NOTE: /api/price-action/setup endpoint not yet implemented
      */
     async _fetchSetupData() {
-        try {
-            // Get current symbol and timeframe from page
-            const symbol = window.currentSymbol || 'BTCUSDT';
-            const timeframe = window.currentTimeframe || '1h';
-
-            const response = await fetch(`/api/price-action/setup?symbol=${symbol}&timeframe=${timeframe}&periods=100`);
-
-            if (!response.ok) {
-                console.warn('Setup API not available');
-                return;
-            }
-
-            const result = await response.json();
-
-            if (result.success && result.data) {
-                this._updateSetupUI(result.data);
-            }
-        } catch (error) {
-            console.warn('Error fetching setup data:', error);
-        }
+        // Endpoint not yet implemented - skip silently
+        return;
     },
 
     /**
@@ -372,6 +431,9 @@ const EnginePanel = {
     /**
      * Render FVGs with current price for real-time distance updates
      */
+    /**
+     * Render FVGs with current price for real-time distance updates
+     */
     _renderFVGs(currentPrice) {
         const fvgsEl = document.getElementById('paFVGs');
         if (!fvgsEl || !this._cachedFVGs) return;
@@ -385,10 +447,32 @@ const EnginePanel = {
             const pipDistance = Math.abs(currentPrice - fvgMid);
             const pipLabel = this._formatPips(pipDistance);
 
+            // Calculate fill visual (mock logic for visual bar)
+            // Strength based on proximity or explicit strength field
+            let strength = pipDistance < 50 ? 'STRONG' : 'WEAK';
+
+            if (typeof fvg.strength === 'number') {
+                strength = Math.round(fvg.strength * 100) + '%';
+            } else if (fvg.strength) {
+                strength = fvg.strength;
+            }
+
             return `
-            <div class="fvg-compact ${dirClass}">
-                <span class="fvg-label">${arrow} FVG ${letter}</span>
-                <span class="fvg-distance">${pipLabel}</span>
+            <div class="fvg-item ${dirClass}">
+                <div class="fvg-header-row">
+                    <div class="fvg-title-group">
+                        <div class="fvg-icon">${arrow}</div>
+                        <div class="fvg-label">FVG ${letter}</div>
+                    </div>
+                    <div class="fvg-strength">${strength}</div>
+                </div>
+                <div class="fvg-details">
+                    <span class="fvg-price">${this._formatPrice(fvgMid)}</span>
+                    <div class="fvg-visual-bar">
+                        <div class="fvg-fill-bar" style="width: ${Math.min(100, Math.max(20, 100 - (pipDistance / 10)))}%"></div>
+                    </div>
+                    <span class="fvg-distance">${pipLabel}</span>
+                </div>
             </div>`;
         }).join('');
     },

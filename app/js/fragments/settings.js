@@ -5,7 +5,7 @@
  */
 
 // Initialize settings when loaded as fragment
-(function() {
+(function () {
     setTimeout(async () => {
         await loadUserSettings();
         await loadUserProfile();
@@ -22,7 +22,7 @@ async function loadUserSettings() {
         console.warn('Firestore service not available');
         return;
     }
-    
+
     try {
         const settings = await window.firestoreService.getUserSettings();
         if (settings) {
@@ -32,12 +32,18 @@ async function loadUserSettings() {
                 document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
                 themeBtn.classList.add('active');
             }
-            
+            // Also apply theme to document body
+            if (settings.theme === 'dark') {
+                document.body.setAttribute('data-theme', 'dark');
+            } else {
+                document.body.removeAttribute('data-theme');
+            }
+
             // Apply trading preferences
             setSelectValue('defaultSymbol', settings.defaultSymbol);
             setSelectValue('defaultTimeframe', settings.defaultTimeframe);
             setInputValue('riskPerTrade', settings.riskPerTrade);
-            
+
             // Apply chart analysis settings
             setCheckboxValue('autoDetectSwings', settings.autoDetectSwings);
             setCheckboxValue('showChochBos', settings.showChochBos);
@@ -45,14 +51,14 @@ async function loadUserSettings() {
             setCheckboxValue('showOrderBlocks', settings.showOrderBlocks);
             setCheckboxValue('showFVG', settings.showFVG);
             setCheckboxValue('showSupplyDemand', settings.showSupplyDemand);
-            
+
             // Apply notification settings
             setCheckboxValue('priceAlerts', settings.priceAlerts);
             setCheckboxValue('structureBreaks', settings.structureBreaks);
             setCheckboxValue('riskWarnings', settings.riskWarnings);
             setCheckboxValue('emailNotifications', settings.emailNotifications);
             setCheckboxValue('pushNotifications', settings.pushNotifications);
-            
+
             console.log('⚙️ Settings loaded from Firestore');
         }
     } catch (error) {
@@ -63,7 +69,7 @@ async function loadUserSettings() {
 // Load user profile data
 async function loadUserProfile() {
     if (!window.firestoreService) return;
-    
+
     try {
         const profile = await window.firestoreService.getUserProfile();
         if (profile) {
@@ -145,7 +151,21 @@ function initThemeSwitcher() {
         btn.addEventListener('click', () => {
             themeBtns.forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            showToast(`Theme changed to ${btn.dataset.theme}`);
+
+            const theme = btn.dataset.theme;
+            // Apply theme to document body
+            if (theme === 'dark') {
+                document.body.setAttribute('data-theme', 'dark');
+            } else {
+                document.body.removeAttribute('data-theme');
+            }
+
+            // Persist to localStorage
+            try {
+                localStorage.setItem('chartTheme', theme);
+            } catch (_) { }
+
+            showToast(`Theme changed to ${theme}`);
         });
     });
 }
@@ -176,7 +196,7 @@ function initSaveButton() {
                 if (window.firestoreService) {
                     const settings = getFormSettings();
                     const result = await window.firestoreService.updateUserSettings(settings);
-                    
+
                     if (result.success) {
                         showToast('All changes saved successfully');
                     } else {

@@ -480,7 +480,7 @@ function applyTheme(theme) {
     if (theme === 'dark') {
         root.setAttribute('data-theme', 'dark');
     } else {
-        root.removeAttribute('data-theme');
+        root.setAttribute('data-theme', 'light'); // FIXED: Set to 'light' instead of removing
         theme = 'light';
     }
 
@@ -1225,6 +1225,10 @@ async function initializeChart() {
                         if (typeof ChartPatterns !== 'undefined' && ChartPatterns.updateScales) {
                             ChartPatterns.updateScales(xScale, yScale);
                         }
+                        // Update Indicators after pan
+                        if (typeof IndicatorEngine !== 'undefined' && IndicatorEngine.refresh) {
+                            IndicatorEngine.refresh();
+                        }
                     });
                 }
             }
@@ -1346,6 +1350,10 @@ async function initializeChart() {
                     // Update Chart Patterns after zoom
                     if (typeof ChartPatterns !== 'undefined' && ChartPatterns.updateScales) {
                         ChartPatterns.updateScales(xScale, yScale);
+                    }
+                    // Update Indicators after zoom
+                    if (typeof IndicatorEngine !== 'undefined' && IndicatorEngine.refresh) {
+                        IndicatorEngine.refresh();
                     }
                 });
             }
@@ -2039,6 +2047,23 @@ async function loadHistoricalData() {
         // Hide loading overlay as soon as chart is rendered
         hideLoadingOverlay();
 
+        // Expose chart references for indicator engine and other modules
+        window.chartData = chartData;
+        window.chartGroup = g;
+        window.baseXScale = baseXScale;
+        window.baseYScale = baseYScale;
+
+        // Initialize/update chart context menu with current yScale
+        if (typeof ChartContextMenu !== 'undefined') {
+            const chartSvg = document.getElementById('candlestickChart');
+            if (chartSvg && !ChartContextMenu._menu) {
+                ChartContextMenu.init(chartSvg, baseYScale);
+                console.log('📋 ChartContextMenu initialized after chart render');
+            } else if (ChartContextMenu._menu) {
+                ChartContextMenu.updateScale(baseYScale);
+            }
+        }
+
         // Draw algorithm renders if enabled
         await updateChartDisplay();
 
@@ -2197,18 +2222,17 @@ async function loadHistoricalData() {
                             deepAnalysis.all_events = result.events;
                         }
 
-                        // Generate trader-friendly narrative
-                        if (typeof narrateMarketAnalysis === 'function') {
-                            narrateMarketAnalysis(deepAnalysis);
-
-                            // Update bento cards with narrator data
-                            if (typeof updateBentoCardsFromNarrator === 'function') {
-                                updateBentoCardsFromNarrator();
-                            }
-                        }
-
                         // Store globally for access
                         window.deepPhaseAnalysisData = deepAnalysis;
+
+                        // Populate lastMarketAnalysisData from deepAnalysis for bento cards
+                        window.lastMarketAnalysisData = convertDeepAnalysisToBentoFormat(deepAnalysis);
+
+                        // Update bento cards with the converted data
+                        if (typeof updateBentoCardsFromNarrator === 'function') {
+                            updateBentoCardsFromNarrator();
+                        }
+
 
                         // Update the narrator panel with new data
                         if (window.MarketNarrator && typeof window.MarketNarrator.forceUpdate === 'function') {
@@ -2221,6 +2245,13 @@ async function loadHistoricalData() {
                         }
                     } catch (error) {
                         console.error('❌ Deep phase analysis failed:', error);
+                    }
+                } else {
+                    // runDeepPhaseAnalysis not available - update bento cards directly from universalStructureData
+                    console.log('🔄 Updating bento cards from universalStructureData (fallback)');
+                    window.lastMarketAnalysisData = convertUniversalStructureToBentoFormat(result);
+                    if (typeof updateBentoCardsFromNarrator === 'function') {
+                        updateBentoCardsFromNarrator();
                     }
                 }
 
@@ -2569,6 +2600,25 @@ async function loadHistoricalData() {
             }
         }
 
+        // Load zone visibility data for dynamic drawing filtering
+        if (typeof window.ZoneVisibilityController !== 'undefined') {
+            try {
+                const zoneResponse = await fetch(`/api/core/zone-visibility?symbol=${currentSymbol}&timeframe=${currentTimeframe}&periods=${chartData.x.length}`);
+                const zoneData = await zoneResponse.json();
+                if (zoneData.success) {
+                    // Cache zone data for use in renderChart
+                    window.cachedZoneData = {
+                        zones: zoneData.visibility.zones || [],
+                        currentPrice: zoneData.current_price,
+                        totalZones: zoneData.visibility.total_zones,
+                    };
+                    console.log(`✅ Zone visibility loaded: ${zoneData.visibility.visible_zones} visible zones`);
+                }
+            } catch (error) {
+                console.error('❌ Failed to load zone visibility:', error);
+            }
+        }
+
         clearTimeout(timeoutId); // Clear timeout on success
         console.log('Chart loaded successfully');
     } catch (error) {
@@ -2694,6 +2744,20 @@ function renderChart() {
 
         window.trendlinePatternRenderer.render(patternCandles);
     }
+
+    // Update zone visibility controller with current price
+    // This dynamically shows/hides drawings based on price position relative to zones
+    if (typeof window.ZoneVisibilityController !== 'undefined' && chartData.close && chartData.close.length > 0) {
+        const currentPrice = chartData.close[chartData.close.length - 1];
+
+        // If we have cached zone data, update visibility
+        if (window.cachedZoneData && window.cachedZoneData.zones) {
+            window.ZoneVisibilityController.init(window.cachedZoneData.zones, currentPrice);
+        } else {
+            // Just update with current price (will recalculate when zones are loaded)
+            window.ZoneVisibilityController.update(currentPrice);
+        }
+    }
 }
 
 /**
@@ -2796,9 +2860,9 @@ function updateAxesAndGrid() {
         .style('shape-rendering', 'crispEdges'); // Crisp axis lines
 
     // Grid lines - black with 5% opacity, 1px width
-    // Vertical grid lines (from x-axis ticks) - quadrupled count (4x more grid lines)
+    // Vertical grid lines (from x-axis ticks) - doubled count for reasonable density
     const defaultXTicks = xScale.ticks();
-    const xTickCount = defaultXTicks.length * 4; // Quadruple the default count
+    const xTickCount = defaultXTicks.length * 2; // Double (reduced from 4x for performance)
     const xTicks = xScale.ticks(xTickCount);
     const gridX = g.selectAll('.grid-x')
         .data(xTicks, d => d.getTime ? d.getTime() : d);
@@ -2868,9 +2932,9 @@ function updateAxesAndGrid() {
 
     filteredLabels.exit().remove();
 
-    // Horizontal grid lines (from y-axis ticks) - doubled count (more grid lines)
+    // Horizontal grid lines (from y-axis ticks) - use default count for performance
     const defaultYTicks = yScale.ticks();
-    const yTickCount = defaultYTicks.length * 2; // Double the default count
+    const yTickCount = defaultYTicks.length; // Use default count (reduced from 2x for performance)
     const yTicks = yScale.ticks(yTickCount);
     const gridY = g.selectAll('.grid-y')
         .data(yTicks, d => d);
@@ -3761,6 +3825,15 @@ function setupEventListeners() {
         themeToggleBtn.addEventListener('click', toggleTheme);
     }
 
+    // Initialize chart context menu (right-click)
+    if (typeof ChartContextMenu !== 'undefined') {
+        const chartSvg = document.getElementById('candlestickChart');
+        if (chartSvg) {
+            ChartContextMenu.init(chartSvg, baseYScale);
+            console.log('📋 ChartContextMenu initialized');
+        }
+    }
+
     // Market Analysis Panel Toggle
     const toggleMarketAnalysisBtn = document.getElementById('toggleMarketAnalysis');
     if (toggleMarketAnalysisBtn) {
@@ -3832,6 +3905,302 @@ function setupEventListeners() {
 
     // Start/Stop, Reset, and Zoom buttons removed from UI
     // Zoom still works via mouse wheel/gestures
+
+    // ========================================
+    // FAVORITE TIMEFRAMES FUNCTIONALITY
+    // ========================================
+    initializeFavoriteTimeframes();
+}
+
+/**
+ * Initialize favorite timeframes functionality
+ * - Loads favorites from localStorage
+ * - Renders favorite chips
+ * - Sets up custom dropdown with inline star buttons
+ */
+function initializeFavoriteTimeframes() {
+    const STORAGE_KEY = 'favoriteTimeframes';
+    const favoritesContainer = document.getElementById('favoriteTimeframes');
+    const favoritesDivider = document.getElementById('favoritesDivider');
+    const timeframeSelectEl = document.getElementById('timeframeSelect');
+
+    // Custom dropdown elements
+    const dropdownWrapper = document.getElementById('timeframeDropdownWrapper');
+    const dropdownTrigger = document.getElementById('timeframeDropdownTrigger');
+    const dropdownMenu = document.getElementById('timeframeDropdownMenu');
+    const timeframeCurrent = document.getElementById('timeframeCurrent');
+
+    if (!favoritesContainer || !timeframeSelectEl) {
+        console.warn('⚠️ Favorite timeframes elements not found');
+        return;
+    }
+
+    // Load favorites from localStorage
+    function loadFavorites() {
+        try {
+            const stored = localStorage.getItem(STORAGE_KEY);
+            return stored ? JSON.parse(stored) : [];
+        } catch (e) {
+            console.warn('Failed to load favorite timeframes:', e);
+            return [];
+        }
+    }
+
+    // Save favorites to localStorage
+    function saveFavorites(favorites) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(favorites));
+        } catch (e) {
+            console.warn('Failed to save favorite timeframes:', e);
+        }
+    }
+
+    // Get display name for timeframe
+    function getTimeframeDisplay(tf) {
+        const displays = {
+            '1m': '1m', '5m': '5m', '15m': '15m',
+            '1h': '1H', '4h': '4H', '1d': '1D',
+            '1w': '1W', '1M': '1M'
+        };
+        return displays[tf] || tf.toUpperCase();
+    }
+
+    // Toggle dropdown open/close
+    function toggleDropdown(forceClose = false) {
+        if (!dropdownMenu || !dropdownTrigger) return;
+
+        if (forceClose || dropdownMenu.classList.contains('show')) {
+            dropdownMenu.classList.remove('show');
+            dropdownTrigger.classList.remove('open');
+        } else {
+            dropdownMenu.classList.add('show');
+            dropdownTrigger.classList.add('open');
+            updateDropdownStars();
+            updateDropdownActiveItem();
+        }
+    }
+
+    // Update star buttons in dropdown to reflect favorites
+    function updateDropdownStars() {
+        if (!dropdownMenu) return;
+        const favorites = loadFavorites();
+        const starBtns = dropdownMenu.querySelectorAll('.tf-star-btn');
+
+        starBtns.forEach(btn => {
+            const tf = btn.dataset.tf;
+            if (favorites.includes(tf)) {
+                btn.classList.add('is-favorite');
+            } else {
+                btn.classList.remove('is-favorite');
+            }
+        });
+    }
+
+    // Update active item in dropdown
+    function updateDropdownActiveItem() {
+        if (!dropdownMenu) return;
+        const currentValue = timeframeSelectEl.value;
+        const items = dropdownMenu.querySelectorAll('.timeframe-dropdown-item');
+
+        items.forEach(item => {
+            if (item.dataset.value === currentValue) {
+                item.classList.add('active');
+            } else {
+                item.classList.remove('active');
+            }
+        });
+    }
+
+    // Update dropdown trigger display
+    function updateDropdownTrigger() {
+        if (!timeframeCurrent) return;
+        timeframeCurrent.textContent = getTimeframeDisplay(timeframeSelectEl.value);
+    }
+
+    // Render favorite chips
+    function renderFavorites() {
+        const favorites = loadFavorites();
+        favoritesContainer.innerHTML = '';
+
+        favorites.forEach(tf => {
+            const chip = document.createElement('div');
+            chip.className = 'tf-chip';
+            if (tf === currentTimeframe) {
+                chip.classList.add('active');
+            }
+            chip.dataset.timeframe = tf;
+
+            const label = document.createElement('span');
+            label.className = 'chip-label';
+            label.textContent = getTimeframeDisplay(tf);
+
+            const removeBtn = document.createElement('span');
+            removeBtn.className = 'chip-remove';
+            removeBtn.textContent = '×';
+            removeBtn.title = 'Remove from favorites';
+
+            chip.appendChild(label);
+            chip.appendChild(removeBtn);
+
+            // Click on chip to switch timeframe
+            chip.addEventListener('click', (e) => {
+                if (e.target.classList.contains('chip-remove')) return;
+                timeframeSelectEl.value = tf;
+                timeframeSelectEl.dispatchEvent(new Event('change'));
+                updateDropdownTrigger();
+            });
+
+            // Click on remove button to unfavorite
+            removeBtn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                removeFavorite(tf);
+            });
+
+            favoritesContainer.appendChild(chip);
+        });
+
+        // Show/hide divider based on favorites count
+        if (favoritesDivider) {
+            if (favorites.length > 0) {
+                favoritesDivider.style.display = '';
+            } else {
+                favoritesDivider.style.display = 'none';
+            }
+        }
+
+        // Update dropdown stars
+        updateDropdownStars();
+    }
+
+    // Add timeframe to favorites
+    function addFavorite(tf) {
+        const favorites = loadFavorites();
+        if (!favorites.includes(tf)) {
+            favorites.push(tf);
+            saveFavorites(favorites);
+            renderFavorites();
+            console.log(`⭐ Added ${tf} to favorites`);
+        }
+    }
+
+    // Remove timeframe from favorites
+    function removeFavorite(tf) {
+        let favorites = loadFavorites();
+        favorites = favorites.filter(f => f !== tf);
+        saveFavorites(favorites);
+        renderFavorites();
+        console.log(`⭐ Removed ${tf} from favorites`);
+    }
+
+    // Toggle favorite for a specific timeframe
+    function toggleFavorite(tf, starBtn) {
+        const favorites = loadFavorites();
+
+        // Add animation to star button
+        if (starBtn) {
+            starBtn.classList.add('animating');
+            setTimeout(() => starBtn.classList.remove('animating'), 300);
+        }
+
+        if (favorites.includes(tf)) {
+            removeFavorite(tf);
+        } else {
+            addFavorite(tf);
+        }
+    }
+
+    // Update active chip when timeframe changes
+    function updateActiveChip() {
+        const chips = favoritesContainer.querySelectorAll('.tf-chip');
+        chips.forEach(chip => {
+            if (chip.dataset.timeframe === currentTimeframe) {
+                chip.classList.add('active');
+            } else {
+                chip.classList.remove('active');
+            }
+        });
+        updateDropdownTrigger();
+        updateDropdownActiveItem();
+    }
+
+    // Setup dropdown trigger clicks - both main button and arrow button toggle dropdown
+    const dropdownArrowBtn = document.getElementById('timeframeMenuToggle');
+
+    if (dropdownTrigger) {
+        dropdownTrigger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleDropdown();
+        });
+    }
+
+    if (dropdownArrowBtn) {
+        dropdownArrowBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleDropdown();
+        });
+    }
+
+    // Setup dropdown item clicks
+    if (dropdownMenu) {
+        const items = dropdownMenu.querySelectorAll('.timeframe-dropdown-item');
+        items.forEach(item => {
+            // Click on item (but not star) to select timeframe
+            item.addEventListener('click', (e) => {
+                // Ignore clicks on the star button
+                if (e.target.closest('.tf-star-btn')) {
+                    console.log('Click on star button - ignoring for selection');
+                    return;
+                }
+
+                const value = item.dataset.value;
+                console.log(`📅 Timeframe dropdown item clicked: ${value}`);
+
+                timeframeSelectEl.value = value;
+                timeframeSelectEl.dispatchEvent(new Event('change'));
+                updateDropdownTrigger();
+
+                // Force close dropdown with slight delay to ensure UI updates
+                requestAnimationFrame(() => {
+                    toggleDropdown(true);
+                    console.log('Dropdown closed');
+                });
+            });
+        });
+
+        // Setup star button clicks
+        const starBtns = dropdownMenu.querySelectorAll('.tf-star-btn');
+        starBtns.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const tf = btn.dataset.tf;
+                toggleFavorite(tf, btn);
+            });
+        });
+    }
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+        if (dropdownWrapper && !dropdownWrapper.contains(e.target)) {
+            toggleDropdown(true);
+        }
+    });
+
+    // Close dropdown on escape key
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            toggleDropdown(true);
+        }
+    });
+
+    // Listen for timeframe changes to update UI
+    timeframeSelectEl.addEventListener('change', () => {
+        setTimeout(updateActiveChip, 50); // Small delay to ensure currentTimeframe is updated
+    });
+
+    // Initial render
+    renderFavorites();
+    updateDropdownTrigger();
+    console.log('✅ Favorite timeframes initialized with custom dropdown');
 }
 
 /**
@@ -3855,7 +4224,7 @@ window.addEventListener('narrator-clear-highlights', () => {
 });
 
 /**
- * Fetch historical candlestick data from Binance
+ * Fetch historical candlestick data from Binance or Backend (for forex)
  * @param {string} symbol - Trading pair symbol
  * @param {string} interval - Candle interval (1m, 5m, 1h, etc)
  * @param {number} limit - Max candles to fetch (default 5000)
@@ -3863,6 +4232,16 @@ window.addEventListener('narrator-clear-highlights', () => {
  * @param {Date} endTime - Optional: fetch candles BEFORE this time (for lazy loading)
  */
 async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = null, endTime = null) {
+    // Forex pairs that need to go through backend API (Massive.com/Polygon.io)
+    const FOREX_PAIRS = ['EURUSD', 'GBPUSD', 'USDJPY', 'AUDUSD', 'USDCAD', 'USDCHF', 'NZDUSD'];
+    const isForex = FOREX_PAIRS.includes(symbol.toUpperCase());
+
+    if (isForex) {
+        // Fetch from backend API for forex pairs
+        return await fetchFromBackendAPI(symbol, interval, limit);
+    }
+
+    // Fetch from Binance for crypto pairs
     try {
         const startTimeMs = startTime ? startTime.getTime() : null;
         const endTimeMs = endTime ? endTime.getTime() : null;
@@ -3907,6 +4286,50 @@ async function fetchHistoricalData(symbol, interval, limit = 5000, startTime = n
         return candles;
     } catch (error) {
         console.error('Error fetching historical data:', error);
+        throw error;
+    }
+}
+
+/**
+ * Fetch data from backend API (for forex pairs via Massive.com/Polygon.io)
+ */
+async function fetchFromBackendAPI(symbol, interval, limit) {
+    try {
+        const url = `${BACKEND_API_BASE}/api/chart-data?symbol=${symbol}&timeframe=${interval}&periods=${limit}`;
+        console.log(`Fetching forex from backend: ${url}`);
+
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'Accept': 'application/json'
+            }
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`HTTP ${response.status}: ${errorText || response.statusText}`);
+        }
+
+        const result = await response.json();
+
+        if (!result.data || result.data.length === 0) {
+            throw new Error(`No data returned from backend API for ${symbol}`);
+        }
+
+        // Convert backend format to chart format
+        let candles = result.data.map(item => ({
+            timestamp: new Date(item.time * 1000), // Backend returns Unix timestamp
+            open: parseFloat(item.open),
+            high: parseFloat(item.high),
+            low: parseFloat(item.low),
+            close: parseFloat(item.close),
+            volume: parseFloat(item.volume || 0)
+        }));
+
+        console.log(`✅ Fetched ${candles.length} forex candles for ${symbol}`);
+        return candles;
+    } catch (error) {
+        console.error('Error fetching from backend API:', error);
         throw error;
     }
 }
@@ -4831,7 +5254,118 @@ function initializePhaseConfigToolbar() {
     // Start hidden by default
     toolbar.style.display = 'none';
 
+    // Initialize preset buttons
+    initializePresetButtons();
+
     console.log('✅ Phase config toolbar initialized');
+}
+
+/**
+ * Preset configurations for phase analyzer
+ */
+const PHASE_PRESETS = {
+    conservative: {
+        name: 'Conservative',
+        description: 'Fewer signals, higher confidence required',
+        config: {
+            lookback_window: 20,
+            swing_lookback_window: 30,
+            min_events_for_primary: 4,
+            uptrend_bos_ratio: 0.65,
+            downtrend_bos_ratio: 0.65,
+            confidence_threshold: 0.70,
+            use_volume_confirmation: true,
+            use_momentum_confirmation: true,
+            ranging_choch_threshold: 0.50,
+            pre_trend_bos_count: 4,
+            swing_uptrend_ratio: 0.65,
+            swing_downtrend_ratio: 0.65
+        }
+    },
+    balanced: {
+        name: 'Balanced',
+        description: 'Balanced detection with moderate sensitivity',
+        config: {
+            lookback_window: 15,
+            swing_lookback_window: 20,
+            min_events_for_primary: 3,
+            uptrend_bos_ratio: 0.55,
+            downtrend_bos_ratio: 0.55,
+            confidence_threshold: 0.55,
+            use_volume_confirmation: true,
+            use_momentum_confirmation: true,
+            ranging_choch_threshold: 0.45,
+            pre_trend_bos_count: 3,
+            swing_uptrend_ratio: 0.60,
+            swing_downtrend_ratio: 0.60
+        }
+    },
+    aggressive: {
+        name: 'Aggressive',
+        description: 'More signals, faster phase detection',
+        config: {
+            lookback_window: 10,
+            swing_lookback_window: 15,
+            min_events_for_primary: 2,
+            uptrend_bos_ratio: 0.45,
+            downtrend_bos_ratio: 0.45,
+            confidence_threshold: 0.40,
+            use_volume_confirmation: false,
+            use_momentum_confirmation: true,
+            ranging_choch_threshold: 0.35,
+            pre_trend_bos_count: 2,
+            swing_uptrend_ratio: 0.50,
+            swing_downtrend_ratio: 0.50
+        }
+    }
+};
+
+/**
+ * Initialize preset buttons
+ */
+function initializePresetButtons() {
+    const presetBtns = document.querySelectorAll('.preset-btn');
+    const descriptionEl = document.getElementById('presetDescription');
+
+    if (!presetBtns.length) return;
+
+    presetBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const preset = btn.dataset.preset;
+            if (!preset || !PHASE_PRESETS[preset]) return;
+
+            // Update active state
+            presetBtns.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+
+            // Update description
+            if (descriptionEl) {
+                descriptionEl.textContent = PHASE_PRESETS[preset].description;
+            }
+
+            // Apply preset config
+            applyPreset(preset);
+
+            console.log(`📊 Applied ${PHASE_PRESETS[preset].name} preset`);
+        });
+    });
+}
+
+/**
+ * Apply a preset configuration
+ */
+function applyPreset(presetName) {
+    const preset = PHASE_PRESETS[presetName];
+    if (!preset) return;
+
+    // Merge preset config with current config
+    Object.assign(phaseAnalyzerConfig, preset.config);
+
+    // Update form inputs
+    populatePhaseConfigInputs();
+
+    // Save to storage
+    localStorage.setItem('tradingbuddy_phase_preset', presetName);
 }
 
 /**
@@ -5691,39 +6225,12 @@ function updateHTFBadges() {
 
 /**
  * Load HTF panel data for the selected HTF
+ * NOTE: /api/indicators/fast-structure-pipeline endpoint not yet implemented
  */
 async function loadHTFPanelData() {
-    const selectedHTF = getSelectedHTF();
-    console.log(`Loading HTF panel data for ${selectedHTF}...`);
-
-    try {
-        // Fetch market structure data for HTF using fast endpoint
-        const response = await fetch(`${BACKEND_API_BASE}/api/indicators/fast-structure-pipeline`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                symbol: currentSymbol,
-                current_timeframe: selectedHTF,
-                periods: 400,
-                phase_config: phaseAnalyzerConfig  // Include phase config
-            })
-        });
-
-        if (!response.ok) {
-            throw new Error(`HTTP error! status: ${response.status}`);
-        }
-
-        const data = await response.json();
-
-        // Update only HTF panel with the fetched data
-        if (data.market_structure && data.market_structure.htf) {
-            updateHTFPanelOnly(data.market_structure.htf, selectedHTF);
-        }
-
-        console.log(`✅ HTF panel data loaded for ${selectedHTF}`);
-    } catch (error) {
-        console.error(`❌ Failed to load HTF panel data:`, error);
-    }
+    // Endpoint not yet implemented - skip silently
+    console.debug('[loadHTFPanelData] Endpoint not implemented, skipping...');
+    return;
 }
 
 /**
@@ -6079,6 +6586,318 @@ function updateQuickOverviewCards(marketStructure, volumeByTF, volatilityByTF) {
     }
 
     console.log('✅ Dual-panel cards updated with market structure data');
+}
+
+/**
+ * Determine trading bias from phase name
+ */
+function determineBiasFromPhase(phase) {
+    if (!phase) return 'neutral';
+    const p = phase.toLowerCase();
+    if (p.includes('uptrend') || p.includes('bullish') || p.includes('up')) return 'bullish';
+    if (p.includes('downtrend') || p.includes('bearish') || p.includes('down')) return 'bearish';
+    return 'neutral';
+}
+
+/**
+ * Convert deep phase analysis data to the format expected by bento cards
+ */
+function convertDeepAnalysisToBentoFormat(deepAnalysis) {
+    if (!deepAnalysis) return null;
+
+    const current = deepAnalysis.current_timeframe || {};
+    const events = deepAnalysis.all_events || [];
+
+    // Extract key levels from the analysis
+    let supportLevels = [];
+    let resistanceLevels = [];
+
+    // Try to get levels from current_timeframe first
+    if (current.key_levels) {
+        supportLevels = current.key_levels.support || [];
+        resistanceLevels = current.key_levels.resistance || [];
+    }
+
+    // Try to get from universal structure data if not available
+    if (supportLevels.length === 0 && resistanceLevels.length === 0 && window.universalStructureData) {
+        const usd = window.universalStructureData;
+        const currentPrice = window.currentPrice || 0;
+
+        // Get protected levels from the structure data
+        if (usd.protected_levels && usd.protected_levels.annotated_levels) {
+            usd.protected_levels.annotated_levels.forEach(level => {
+                const levelData = {
+                    price: level.price,
+                    distance: Math.abs(level.price - currentPrice),
+                    type: level.level_type
+                };
+
+                if (level.price < currentPrice) {
+                    supportLevels.push(levelData);
+                } else {
+                    resistanceLevels.push(levelData);
+                }
+            });
+        }
+    }
+
+    // Determine phase name - handle different possible structures
+    let phaseName = current.phase || current.current_phase || 'Unknown';
+    if (typeof phaseName === 'object' && phaseName.type) {
+        phaseName = phaseName.type;
+    }
+
+    // Determine confidence
+    let confidence = current.confidence || 0;
+    if (current.phase && typeof current.phase === 'object' && current.phase.confidence) {
+        confidence = current.phase.confidence;
+    }
+
+    return {
+        phase: {
+            type: phaseName,
+            confidence: confidence
+        },
+        bias: {
+            direction: determineBiasFromPhase(phaseName),
+            confidence: confidence
+        },
+        last_event: events.length > 0 ? events[events.length - 1] : null,
+        swings: current.key_swings || current.swings || [],
+        key_levels: {
+            support: supportLevels,
+            resistance: resistanceLevels
+        }
+    };
+}
+
+/**
+ * Convert universal structure pipeline data to the format expected by bento cards
+ * This is used as a fallback when runDeepPhaseAnalysis is not available
+ */
+function convertUniversalStructureToBentoFormat(pipelineResult) {
+    if (!pipelineResult) return null;
+
+    const currentPrice = window.currentPrice || 0;
+    let supportLevels = [];
+    let resistanceLevels = [];
+
+    // Get protected levels from the structure data
+    if (pipelineResult.protected_levels && pipelineResult.protected_levels.annotated_levels) {
+        pipelineResult.protected_levels.annotated_levels.forEach(level => {
+            const levelData = {
+                price: level.price,
+                distance: Math.abs(level.price - currentPrice),
+                type: level.level_type
+            };
+
+            if (level.price < currentPrice) {
+                supportLevels.push(levelData);
+            } else {
+                resistanceLevels.push(levelData);
+            }
+        });
+    }
+
+    // Determine phase from market context if available
+    let phaseName = 'Unknown';
+    let confidence = 0;
+
+    if (pipelineResult.market_context) {
+        const ctx = pipelineResult.market_context;
+        if (ctx.current_phase) {
+            phaseName = ctx.current_phase;
+        }
+        if (ctx.phase_confidence) {
+            confidence = ctx.phase_confidence;
+        }
+        // Try to infer from direction if phase not available
+        if (phaseName === 'Unknown' && ctx.direction) {
+            if (ctx.direction === 'bullish') phaseName = 'Uptrend';
+            else if (ctx.direction === 'bearish') phaseName = 'Downtrend';
+            else phaseName = 'Ranging';
+        }
+    }
+
+    // Try to get phase from events if still unknown
+    if (phaseName === 'Unknown' && pipelineResult.events && pipelineResult.events.length > 0) {
+        const recentEvents = pipelineResult.events.slice(-10);
+        const bullishCount = recentEvents.filter(e => e.direction === 'bullish').length;
+        const bearishCount = recentEvents.filter(e => e.direction === 'bearish').length;
+
+        if (bullishCount > bearishCount * 1.5) {
+            phaseName = 'Uptrend';
+            confidence = bullishCount / recentEvents.length;
+        } else if (bearishCount > bullishCount * 1.5) {
+            phaseName = 'Downtrend';
+            confidence = bearishCount / recentEvents.length;
+        } else {
+            phaseName = 'Ranging';
+            confidence = 0.5;
+        }
+    }
+
+    // Get events
+    const events = pipelineResult.events || [];
+
+    // Get swings
+    const swings = pipelineResult.swings || [];
+
+    return {
+        phase: {
+            type: phaseName,
+            confidence: confidence
+        },
+        bias: {
+            direction: determineBiasFromPhase(phaseName),
+            confidence: confidence
+        },
+        last_event: events.length > 0 ? events[events.length - 1] : null,
+        swings: swings,
+        key_levels: {
+            support: supportLevels,
+            resistance: resistanceLevels
+        }
+    };
+}
+
+/**
+ * Update Quick Overview Bento Cards with Core API data
+ * Called from PanelController.refresh() with /api/core/summary data
+ */
+function updateBentoCardsFromCoreData(coreData) {
+    if (!coreData) {
+        console.warn('❌ No core data available for bento cards');
+        return;
+    }
+
+    console.log('🔄 Updating bento cards from core data:', coreData);
+
+    // Update Phase Card
+    const currentPhaseLabel = document.getElementById('currentPhaseLabel');
+    const currentPhaseConf = document.getElementById('currentPhaseConf');
+    if (currentPhaseLabel && coreData.structure) {
+        // Construct phase from structure data
+        const direction = coreData.structure.direction || 'neutral';
+        const state = coreData.structure.state || 'unknown';
+
+        // Build phase name from direction and state
+        let phaseName = direction.charAt(0).toUpperCase() + direction.slice(1);
+        if (state && state !== 'unknown') {
+            phaseName += ` (${state})`;
+        }
+
+        currentPhaseLabel.textContent = phaseName;
+
+        // Add direction class
+        currentPhaseLabel.classList.remove('uptrend', 'downtrend', 'neutral');
+        if (direction === 'bullish') {
+            currentPhaseLabel.classList.add('uptrend');
+        } else if (direction === 'bearish') {
+            currentPhaseLabel.classList.add('downtrend');
+        } else {
+            currentPhaseLabel.classList.add('neutral');
+        }
+    }
+
+    // Update confidence (use bias strength if available)
+    if (currentPhaseConf && coreData.structure) {
+        const bias = coreData.structure.bias || 'neutral';
+        let confidence = 50;
+        if (bias === 'bullish' || bias === 'bearish') {
+            confidence = 75;
+        } else if (bias === 'strongly_bullish' || bias === 'strongly_bearish') {
+            confidence = 90;
+        }
+        currentPhaseConf.textContent = `${confidence}%`;
+    }
+
+    // Update Trading Bias Card
+    const biasHeadline = document.getElementById('biasHeadline');
+    const biasDescription = document.getElementById('biasDescription');
+    if (coreData.structure) {
+        const direction = coreData.structure.direction || 'neutral';
+        const bias = coreData.structure.bias || 'neutral';
+
+        if (biasHeadline) {
+            let headline = bias.charAt(0).toUpperCase() + bias.slice(1).replace('_', ' ');
+            biasHeadline.textContent = `${headline} Bias`;
+
+            // Add direction styling
+            biasHeadline.classList.remove('bullish', 'bearish', 'neutral');
+            if (direction === 'bullish') {
+                biasHeadline.classList.add('bullish');
+            } else if (direction === 'bearish') {
+                biasHeadline.classList.add('bearish');
+            } else {
+                biasHeadline.classList.add('neutral');
+            }
+        }
+
+        if (biasDescription) {
+            const structureEvents = coreData.structure_events || {};
+            const bosCount = structureEvents.bos_count || 0;
+            const chochCount = structureEvents.choch_count || 0;
+
+            let description = `${direction.charAt(0).toUpperCase() + direction.slice(1)} structure`;
+            if (bosCount > 0 || chochCount > 0) {
+                description += ` with ${bosCount} BOS, ${chochCount} CHoCH`;
+            }
+            biasDescription.textContent = description;
+        }
+    }
+
+    // Update Key Levels Card
+    const supportValue = document.getElementById('nearestSupportValue');
+    const resistanceValue = document.getElementById('nearestResistanceValue');
+
+    if (coreData.levels) {
+        if (supportValue && coreData.levels.low) {
+            supportValue.textContent = `$${formatPrice(coreData.levels.low)}`;
+        }
+        if (resistanceValue && coreData.levels.high) {
+            resistanceValue.textContent = `$${formatPrice(coreData.levels.high)}`;
+        }
+    }
+
+    // Update with SR zones if available
+    if (coreData.sr_zones) {
+        const supports = coreData.sr_zones.support || [];
+        const resistances = coreData.sr_zones.resistance || [];
+
+        const currentPrice = coreData.current_price || 0;
+
+        // Find nearest support (below current price)
+        if (supports.length > 0 && supportValue) {
+            const nearestSupport = supports
+                .filter(z => z.price_start < currentPrice)
+                .sort((a, b) => b.price_start - a.price_start)[0];
+            if (nearestSupport) {
+                supportValue.textContent = `$${formatPrice(nearestSupport.price_start)}`;
+            }
+        }
+
+        // Find nearest resistance (above current price)
+        if (resistances.length > 0 && resistanceValue) {
+            const nearestResistance = resistances
+                .filter(z => z.price_start > currentPrice)
+                .sort((a, b) => a.price_start - b.price_start)[0];
+            if (nearestResistance) {
+                resistanceValue.textContent = `$${formatPrice(nearestResistance.price_start)}`;
+            }
+        }
+    }
+
+    console.log('✅ Bento cards updated from core data');
+}
+
+// Helper to format price
+function formatPrice(price) {
+    if (!price || isNaN(price)) return '--';
+    if (price >= 1000) {
+        return price.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    }
+    return price.toFixed(price < 1 ? 6 : 2);
 }
 
 /**
@@ -6513,6 +7332,7 @@ if (document.readyState === 'loading') {
         initializeRenderOrchestrators();
         initializeRenderModeToggle();
         initializePhaseConfigToolbar();
+        initializePopupTriggers();
         initializeLayersToggle();
         updateHTFBadges(); // Initialize HTF badges on load
         initializeChartAnalysisCard(); // Initialize chart analysis card
@@ -6528,11 +7348,124 @@ if (document.readyState === 'loading') {
     initializeRenderOrchestrators();
     initializeRenderModeToggle();
     initializePhaseConfigToolbar();
+    initializePopupTriggers();
     initializeLayersToggle();
     updateHTFBadges(); // Initialize HTF badges on load
     initializeChartAnalysisCard(); // Initialize chart analysis card
     // initializeMarketAnalysis(); // Disabled - container not in DOM
 }
+
+/**
+ * Initialize popup trigger buttons
+ */
+function initializePopupTriggers() {
+    // Risk Calculator trigger
+    const riskTrigger = document.getElementById('riskCalcTrigger');
+    if (riskTrigger) {
+        riskTrigger.addEventListener('click', () => {
+            if (typeof RiskCalculator !== 'undefined' && RiskCalculator.toggle) {
+                RiskCalculator.toggle();
+            }
+        });
+    }
+
+    // Trade Checklist trigger
+    const checklistTrigger = document.getElementById('checklistTrigger');
+    if (checklistTrigger) {
+        checklistTrigger.addEventListener('click', () => {
+            if (typeof TradeChecklist !== 'undefined' && TradeChecklist.toggle) {
+                TradeChecklist.toggle();
+            }
+        });
+    }
+
+    console.log('✅ Popup triggers initialized');
+}
+
+/**
+ * Update Session bento card
+ */
+function updateSessionBentoCard() {
+    const now = new Date();
+    const utcHour = now.getUTCHours();
+
+    let sessionName = 'Off-Hours';
+    let sessionClass = '';
+    let countdown = '';
+
+    // Define sessions (UTC hours)
+    if (utcHour >= 0 && utcHour < 8) {
+        sessionName = 'Asia';
+        sessionClass = 'asia';
+        countdown = `London in ${8 - utcHour}h`;
+    } else if (utcHour >= 7 && utcHour < 16) {
+        sessionName = 'London';
+        sessionClass = 'london';
+        countdown = `NY in ${13 - utcHour}h`;
+    } else if (utcHour >= 13 && utcHour < 21) {
+        sessionName = 'New York';
+        sessionClass = 'new-york';
+        countdown = `Close in ${21 - utcHour}h`;
+    } else {
+        countdown = `Asia in ${(24 - utcHour) % 24}h`;
+    }
+
+    // Update DOM
+    const card = document.getElementById('sessionBentoCard');
+    const nameEl = document.getElementById('bentoSessionName');
+    const countdownEl = document.getElementById('bentoSessionCountdown');
+
+    if (card) {
+        card.className = 'bento-card session-card ' + sessionClass;
+    }
+    if (nameEl) nameEl.textContent = sessionName;
+    if (countdownEl) countdownEl.textContent = countdown;
+}
+
+/**
+ * Update MTF bento card
+ */
+function updateMtfBentoCard(mtfData) {
+    if (!mtfData) return;
+
+    const indicators = document.getElementById('bentoMtfIndicators');
+    const strengthEl = document.getElementById('bentoMtfStrength');
+
+    if (indicators && mtfData.timeframes) {
+        const tfOrder = ['5m', '15m', '1h', '4h', '1d'];
+        let bullishCount = 0;
+
+        tfOrder.forEach(tf => {
+            const span = indicators.querySelector(`[data-tf="${tf}"]`);
+            const tfData = mtfData.timeframes[tf];
+            if (span && tfData) {
+                const isBullish = tfData.direction === 'bullish';
+                span.textContent = isBullish ? '▲' : '▼';
+                span.className = `mtf-tf ${isBullish ? 'bullish' : 'bearish'}`;
+                if (isBullish) bullishCount++;
+            }
+        });
+
+        // Calculate confluence
+        const confluence = (bullishCount / 5) * 100;
+        if (strengthEl) {
+            strengthEl.textContent = `${Math.round(confluence)}%`;
+            if (confluence >= 70) {
+                strengthEl.className = 'mtf-strength strong-bullish';
+            } else if (confluence <= 30) {
+                strengthEl.className = 'mtf-strength strong-bearish';
+            } else if (confluence >= 50) {
+                strengthEl.className = 'mtf-strength moderate';
+            } else {
+                strengthEl.className = 'mtf-strength weak';
+            }
+        }
+    }
+}
+
+// Start session bento card updates
+setInterval(updateSessionBentoCard, 60000);
+updateSessionBentoCard();
 
 // Handle window resize events
 let resizeTimeout;

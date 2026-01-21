@@ -7,6 +7,9 @@
 
 const CorePanel = {
 
+    // Store current levels for alerts
+    _currentLevels: { high: null, low: null },
+
     /**
      * Update all core panel sections
      */
@@ -18,6 +21,7 @@ const CorePanel = {
         this._updateLiquidity(data.liquidity);
         this._updateInvalidation(data.invalidation);
         this._updateSummary(data);
+        this._addAlertButtons();
     },
 
     /**
@@ -45,6 +49,10 @@ const CorePanel = {
      */
     _updateLevels(levels) {
         if (!levels) return;
+
+        // Store for alert buttons
+        this._currentLevels.high = levels.high;
+        this._currentLevels.low = levels.low;
 
         const highEl = document.getElementById('protectedHigh');
         const lowEl = document.getElementById('protectedLow');
@@ -108,6 +116,101 @@ const CorePanel = {
         const invalid = data.invalidation?.price ? this._formatPrice(data.invalidation.price) : '--';
 
         summaryEl.textContent = `📊 ${direction} | 🎯 ${target} | ⚠️ ${invalid}`;
+    },
+
+    /**
+     * Add one-click alert buttons to key levels
+     */
+    _addAlertButtons() {
+        const keyLevelsSection = document.querySelector('#corePanel .panel-section:nth-child(3)');
+        if (!keyLevelsSection) return;
+
+        // Check if buttons already exist
+        if (keyLevelsSection.querySelector('.alert-btn')) return;
+
+        // Add alert button to high level row
+        const highRow = keyLevelsSection.querySelector('.level-row.resistance');
+        if (highRow && this._currentLevels.high) {
+            this._appendAlertButton(highRow, this._currentLevels.high, 'high');
+        }
+
+        // Add alert button to low level row
+        const lowRow = keyLevelsSection.querySelector('.level-row.support');
+        if (lowRow && this._currentLevels.low) {
+            this._appendAlertButton(lowRow, this._currentLevels.low, 'low');
+        }
+    },
+
+    /**
+     * Append alert button to a level row
+     */
+    _appendAlertButton(row, price, type) {
+        // Remove existing button if any
+        const existing = row.querySelector('.alert-btn');
+        if (existing) existing.remove();
+
+        const btn = document.createElement('button');
+        btn.className = 'alert-btn';
+        btn.innerHTML = '🔔';
+        btn.title = `Set alert at ${this._formatPrice(price)}`;
+        btn.onclick = (e) => {
+            e.stopPropagation();
+            this._setAlert(price, type);
+        };
+        row.appendChild(btn);
+    },
+
+    /**
+     * Set a price alert
+     */
+    _setAlert(price, type) {
+        const symbol = window.PanelController?.symbol || 'BTCUSDT';
+        const message = type === 'high'
+            ? `Price approaching protected high @ ${this._formatPrice(price)}`
+            : `Price approaching protected low @ ${this._formatPrice(price)}`;
+
+        // If AlertSystem exists, use it
+        if (typeof AlertSystem !== 'undefined' && AlertSystem.addAlert) {
+            AlertSystem.addAlert({
+                symbol: symbol,
+                price: price,
+                condition: type === 'high' ? 'above' : 'below',
+                message: message
+            });
+            this._showToast(`🔔 Alert set at ${this._formatPrice(price)}`, 'success');
+        } else {
+            // Fallback: Show notification
+            this._showToast(`🔔 Alert: ${message}`, 'info');
+            console.log('Alert would be set:', { symbol, price, type, message });
+        }
+    },
+
+    /**
+     * Show toast notification
+     */
+    _showToast(message, type = 'info') {
+        // Use global toast if available
+        if (typeof showToast === 'function') {
+            showToast(message, type);
+        } else {
+            // Simple fallback
+            const toast = document.createElement('div');
+            toast.style.cssText = `
+                position: fixed;
+                bottom: 20px;
+                right: 20px;
+                background: ${type === 'success' ? '#16a34a' : '#3b82f6'};
+                color: white;
+                padding: 12px 20px;
+                border-radius: 8px;
+                font-size: 13px;
+                z-index: 10000;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            `;
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
     },
 
     /**

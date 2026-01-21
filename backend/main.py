@@ -95,6 +95,25 @@ try:
 except ImportError as e:
     print(f"Warning: Could not import indicators_api: {e}")
 
+# Include Learning Chart Lab API router
+try:
+    import importlib.util
+    learning_chart_api_path = os.path.join(project_root, "tests", "learning-chart-lab", "backend", "api.py")
+    if os.path.exists(learning_chart_api_path):
+        spec = importlib.util.spec_from_file_location("learning_chart_api", learning_chart_api_path)
+        learning_chart_api = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(learning_chart_api)
+        app.include_router(learning_chart_api.router)
+        print("Learning Chart Lab API router loaded successfully")
+except Exception as e:
+    print(f"Warning: Could not import learning_chart_api: {e}")
+
+
+# Mount tests folder for learning chart lab
+tests_root = os.path.join(project_root, "tests", "learning-chart-lab", "frontend")
+if os.path.exists(tests_root):
+    app.mount("/tests/learning-chart-lab", StaticFiles(directory=tests_root, html=True), name="learning_chart_lab")
+    print(f"Learning Chart Lab mounted at /tests/learning-chart-lab")
 
 
 

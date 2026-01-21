@@ -8,9 +8,18 @@
     <link rel="stylesheet" href="../../css/dashboard/user_sidebar_styles.css">
     <link rel="stylesheet" href="../../css/dashboard/dashboard_styles.css">
     <!-- Analysis Panel Styles -->
-    <link rel="stylesheet" href="../../css/analysis-panel/panel-base.css">
-    <link rel="stylesheet" href="../../css/analysis-panel/core-panel.css">
-    <link rel="stylesheet" href="../../css/analysis-panel/engine-panel.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/panel-base.css?v=2.2">
+    <link rel="stylesheet" href="../../css/analysis-panel/core-panel.css?v=2.2">
+    <link rel="stylesheet" href="../../css/analysis-panel/engine-panel.css?v=2.2">
+    <link rel="stylesheet" href="../../css/analysis-panel/market-context-card.css?v=2.2">
+    <link rel="stylesheet" href="../../css/analysis-panel/trade-checklist.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/mtf-confluence.css?v=2.2">
+    <link rel="stylesheet" href="../../css/analysis-panel/risk-calculator.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/session-context.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/insights-feed.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/nudge-manager.css">
+    <link rel="stylesheet" href="../../css/analysis-panel/compact-panel.css?v=2.2">
+    <link rel="stylesheet" href="../../css/analysis-panel/analysis-panel-v2.css?v=1.0">
     <link rel="stylesheet" href="../../css/dashboard/dashboard-layout.css">
 </head>
 
@@ -169,291 +178,340 @@
             <div id="main-content" class="main-content"></div>
         </main>
 
-        <!-- Analysis Panel (Right Sidebar) - Core + Engine Architecture -->
-        <aside class="analysis-panel" id="analysisPanel">
-            <!-- Engine Selector (Scalable Dropdown) -->
-            <div class="engine-selector">
-                <div class="engine-selector-label">Analysis Engine</div>
-                <div class="engine-dropdown" id="engineDropdown">
-                    <button class="engine-dropdown-trigger" id="engineDropdownTrigger">
-                        <span class="selected-engine">
-                            <span class="engine-icon">📈</span>
-                            <span class="engine-name">Price Action</span>
-                        </span>
-                        <span class="dropdown-arrow">▼</span>
+        <!-- Analysis Panel (Right Sidebar) - V2 Redesign -->
+        <aside class="ap-panel" id="analysisPanel">
+
+            <!-- 1. HEADER: Engine Selector + Gauge -->
+            <header class="ap-header">
+                <div class="ap-engine-select">
+                    <button class="ap-engine-dropdown" id="apEngineDropdown">
+                        <span class="ap-engine-icon">📈</span>
+                        <span class="ap-engine-name" id="apEngineName">Price Action</span>
+                        <span class="ap-engine-arrow">▼</span>
                     </button>
-                    <div class="engine-dropdown-menu" id="engineDropdownMenu">
-                        <div class="engine-search">
-                            <input type="text" placeholder="Search engines..." id="engineSearchInput">
+                </div>
+
+                <div class="ap-gauge-wrap">
+                    <div class="ap-speedometer">
+                        <svg class="ap-speedometer-svg" viewBox="0 0 200 120">
+                            <!-- Gradient definitions -->
+                            <defs>
+                                <linearGradient id="gaugeGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+                                    <stop offset="0%" style="stop-color:#ef4444" />
+                                    <stop offset="50%" style="stop-color:#94a3b8" />
+                                    <stop offset="100%" style="stop-color:#22c55e" />
+                                </linearGradient>
+                            </defs>
+
+                            <!-- Background arc -->
+                            <path class="ap-speedo-bg" d="M 20 100 A 80 80 0 0 1 180 100" fill="none"
+                                stroke="rgba(255,255,255,0.08)" stroke-width="16" stroke-linecap="round" />
+
+                            <!-- Gradient arc (the main gauge) -->
+                            <path class="ap-speedo-arc" d="M 20 100 A 80 80 0 0 1 180 100" fill="none"
+                                stroke="url(#gaugeGradient)" stroke-width="16" stroke-linecap="round" />
+
+                            <!-- Center point marker -->
+                            <circle cx="100" cy="100" r="4" fill="rgba(255,255,255,0.3)" />
+
+                            <!-- Tick marks -->
+                            <line x1="20" y1="100" x2="28" y2="100" stroke="rgba(255,255,255,0.4)" stroke-width="2" />
+                            <line x1="100" y1="20" x2="100" y2="28" stroke="rgba(255,255,255,0.4)" stroke-width="2" />
+                            <line x1="180" y1="100" x2="172" y2="100" stroke="rgba(255,255,255,0.4)" stroke-width="2" />
+
+                            <!-- Needle -->
+                            <g class="ap-needle-group" id="apNeedleGroup"
+                                style="transform-origin: 100px 100px; transform: rotate(-90deg);">
+                                <path class="ap-needle" d="M 100 100 L 96 95 L 100 30 L 104 95 Z" fill="#ffffff" />
+                                <circle cx="100" cy="100" r="8" fill="#18181b" stroke="#ffffff" stroke-width="2" />
+                            </g>
+
+                            <!-- Labels -->
+                            <text x="30" y="115" class="ap-speedo-label bearish">BEAR</text>
+                            <text x="100" y="10" class="ap-speedo-label neutral" text-anchor="middle">0%</text>
+                            <text x="170" y="115" class="ap-speedo-label bullish" text-anchor="end">BULL</text>
+                        </svg>
+
+                        <!-- Bias indicator below gauge -->
+                        <div class="ap-bias-display">
+                            <span class="ap-bias-value" id="apBiasValue">72%</span>
+                            <span class="ap-bias-label" id="apBiasLabel">Bearish</span>
                         </div>
-                        <div class="engine-list" id="engineList">
-                            <!-- Core Engines -->
-                            <div class="engine-option selected" data-engine="pa" data-name="Price Action">
-                                <span class="engine-icon">📈</span>
-                                <span class="engine-name">Price Action</span>
-                                <span class="engine-tag core">Core</span>
+                    </div>
+                </div>
+
+                <!-- Session Context (Always Visible in Header) -->
+                <div class="ap-session-context" id="apSessionContext">
+                    <!-- Current Session Display -->
+                    <div class="ap-session-current">
+                        <span class="ap-session-name london" id="apCurrentSessionName">London Session</span>
+                        <span class="ap-session-status active" id="apCurrentSessionStatus">Active</span>
+                    </div>
+
+                    <!-- Session Timeline -->
+                    <div class="ap-session-timeline">
+                        <div class="ap-timeline-bar">
+                            <div class="ap-timeline-session asia" data-session="asia">
+                                <span class="ap-timeline-label">Asia</span>
                             </div>
-                            <div class="engine-option" data-engine="smc" data-name="Smart Money Concepts">
-                                <span class="engine-icon">🏦</span>
-                                <span class="engine-name">Smart Money Concepts</span>
-                                <span class="engine-tag">SMC</span>
+                            <div class="ap-timeline-session london active" data-session="london">
+                                <span class="ap-timeline-label">London</span>
                             </div>
-                            <div class="engine-option" data-engine="ict" data-name="ICT Concepts">
-                                <span class="engine-icon">🎯</span>
-                                <span class="engine-name">ICT Concepts</span>
-                                <span class="engine-tag">ICT</span>
+                            <div class="ap-timeline-session new-york" data-session="new_york">
+                                <span class="ap-timeline-label">NY</span>
                             </div>
-                            <!-- Additional Engines (Future) -->
-                            <div class="engine-option" data-engine="wyckoff" data-name="Wyckoff Method">
-                                <span class="engine-icon">📊</span>
-                                <span class="engine-name">Wyckoff Method</span>
+                        </div>
+                        <div class="ap-timeline-marker" id="apTimelineMarker"></div>
+                    </div>
+
+                    <!-- Countdown -->
+                    <div class="ap-session-countdown">
+                        <div class="ap-countdown-item">
+                            <span class="ap-countdown-label">Next Session:</span>
+                            <span class="ap-countdown-value" id="apNextSessionValue">--</span>
+                        </div>
+                        <div class="ap-countdown-item">
+                            <span class="ap-countdown-label">Next Killzone:</span>
+                            <span class="ap-countdown-value" id="apNextKillzoneValue">--</span>
+                        </div>
+                    </div>
+
+                    <!-- Note -->
+                    <div class="ap-session-note" id="apSessionNote">💡 Session overlaps often have higher volatility
+                    </div>
+                </div>
+            </header>
+
+            <!-- 2. THESIS BOX -->
+            <div class="ap-thesis" id="apThesis">
+                <span class="ap-thesis-icon">💡</span>
+                <p class="ap-thesis-text" id="apThesisText">
+                    Bearish trend continuing. Watch <strong id="apThesisLevel">89,311</strong> as key invalidation.
+                </p>
+            </div>
+
+            <!-- 3. RECENT EVENTS STRIP -->
+            <div class="ap-events" id="apEvents">
+                <span class="ap-events-label">Recent:</span>
+                <span class="ap-event-chip bearish" data-event="bos">BOS ↓ <span class="ap-event-time">2m</span></span>
+                <span class="ap-event-chip bullish" data-event="choch">CHoCH ↑ <span
+                        class="ap-event-time">15m</span></span>
+            </div>
+
+            <!-- 4. TABBED CONTENT -->
+            <div class="ap-tabs">
+                <nav class="ap-tab-nav">
+                    <button class="ap-tab-btn active" data-tab="context">Context</button>
+                    <button class="ap-tab-btn" data-tab="levels">Levels</button>
+                    <button class="ap-tab-btn" data-tab="signals">Signals</button>
+                </nav>
+
+                <div class="ap-tab-content">
+                    <!-- Context Tab -->
+                    <div class="ap-tab-pane active" data-pane="context">
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Structure</span>
+                                <span class="ap-section-hint">What is the market structure?</span>
                             </div>
-                            <div class="engine-option" data-engine="elliott" data-name="Elliott Wave">
-                                <span class="engine-icon">🌊</span>
-                                <span class="engine-name">Elliott Wave</span>
+                            <div class="ap-section-body">
+                                <div class="ap-row">
+                                    <span class="ap-label">Direction</span>
+                                    <span class="ap-badge bearish" id="apDirection">BEARISH</span>
+                                </div>
+                                <div class="ap-row">
+                                    <span class="ap-label">State</span>
+                                    <span class="ap-value" id="apState">Trending</span>
+                                </div>
                             </div>
-                            <div class="engine-option" data-engine="harmonic" data-name="Harmonic Patterns">
-                                <span class="engine-icon">🔷</span>
-                                <span class="engine-name">Harmonic Patterns</span>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Range Position</span>
+                                <span class="ap-section-hint">Where is price within the range?</span>
                             </div>
-                            <div class="engine-option" data-engine="vsa" data-name="Volume Spread Analysis">
-                                <span class="engine-icon">📉</span>
-                                <span class="engine-name">Volume Spread Analysis</span>
+                            <div class="ap-section-body">
+                                <div class="ap-range-bar">
+                                    <div class="ap-range-zone discount"></div>
+                                    <div class="ap-range-zone equilibrium"></div>
+                                    <div class="ap-range-zone premium"></div>
+                                    <div class="ap-range-marker">
+                                        <div class="ap-range-indicator" id="apRangeIndicator" style="left: 70%;"></div>
+                                    </div>
+                                </div>
+                                <div class="ap-range-labels">
+                                    <span class="discount-label">Discount</span>
+                                    <span class="equilibrium-label">EQ</span>
+                                    <span class="premium-label">Premium</span>
+                                </div>
+                                <div class="ap-row" style="margin-top: 16px;">
+                                    <span class="ap-label">Current Zone</span>
+                                    <span class="ap-badge bullish" id="apZone">Discount (3%)</span>
+                                </div>
                             </div>
-                            <div class="engine-option" data-engine="orderflow" data-name="Order Flow">
-                                <span class="engine-icon">🔄</span>
-                                <span class="engine-name">Order Flow</span>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">MTF Confluence</span>
+                                <span class="ap-section-hint">Are timeframes aligned?</span>
                             </div>
-                            <div class="engine-option" data-engine="auction" data-name="Auction Market Theory">
-                                <span class="engine-icon">⚖️</span>
-                                <span class="engine-name">Auction Market Theory</span>
+                            <div class="ap-section-body">
+                                <div class="ap-mtf-row">
+                                    <div class="ap-mtf-dots" id="apMtfDots">
+                                        <div class="ap-mtf-dot bearish" data-tf="5m">
+                                            <span class="ap-mtf-indicator"></span>
+                                            <span class="ap-mtf-label">5M</span>
+                                        </div>
+                                        <div class="ap-mtf-dot bearish" data-tf="15m">
+                                            <span class="ap-mtf-indicator"></span>
+                                            <span class="ap-mtf-label">15M</span>
+                                        </div>
+                                        <div class="ap-mtf-dot bullish" data-tf="1h">
+                                            <span class="ap-mtf-indicator"></span>
+                                            <span class="ap-mtf-label">1H</span>
+                                        </div>
+                                        <div class="ap-mtf-dot bearish" data-tf="4h">
+                                            <span class="ap-mtf-indicator"></span>
+                                            <span class="ap-mtf-label">4H</span>
+                                        </div>
+                                        <div class="ap-mtf-dot bearish" data-tf="1d">
+                                            <span class="ap-mtf-indicator"></span>
+                                            <span class="ap-mtf-label">D</span>
+                                        </div>
+                                    </div>
+                                    <div class="ap-mtf-alignment">
+                                        <span class="ap-mtf-percent" id="apMtfPercent">4/5</span>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="engine-option" data-engine="fib" data-name="Fibonacci Analysis">
-                                <span class="engine-icon">🔢</span>
-                                <span class="engine-name">Fibonacci Analysis</span>
+                        </div>
+                    </div>
+
+                    <!-- Levels Tab -->
+                    <div class="ap-tab-pane" data-pane="levels">
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Protected Levels</span>
+                            </div>
+                            <div class="ap-section-body">
+                                <div class="ap-level">
+                                    <span class="ap-level-icon high">▲</span>
+                                    <span class="ap-level-price high" id="apProtectedHigh">91,442.88</span>
+                                    <span class="ap-level-label">protected high</span>
+                                    <button class="ap-level-alert" title="Set alert">🔔</button>
+                                </div>
+                                <div class="ap-level">
+                                    <span class="ap-level-icon low">▼</span>
+                                    <span class="ap-level-price low" id="apProtectedLow">89,311.00</span>
+                                    <span class="ap-level-label">protected low</span>
+                                    <button class="ap-level-alert" title="Set alert">🔔</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Liquidity</span>
+                            </div>
+                            <div class="ap-section-body">
+                                <div class="ap-row">
+                                    <span class="ap-label">Above</span>
+                                    <span class="ap-value" id="apLiqAbove">90,782 • 90,821</span>
+                                </div>
+                                <div class="ap-row">
+                                    <span class="ap-label">Below</span>
+                                    <span class="ap-value" id="apLiqBelow">89,311</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Invalidation</span>
+                            </div>
+                            <div class="ap-section-body">
+                                <div class="ap-row">
+                                    <span class="ap-label">Break Price</span>
+                                    <span class="ap-value" id="apInvPrice" style="color: #eab308;">89,311</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Signals Tab -->
+                    <div class="ap-tab-pane" data-pane="signals">
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Directional Bias</span>
+                            </div>
+                            <div class="ap-section-body">
+                                <div class="ap-row">
+                                    <span class="ap-label">Bias</span>
+                                    <span class="ap-badge bearish" id="apBias">BEARISH</span>
+                                </div>
+                                <div class="ap-row">
+                                    <span class="ap-label">Reasoning</span>
+                                    <span class="ap-value" id="apBiasReason">Lower highs, lower lows</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Scenarios</span>
+                            </div>
+                            <div class="ap-section-body">
+                                <div class="ap-row">
+                                    <span class="ap-label">🟢 Bullish</span>
+                                    <span class="ap-value" id="apBullScenario">Reclaim 91,500</span>
+                                </div>
+                                <div class="ap-row">
+                                    <span class="ap-label">🔴 Bearish</span>
+                                    <span class="ap-value" id="apBearScenario">Break 89,311</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Patterns</span>
+                            </div>
+                            <div class="ap-section-body" id="apPatterns">
+                                <div class="ap-row">
+                                    <span class="ap-value" style="opacity: 0.5;">No recent patterns</span>
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Scrollable Content -->
-            <div class="panel-scrollable">
-                <!-- CORE PANEL (Always visible - Universal Facts) -->
-                <div class="core-panel" id="corePanel">
-                    <div class="panel-header">
-                        <span class="panel-header-icon">🌍</span>
-                        <span class="panel-header-title">General Overview</span>
-                    </div>
-                    <!-- Structure -->
-                    <section class="panel-section">
-                        <div class="section-header">
-                            <span>📊 STRUCTURE</span>
-                            <span class="section-question">What is the market structure?</span>
-                        </div>
-                        <div class="section-content">
-                            <div class="info-row">
-                                <span class="label">Direction</span>
-                                <span class="value badge neutral" id="coreDirection">--</span>
-                            </div>
-                            <div class="info-row">
-                                <span class="label">State</span>
-                                <span class="value" id="coreState">--</span>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- Key Levels -->
-                    <section class="panel-section">
-                        <div class="section-header">
-                            <span>📍 KEY LEVELS</span>
-                            <span class="section-question">What are the protected levels?</span>
-                        </div>
-                        <div class="section-content">
-                            <div class="level-row resistance">
-                                <span>▲</span>
-                                <span id="protectedHigh">--</span>
-                                <span class="label">protected high</span>
-                            </div>
-                            <div class="level-row support">
-                                <span>▼</span>
-                                <span id="protectedLow">--</span>
-                                <span class="label">protected low</span>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- Liquidity -->
-                    <section class="panel-section">
-                        <div class="section-header">
-                            <span>💧 LIQUIDITY</span>
-                            <span class="section-question">Where is liquidity?</span>
-                        </div>
-                        <div class="section-content">
-                            <div class="info-row">
-                                <span class="label">Above</span>
-                                <span class="value" id="buyLiquidity">--</span>
-                            </div>
-                            <div class="info-row">
-                                <span class="label">Below</span>
-                                <span class="value" id="sellLiquidity">--</span>
-                            </div>
-                        </div>
-                    </section>
-
-                    <!-- Invalidation -->
-                    <section class="panel-section invalidation">
-                        <div class="section-header">
-                            <span>⚠️ INVALIDATION</span>
-                            <span class="section-question">Where is my invalidation?</span>
-                        </div>
-                        <div class="section-content">
-                            <div id="invalidationPrice" class="invalidation-price">--</div>
-                            <div id="invalidationSignal" class="invalidation-signal">Break of structure</div>
-                        </div>
-                    </section>
+            <!-- 5. FOOTER -->
+            <footer class="ap-footer">
+                <div class="ap-price" id="apCurrentPrice">91,442.88</div>
+                <div class="ap-invalidation">
+                    <span class="ap-inv-label">Key Inv:</span>
+                    <span class="ap-inv-price" id="apFooterInv">89,311</span>
                 </div>
-
-                <!-- ENGINE PANEL (Tab content - Concept Specific) -->
-                <div class="engine-panel" id="enginePanel">
-                    <div class="panel-header engine-header">
-                        <span class="panel-header-icon" id="engineHeaderIcon">📈</span>
-                        <span class="panel-header-title" id="engineHeaderTitle">Price Action Analysis</span>
-                    </div>
-                    <!-- Price Action Content -->
-                    <div class="engine-content" data-engine="pa">
-                        <!-- Swing Structure -->
-                        <section class="panel-section">
-                            <div class="section-header">
-                                <span>📐 SWING STRUCTURE</span>
-                                <span class="section-question">What is the swing pattern?</span>
-                            </div>
-                            <div class="section-content" id="paSwingStructure">
-                                <div class="swing-chain" id="swingChain">
-                                    <span class="no-data">Loading...</span>
-                                </div>
-                            </div>
-                        </section>
-
-                        <!-- S/R Zones -->
-                        <section class="panel-section">
-                            <div class="section-header">
-                                <span>📊 S/R ZONES</span>
-                                <span class="section-question">Where are support & resistance?</span>
-                            </div>
-                            <div class="section-content">
-                                <div class="level-row resistance" id="paSrResistance">
-                                    <span>▲</span>
-                                    <span id="nearestResistance">--</span>
-                                    <span class="label">nearest resistance</span>
-                                </div>
-                                <div class="level-row support" id="paSrSupport">
-                                    <span>▼</span>
-                                    <span id="nearestSupport">--</span>
-                                    <span class="label">nearest support</span>
-                                </div>
-                            </div>
-                        </section>
-
-                        <!-- Range Position -->
-                        <section class="panel-section">
-                            <div class="section-header">
-                                <span>📍 RANGE POSITION</span>
-                                <span class="section-question">Where am I in the range?</span>
-                            </div>
-                            <div class="section-content">
-                                <div class="range-display" id="paRangePosition">
-                                    <div class="range-bar">
-                                        <div class="range-zone premium">Premium</div>
-                                        <div class="range-zone equilibrium">Equilibrium</div>
-                                        <div class="range-zone discount">Discount</div>
-                                    </div>
-                                    <div class="range-indicator" id="rangeIndicator"></div>
-                                </div>
-                                <div class="info-row">
-                                    <span class="label">Zone</span>
-                                    <span class="value" id="rangeZone">--</span>
-                                </div>
-                            </div>
-                        </section>
-
-                        <!-- Fair Value Gaps -->
-                        <section class="panel-section">
-                            <div class="section-header">
-                                <span>📊 FAIR VALUE GAPS</span>
-                                <span class="section-question">Are there unfilled gaps?</span>
-                            </div>
-                            <div class="section-content" id="paFVGs">
-                                <div class="no-data">No unfilled gaps</div>
-                            </div>
-                        </section>
-
-                        <!-- Recent Event -->
-                        <section class="panel-section">
-                            <div class="section-header">
-                                <span>📢 RECENT EVENT</span>
-                                <span class="section-question">What just happened?</span>
-                            </div>
-                            <div class="section-content">
-                                <div id="paRecentEvent" class="event-text">--</div>
-                            </div>
-                        </section>
-
-                        <!-- Trade Setup Analysis -->
-                        <section class="panel-section setup-section">
-                            <div class="section-header">
-                                <span>🎯 TRADE SETUP</span>
-                                <span class="section-question">What setup is forming?</span>
-                            </div>
-                            <div class="section-content">
-                                <div class="setup-card">
-                                    <div class="setup-card-header">
-                                        <span id="paSetupType" class="setup-badge">No Setup</span>
-                                        <span id="paSetupConfidence" class="setup-confidence"></span>
-                                    </div>
-                                    <div id="paSetupAction" class="setup-analysis">
-                                        Waiting for market conditions to form a recognizable setup...
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                    </div>
-
-                    <!-- SMC Content -->
-                    <div class="engine-content" data-engine="smc" style="display: none;">
-                        <section class="panel-section">
-                            <div class="section-header">📦 ORDER BLOCKS</div>
-                            <div class="section-content" id="smcOrderBlocks">
-                                <div class="no-data">No active order blocks</div>
-                            </div>
-                        </section>
-                        <section class="panel-section">
-                            <div class="section-header">📊 FAIR VALUE GAPS</div>
-                            <div class="section-content" id="smcFVGs">
-                                <div class="no-data">No unfilled gaps</div>
-                            </div>
-                        </section>
-                        <section class="panel-section">
-                            <div class="section-header">📖 NARRATIVE</div>
-                            <div class="section-content" id="smcNarrative">
-                                <div class="no-data">Analyzing...</div>
-                            </div>
-                        </section>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Quick Summary Bar -->
-            <div class="quick-summary" id="quickSummary">
-                📊 -- | 🎯 -- | ⚠️ --
-            </div>
+            </footer>
         </aside>
     </div>
 
     <!-- Analysis Panel Scripts -->
     <script src="../../js/analysis-panel/core-panel.js"></script>
     <script src="../../js/analysis-panel/engine-panel.js"></script>
-    <script src="../../js/analysis-panel/panel-controller.js?v=2.3"></script>
+    <script src="../../js/analysis-panel/market-context-card.js"></script>
+    <script src="../../js/analysis-panel/trade-checklist.js"></script>
+    <script src="../../js/analysis-panel/mtf-confluence.js"></script>
+    <script src="../../js/analysis-panel/risk-calculator.js"></script>
+    <script src="../../js/analysis-panel/session-context.js"></script>
+    <script src="../../js/analysis-panel/insights-feed.js"></script>
+    <script src="../../js/analysis-panel/nudge-manager.js"></script>
+    <script src="../../js/analysis-panel/compact-panel.js"></script>
+    <script src="../../js/analysis-panel/panel-controller.js?v=2.7"></script>
+    <script src="../../js/analysis-panel/analysis-panel-v2.js?v=1.0"></script>
 
     <!-- Auth & Data - Must load before app.js -->
     <script type="module">
@@ -501,7 +559,7 @@
     <script src="../../js/alerts/alert-config.js"></script>
     <script src="../../js/alerts/alert-system.js"></script>
 
-    <script src="../../js/dashboard/app.js"></script>
+    <script src="../../js/dashboard/app.js?v=2.1"></script>
     <script src="../../js/dashboard/user_sidebar_script.js"></script>
 </body>
 

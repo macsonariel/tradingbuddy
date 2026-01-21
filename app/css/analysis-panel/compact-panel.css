@@ -1,0 +1,527 @@
+/**
+ * Compact Panel CSS
+ * 
+ * Visual-first, no-scroll design for the analysis panel.
+ * Uses glassmorphism, color-coded indicators, and compact layouts.
+ */
+
+/* ============================================
+   COMPACT PANEL CONTAINER
+   ============================================ */
+.compact-panel-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px;
+    height: calc(100% - 60px);
+    /* Account for engine selector */
+    overflow: hidden;
+    /* No scrolling! */
+}
+
+/* ============================================
+   HYBRID PANEL CONTAINER
+   ============================================ */
+.hybrid-panel-content {
+    display: flex;
+    flex-direction: column;
+    height: calc(100% - 60px);
+    /* Account for engine selector */
+    overflow: hidden;
+}
+
+.hybrid-panel-content>.pulse-gauge-container {
+    flex-shrink: 0;
+    margin: 8px;
+}
+
+.hybrid-panel-content>.panel-scrollable {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.hybrid-panel-content>.quick-summary {
+    flex-shrink: 0;
+}
+
+/* ============================================
+   ZONE 1: MARKET PULSE GAUGE
+   ============================================ */
+.pulse-gauge-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px 12px;
+    background: linear-gradient(145deg, rgba(30, 30, 45, 0.9), rgba(20, 20, 35, 0.95));
+    border-radius: 16px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    position: relative;
+}
+
+.pulse-gauge {
+    position: relative;
+    width: 140px;
+    height: 80px;
+}
+
+.gauge-svg {
+    width: 100%;
+    height: 100%;
+}
+
+.gauge-bg {
+    opacity: 0.3;
+}
+
+.gauge-value {
+    transition: stroke-dasharray 0.5s ease, stroke 0.3s ease;
+}
+
+.gauge-center {
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+}
+
+.direction-arrow {
+    font-size: 24px;
+    line-height: 1;
+    transition: transform 0.3s ease;
+}
+
+.direction-arrow.bullish {
+    color: #22c55e;
+    transform: rotate(0deg);
+}
+
+.direction-arrow.bearish {
+    color: #ef4444;
+    transform: rotate(180deg);
+}
+
+.direction-arrow.neutral {
+    color: #94a3b8;
+    transform: rotate(90deg);
+}
+
+.direction-label {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.direction-label.bullish {
+    color: #22c55e;
+}
+
+.direction-label.bearish {
+    color: #ef4444;
+}
+
+.direction-label.neutral {
+    color: #94a3b8;
+}
+
+.confidence-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: rgba(34, 197, 94, 0.15);
+    padding: 4px 10px;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(34, 197, 94, 0.2);
+}
+
+.confidence-badge.bullish {
+    background: rgba(34, 197, 94, 0.15);
+    box-shadow: 0 2px 6px rgba(34, 197, 94, 0.2);
+}
+
+.confidence-badge.bearish {
+    background: rgba(239, 68, 68, 0.15);
+    box-shadow: 0 2px 6px rgba(239, 68, 68, 0.2);
+}
+
+.conf-value {
+    font-size: 14px;
+    font-weight: 700;
+    color: #22c55e;
+}
+
+.conf-label {
+    font-size: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+/* ============================================
+   ZONE 2: TWO-COLUMN LEVELS GRID
+   ============================================ */
+.levels-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+}
+
+.grid-column {
+    background: rgba(30, 30, 45, 0.7);
+    border-radius: 12px;
+    padding: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.column-header {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: rgba(255, 255, 255, 0.6);
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+/* Level Items */
+.level-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.level-item:last-of-type {
+    border-bottom: none;
+}
+
+.level-icon {
+    font-size: 10px;
+}
+
+.level-item.high .level-icon {
+    color: #22c55e;
+}
+
+.level-item.low .level-icon {
+    color: #ef4444;
+}
+
+.level-price {
+    font-size: 13px;
+    font-weight: 600;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+.level-item.high .level-price {
+    color: #22c55e;
+}
+
+.level-item.low .level-price {
+    color: #ef4444;
+}
+
+/* Mini Range Bar */
+.range-bar-mini {
+    display: flex;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 8px;
+    position: relative;
+}
+
+.range-section {
+    flex: 1;
+    transition: opacity 0.3s ease;
+}
+
+.range-section.premium {
+    background: rgba(239, 68, 68, 0.4);
+}
+
+.range-section.equilibrium {
+    background: rgba(234, 179, 8, 0.4);
+}
+
+.range-section.discount {
+    background: rgba(34, 197, 94, 0.4);
+}
+
+.range-marker {
+    position: absolute;
+    width: 4px;
+    height: 12px;
+    background: white;
+    border-radius: 2px;
+    top: -2px;
+    left: 50%;
+    transform: translateX(-50%);
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.5);
+    transition: left 0.3s ease;
+}
+
+/* Liquidity Dots */
+.liquidity-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0;
+}
+
+.liq-label {
+    font-size: 10px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.liquidity-dots {
+    display: flex;
+    gap: 4px;
+}
+
+.liq-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    transition: all 0.3s ease;
+}
+
+.liq-dot.active {
+    background: #3b82f6;
+    box-shadow: 0 0 6px rgba(59, 130, 246, 0.5);
+}
+
+.liquidity-row.above .liq-dot.active {
+    background: #22c55e;
+    box-shadow: 0 0 6px rgba(34, 197, 94, 0.5);
+}
+
+.liquidity-row.below .liq-dot.active {
+    background: #ef4444;
+    box-shadow: 0 0 6px rgba(239, 68, 68, 0.5);
+}
+
+/* Invalidation Compact */
+.invalidation-compact {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px;
+    margin-top: 6px;
+    background: rgba(234, 179, 8, 0.1);
+    border-radius: 8px;
+    border: 1px solid rgba(234, 179, 8, 0.2);
+}
+
+.inv-icon {
+    font-size: 12px;
+}
+
+.inv-price {
+    font-size: 12px;
+    font-weight: 600;
+    color: #eab308;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+}
+
+/* ============================================
+   ZONE 3: HORIZONTAL INFO CARDS
+   ============================================ */
+.info-cards-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+}
+
+.info-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 6px;
+    background: rgba(30, 30, 45, 0.7);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.info-card:hover {
+    background: rgba(40, 40, 60, 0.8);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    transform: translateY(-2px);
+}
+
+.card-icon {
+    font-size: 16px;
+    margin-bottom: 4px;
+}
+
+.card-label {
+    font-size: 9px;
+    font-weight: 600;
+    text-align: center;
+    color: rgba(255, 255, 255, 0.8);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* Card States */
+.info-card.bullish {
+    background: rgba(34, 197, 94, 0.1);
+    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.2);
+}
+
+.info-card.bearish {
+    background: rgba(239, 68, 68, 0.1);
+    box-shadow: 0 2px 8px rgba(239, 68, 68, 0.2);
+}
+
+.info-card.active {
+    background: rgba(59, 130, 246, 0.1);
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+}
+
+/* ============================================
+   ZONE 4: MTF CONFLUENCE BAR
+   ============================================ */
+.mtf-confluence-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px;
+    background: rgba(30, 30, 45, 0.7);
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.mtf-label {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.mtf-dots {
+    display: flex;
+    gap: 8px;
+}
+
+.mtf-dot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+}
+
+.dot-indicator {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    transition: all 0.3s ease;
+}
+
+.mtf-dot.bullish .dot-indicator {
+    background: #22c55e;
+    box-shadow: 0 0 8px rgba(34, 197, 94, 0.5);
+}
+
+.mtf-dot.bearish .dot-indicator {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+}
+
+.mtf-dot.neutral .dot-indicator {
+    background: #94a3b8;
+}
+
+.dot-label {
+    font-size: 8px;
+    color: rgba(255, 255, 255, 0.5);
+    text-transform: uppercase;
+}
+
+.mtf-alignment {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+.alignment-value {
+    font-size: 14px;
+    font-weight: 700;
+    color: #22c55e;
+}
+
+.alignment-label {
+    font-size: 8px;
+    color: rgba(255, 255, 255, 0.5);
+    text-transform: uppercase;
+}
+
+/* ============================================
+   RESPONSIVE ADJUSTMENTS
+   ============================================ */
+@media (max-width: 400px) {
+    .compact-panel-content {
+        gap: 8px;
+        padding: 8px;
+    }
+
+    .info-cards-row {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .pulse-gauge {
+        width: 120px;
+        height: 70px;
+    }
+}
+
+/* ============================================
+   THEME SUPPORT (Light Mode)
+   ============================================ */
+[data-theme="light"] .compact-panel-content {
+    background: rgba(255, 255, 255, 0.95);
+}
+
+[data-theme="light"] .pulse-gauge-container,
+[data-theme="light"] .grid-column,
+[data-theme="light"] .info-card,
+[data-theme="light"] .mtf-confluence-bar {
+    background: rgba(240, 240, 245, 0.9);
+    border-color: rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="light"] .column-header,
+[data-theme="light"] .mtf-label,
+[data-theme="light"] .liq-label,
+[data-theme="light"] .conf-label,
+[data-theme="light"] .dot-label,
+[data-theme="light"] .alignment-label {
+    color: rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="light"] .card-label {
+    color: rgba(0, 0, 0, 0.8);
+}
+
+[data-theme="light"] .direction-label.neutral,
+[data-theme="light"] .direction-arrow.neutral {
+    color: #64748b;
+}

@@ -9,57 +9,230 @@
 .core-panel {
     background: var(--bg-card, #ffffff);
     flex-shrink: 0;
+    padding-bottom: 8px;
+    /* separation spacer */
 }
 
 /* Level Rows - Price display */
 .level-row {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 6px 0;
-    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+    gap: 8px;
+    padding: 8px 10px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
     font-size: 13px;
+    background: var(--bg-hover, #f8fafc);
+    border-radius: 6px;
+    margin-bottom: 6px;
+    transition: all 0.2s ease;
+}
+
+.level-row:hover {
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.level-row:last-child {
+    margin-bottom: 0;
 }
 
 .level-row span:first-child {
     font-size: 10px;
-    opacity: 0.7;
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+}
+
+.level-row.resistance span:first-child {
+    color: #dc2626;
+    background: rgba(220, 38, 38, 0.1);
+}
+
+.level-row.support span:first-child {
+    color: #16a34a;
+    background: rgba(22, 163, 74, 0.1);
 }
 
 .level-row.resistance {
-    color: #dc2626;
+    color: #b91c1c;
 }
 
 .level-row.support {
-    color: #16a34a;
+    color: #15803d;
+}
+
+.level-row .value {
+    font-weight: 600;
 }
 
 .level-row .label {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: 'Inter', sans-serif;
     font-size: 11px;
-    color: var(--text-muted, #64748b);
+    font-weight: 500;
+    color: var(--text-muted, #94a3b8);
     margin-left: auto;
+    text-transform: lowercase;
 }
 
-/* Invalidation Section - Highlighted with subtle warning */
+/* Invalidation Section - Critical Info Card */
 .panel-section.invalidation {
-    background: rgba(239, 68, 68, 0.04);
-    border-left: 3px solid #ef4444;
-    margin: 8px 12px;
-    border-radius: 0.5rem;
-    padding: 12px 14px;
-    border-bottom: none;
+    margin: 12px;
+    border-radius: 12px;
+    padding: 16px;
+    background: linear-gradient(135deg, #fef2f2 0%, #ffffff 100%);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.08);
+}
+
+.panel-section.invalidation .section-header {
+    margin-bottom: 8px;
+}
+
+.panel-section.invalidation .section-header>span:first-child {
+    background: #fee2e2;
+    color: #b91c1c;
 }
 
 .invalidation-price {
-    font-size: 18px;
+    font-size: 20px;
     font-weight: 700;
     color: #dc2626;
-    font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
-    margin-bottom: 4px;
+    font-family: 'SF Mono', 'Fira Code', monospace;
+    margin-bottom: 6px;
+    letter-spacing: -0.5px;
 }
 
 .invalidation-signal {
-    font-size: 11px;
-    color: var(--text-muted, #64748b);
+    font-size: 12px;
+    color: var(--text-secondary, #64748b);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.invalidation-signal::before {
+    content: '⚠️';
+    font-size: 12px;
+}
+
+/* Alert Button Styles */
+.alert-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    margin-left: 8px;
+    background: transparent;
+    border: 1px solid var(--border-color, #e2e8f0);
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 12px;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.alert-btn:hover {
+    background: rgba(59, 130, 246, 0.1);
+    border-color: #3b82f6;
+    transform: scale(1.1);
+}
+
+.alert-btn:active {
+    transform: scale(0.95);
+}
+
+.level-row {
+    display: flex;
+    align-items: center;
+}
+
+
+/* ============================================
+   DARK THEME SUPPORT
+   ============================================ */
+
+[data-theme="dark"] .core-panel {
+    background: #1e293b;
+}
+
+[data-theme="dark"] .level-row {
+    background: #334155;
+}
+
+[data-theme="dark"] .level-row:hover {
+    background: #475569;
+    border-color: #475569;
+}
+
+[data-theme="dark"] .level-row .label {
+    color: #64748b;
+}
+
+[data-theme="dark"] .level-row.resistance {
+    color: #f87171;
+}
+
+[data-theme="dark"] .level-row.support {
+    color: #4ade80;
+}
+
+[data-theme="dark"] .panel-section.invalidation {
+    background: linear-gradient(135deg, rgba(127, 29, 29, 0.3) 0%, #1e293b 100%);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.15);
+}
+
+[data-theme="dark"] .panel-section.invalidation .section-header>span:first-child {
+    background: rgba(239, 68, 68, 0.2);
+    color: #f87171;
+}
+
+[data-theme="dark"] .invalidation-price {
+    color: #f87171;
+}
+
+[data-theme="dark"] .invalidation-signal {
+    color: #94a3b8;
+}
+
+/* ============================================
+   LIGHT THEME OVERRIDES
+   ============================================ */
+
+[data-theme="light"] .core-panel {
+    background: linear-gradient(135deg, #eff6ff 0%, #ffffff 100%);
+    border-color: rgba(37, 99, 235, 0.15);
+}
+
+[data-theme="light"] .level-row {
+    color: #0f172a;
+}
+
+[data-theme="light"] .level-row.resistance {
+    color: #dc2626;
+}
+
+[data-theme="light"] .level-row.support {
+    color: #16a34a;
+}
+
+[data-theme="light"] .panel-section.invalidation {
+    background: linear-gradient(135deg, #fef2f2 0%, #ffffff 100%);
+    box-shadow: 0 4px 12px rgba(239, 68, 68, 0.08);
+}
+
+[data-theme="light"] .panel-section.invalidation .section-header>span:first-child {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+[data-theme="light"] .invalidation-price {
+    color: #dc2626;
+}
+
+[data-theme="light"] .invalidation-signal {
+    color: #64748b;
 }

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Learning Chart Lab - Trading Buddy</title>
+    <link rel="stylesheet" href="css/chart-lab.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="lab-container">
+        <!-- Header -->
+        <header class="lab-header">
+            <h1>📊 Learning Chart Lab</h1>
+            <p class="subtitle">Create interactive charts for trading education</p>
+        </header>
+
+        <div class="lab-content">
+            <!-- Left Panel: Controls -->
+            <aside class="control-panel">
+                <!-- Mode Selector -->
+                <section class="panel-section">
+                    <h3>Mode</h3>
+                    <div class="mode-toggle">
+                        <button class="mode-btn active" data-mode="historic">
+                            📈 Historic Data
+                        </button>
+                        <button class="mode-btn" data-mode="manual">
+                            ✏️ Manual Plot
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Historic Data Controls -->
+                <section class="panel-section" id="historic-controls">
+                    <h3>Historic Data</h3>
+                    <div class="form-group">
+                        <label>Symbol</label>
+                        <input type="text" id="symbol-input" value="BTCUSDT" placeholder="e.g., BTCUSDT">
+                    </div>
+                    <div class="form-group">
+                        <label>Timeframe</label>
+                        <select id="timeframe-select">
+                            <option value="1m">1 Minute</option>
+                            <option value="5m">5 Minutes</option>
+                            <option value="15m" selected>15 Minutes</option>
+                            <option value="1h">1 Hour</option>
+                            <option value="4h">4 Hours</option>
+                            <option value="1d">1 Day</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Candle Count</label>
+                        <input type="number" id="candle-count" value="100" min="20" max="500">
+                    </div>
+                    <button class="btn primary" id="load-data-btn">
+                        Load Data
+                    </button>
+                </section>
+
+                <!-- Manual Plot Controls (Hidden by default) -->
+                <section class="panel-section hidden" id="manual-controls">
+                    <h3>Manual Plotting</h3>
+                    <div class="tool-buttons">
+                        <button class="tool-btn" data-tool="swing-high" title="Add Swing High">
+                            🔺 Swing High
+                        </button>
+                        <button class="tool-btn" data-tool="swing-low" title="Add Swing Low">
+                            🔻 Swing Low
+                        </button>
+                        <button class="tool-btn" data-tool="fvg-bullish" title="Add Bullish FVG">
+                            🟢 Bullish FVG
+                        </button>
+                        <button class="tool-btn" data-tool="fvg-bearish" title="Add Bearish FVG">
+                            🔴 Bearish FVG
+                        </button>
+                        <button class="tool-btn" data-tool="level" title="Add Key Level">
+                            ➖ Key Level
+                        </button>
+                    </div>
+                    <button class="btn secondary" id="clear-manual-btn">
+                        Clear All
+                    </button>
+                </section>
+
+                <!-- Layer Controls -->
+                <section class="panel-section">
+                    <h3>Layers</h3>
+                    <div class="layer-toggles">
+                        <label class="layer-toggle">
+                            <input type="checkbox" data-layer="candles" checked>
+                            <span class="layer-name">Candles</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" data-layer="swing-points" checked>
+                            <span class="layer-name">Swing Points</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" data-layer="swing-lines">
+                            <span class="layer-name">Swing Lines</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" data-layer="fvgs">
+                            <span class="layer-name">Fair Value Gaps</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" data-layer="key-levels">
+                            <span class="layer-name">Key Levels</span>
+                        </label>
+                        <label class="layer-toggle">
+                            <input type="checkbox" data-layer="structure">
+                            <span class="layer-name">Structure (BOS/CHoCH)</span>
+                        </label>
+                    </div>
+                </section>
+
+                <!-- Element Navigator -->
+                <section class="panel-section element-navigator-section">
+                    <h3>Element Navigator</h3>
+                    <div class="navigator-controls">
+                        <select id="element-filter" class="filter-select">
+                            <option value="all">All Elements</option>
+                        </select>
+                        <div class="nav-buttons">
+                            <button class="nav-btn" id="nav-prev-element" title="Previous">←</button>
+                            <span id="element-counter" class="element-counter">0 / 0</span>
+                            <button class="nav-btn" id="nav-next-element" title="Next">→</button>
+                        </div>
+                    </div>
+                    <div id="filtered-elements-list" class="filtered-elements-list">
+                        <p class="placeholder">Load data to see elements</p>
+                    </div>
+                </section>
+
+                <!-- Zoom Controls -->
+                <section class="panel-section">
+                    <h3>Zoom & Pan</h3>
+                    <div class="zoom-controls">
+                        <div class="zoom-control">
+                            <label>Horizontal</label>
+                            <input type="range" id="zoom-x" min="0.5" max="3" step="0.1" value="1">
+                            <span id="zoom-x-value">100%</span>
+                        </div>
+                        <div class="zoom-control">
+                            <label>Vertical</label>
+                            <input type="range" id="zoom-y" min="0.5" max="3" step="0.1" value="1">
+                            <span id="zoom-y-value">100%</span>
+                        </div>
+                        <button class="btn secondary" id="reset-zoom-btn">Reset View</button>
+                    </div>
+                </section>
+
+                <!-- Viewport Tools -->
+                <section class="panel-section">
+                    <h3>Viewport Tools</h3>
+                    <div class="viewport-tools">
+                        <button class="tool-btn" id="highlight-tool-btn" title="Draw highlight region">
+                            🖍️ Highlight
+                        </button>
+                        <button class="tool-btn" id="crop-tool-btn" title="Crop to selection">
+                            ✂️ Crop
+                        </button>
+                        <button class="tool-btn" id="clear-highlights-btn" title="Clear all highlights">
+                            🗑️ Clear
+                        </button>
+                    </div>
+                    <div class="highlight-list" id="highlight-list">
+                        <!-- Highlights will be listed here -->
+                    </div>
+                </section>
+
+                <!-- Highlight Selection (legacy dropdown) -->
+                <section class="panel-section">
+                    <h3>Auto-Highlight</h3>
+                    <div class="highlight-controls">
+                        <select id="highlight-select">
+                            <option value="">None</option>
+                            <option value="latest-swing">Latest Swing</option>
+                            <option value="all-highs">All Swing Highs</option>
+                            <option value="all-lows">All Swing Lows</option>
+                            <option value="unfilled-fvgs">Unfilled FVGs</option>
+                        </select>
+                    </div>
+                </section>
+
+                <!-- Annotation Tools -->
+                <section class="panel-section">
+                    <h3>Annotations</h3>
+                    <div class="annotation-tools">
+                        <button class="tool-btn" id="callout-tool-btn" title="Add callout">
+                            📝 Callout
+                        </button>
+                        <button class="tool-btn" id="arrow-tool-btn" title="Add arrow">
+                            ➡️ Arrow
+                        </button>
+                    </div>
+                </section>
+
+                <!-- Export/Save -->
+                <section class="panel-section">
+                    <h3>Save Lesson</h3>
+                    <div class="form-group">
+                        <label>Lesson Name</label>
+                        <input type="text" id="lesson-name" placeholder="e.g., swing_points_basics">
+                    </div>
+                    <button class="btn primary" id="save-lesson-btn">
+                        💾 Save Lesson
+                    </button>
+                    <button class="btn secondary" id="export-json-btn">
+                        📤 Export JSON
+                    </button>
+                </section>
+
+                <!-- Lesson Metadata -->
+                <section class="panel-section">
+                    <h3>Lesson Info</h3>
+                    <div class="form-group">
+                        <label>Description</label>
+                        <textarea id="lesson-description" rows="2" placeholder="Brief lesson description..."></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group half">
+                            <label>Difficulty</label>
+                            <select id="lesson-difficulty">
+                                <option value="beginner">Beginner</option>
+                                <option value="intermediate">Intermediate</option>
+                                <option value="advanced">Advanced</option>
+                            </select>
+                        </div>
+                        <div class="form-group half">
+                            <label>Duration (min)</label>
+                            <input type="number" id="lesson-duration" value="10" min="1" max="60">
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Saved Charts -->
+                <section class="panel-section">
+                    <h3>Saved Charts</h3>
+                    <div class="saved-charts-list" id="saved-charts-list">
+                        <p class="placeholder">No saved charts yet</p>
+                    </div>
+                    <button class="btn secondary" id="refresh-charts-btn">
+                        🔄 Refresh List
+                    </button>
+                </section>
+            </aside>
+
+            <!-- Main Chart Area -->
+            <main class="chart-area">
+                <div class="chart-container">
+                    <canvas id="lesson-chart"></canvas>
+                    <div class="chart-overlay" id="chart-overlay">
+                        <p>Load historic data or start manual plotting</p>
+                    </div>
+                </div>
+
+                <!-- Chart Info Bar -->
+                <div class="chart-info-bar">
+                    <span id="chart-symbol">-</span>
+                    <span id="chart-timeframe">-</span>
+                    <span id="chart-range">-</span>
+                    <span id="mouse-position">-</span>
+                </div>
+
+                <!-- Steps Timeline -->
+                <div class="steps-bar">
+                    <div class="steps-timeline" id="steps-timeline">
+                        <!-- Step buttons will be rendered here -->
+                    </div>
+                    <div class="steps-actions">
+                        <button class="step-nav-btn" id="prev-step-btn" title="Previous step">←</button>
+                        <button class="step-nav-btn" id="add-step-btn" title="Add new step">+</button>
+                        <button class="step-nav-btn" id="next-step-btn" title="Next step">→</button>
+                        <button class="btn secondary" id="preview-lesson-btn">👁️ Preview</button>
+                        <button class="btn primary" id="export-lesson-btn">📦 Export</button>
+                    </div>
+                </div>
+            </main>
+
+            <!-- Right Panel: Data Inspector -->
+            <aside class="inspector-panel">
+                <section class="panel-section">
+                    <h3>Data Inspector</h3>
+                    <div id="inspector-content">
+                        <p class="placeholder">Hover over chart elements to inspect</p>
+                    </div>
+                </section>
+
+                <section class="panel-section">
+                    <h3>Detected Elements</h3>
+                    <div id="elements-list" class="elements-list">
+                        <div class="element-category">
+                            <h4>Swing Points</h4>
+                            <ul id="swing-list"></ul>
+                        </div>
+                        <div class="element-category">
+                            <h4>FVGs</h4>
+                            <ul id="fvg-list"></ul>
+                        </div>
+                        <div class="element-category">
+                            <h4>Key Levels</h4>
+                            <ul id="level-list"></ul>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Step Editor -->
+                <section class="panel-section step-editor">
+                    <h3>Step Editor</h3>
+                    <div id="step-number" class="step-number">Step 1 of 1</div>
+
+                    <div class="form-group">
+                        <label>Step Title</label>
+                        <input type="text" id="step-title-input" placeholder="e.g., Identifying Swing Highs">
+                    </div>
+
+                    <div class="step-layers-section">
+                        <label>Visible Layers</label>
+                        <div class="step-layer-toggles">
+                            <label class="layer-toggle compact">
+                                <input type="checkbox" class="step-layer-toggle" data-layer="candles" checked>
+                                <span>Candles</span>
+                            </label>
+                            <label class="layer-toggle compact">
+                                <input type="checkbox" class="step-layer-toggle" data-layer="swing-points">
+                                <span>Swings</span>
+                            </label>
+                            <label class="layer-toggle compact">
+                                <input type="checkbox" class="step-layer-toggle" data-layer="swing-lines">
+                                <span>Lines</span>
+                            </label>
+                            <label class="layer-toggle compact">
+                                <input type="checkbox" class="step-layer-toggle" data-layer="fvgs">
+                                <span>FVGs</span>
+                            </label>
+                            <label class="layer-toggle compact">
+                                <input type="checkbox" class="step-layer-toggle" data-layer="key-levels">
+                                <span>Levels</span>
+                            </label>
+                            <label class="layer-toggle compact">
+                                <input type="checkbox" class="step-layer-toggle" data-layer="structure">
+                                <span>Structure</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="step-content-section">
+                        <label>Content Blocks</label>
+                        <div id="step-content-list" class="step-content-list">
+                            <p class="placeholder">No content yet. Add text blocks.</p>
+                        </div>
+                        <button class="btn secondary" id="add-content-btn">+ Add Text Block</button>
+                    </div>
+                </section>
+            </aside>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/chart-renderer.js"></script>
+    <script src="js/layer-manager.js"></script>
+    <script src="js/data-loader.js"></script>
+    <script src="js/manual-plotter.js"></script>
+    <script src="js/zoom-controller.js"></script>
+    <script src="js/highlight-tool.js"></script>
+    <script src="js/step-manager.js"></script>
+    <script src="js/annotation-tool.js"></script>
+    <script src="js/element-linker.js"></script>
+    <script src="js/element-navigator.js"></script>
+    <script src="js/lesson-exporter.js"></script>
+    <script type="module" src="js/lesson-store.js"></script>
+    <script src="js/app.js"></script>
+</body>
+
+</html>

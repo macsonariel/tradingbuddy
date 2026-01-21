@@ -25,6 +25,11 @@ const DrawingManager = (function () {
     let _timeframe = null;        // Current timeframe
     let _initialized = false;
 
+    // Performance optimization: debounce and RAF
+    let _updateDebounceTimer = null;
+    let _pendingScaleUpdate = null;
+    const UPDATE_DEBOUNCE_MS = 16; // ~60fps
+
     // Registered drawing types
     const _drawings = new Map();
 
@@ -181,6 +186,7 @@ const DrawingManager = (function () {
         /**
          * Update drawing positions based on current scales
          * Call on pan/zoom - uses cached data, no API fetch
+         * Debounced to prevent thrashing during rapid pan/zoom
          */
         updateScales(xScale, yScale) {
             if (!_initialized) return;
@@ -188,6 +194,28 @@ const DrawingManager = (function () {
             _xScale = xScale;
             _yScale = yScale;
 
+            // Cancel any pending update
+            if (_updateDebounceTimer) {
+                clearTimeout(_updateDebounceTimer);
+            }
+            if (_pendingScaleUpdate) {
+                cancelAnimationFrame(_pendingScaleUpdate);
+            }
+
+            // Debounce the actual update
+            _updateDebounceTimer = setTimeout(() => {
+                _pendingScaleUpdate = requestAnimationFrame(() => {
+                    this._performScaleUpdate();
+                    _pendingScaleUpdate = null;
+                });
+                _updateDebounceTimer = null;
+            }, UPDATE_DEBOUNCE_MS);
+        },
+
+        /**
+         * Internal: Actually perform the scale update (called after debounce)
+         */
+        _performScaleUpdate() {
             for (const [name, drawing] of _drawings) {
                 if (!drawing.enabled || !drawing.group) continue;
 
@@ -200,10 +228,10 @@ const DrawingManager = (function () {
 
                 if (typeof drawing.update === 'function') {
                     // Use custom update if provided
-                    drawing.update(drawing.group, data, xScale, yScale);
+                    drawing.update(drawing.group, data, _xScale, _yScale);
                 } else {
                     // Fall back to full render
-                    drawing.render(drawing.group, data, xScale, yScale);
+                    drawing.render(drawing.group, data, _xScale, _yScale);
                 }
             }
         },

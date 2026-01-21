@@ -23,6 +23,39 @@ const PanelController = {
         this._bindDropdown();
         this._bindChartEvents();
 
+        // Initialize Market Context Card
+        if (typeof MarketContextCard !== 'undefined') {
+            MarketContextCard.init();
+        }
+
+        // Initialize Trade Checklist
+        if (typeof TradeChecklist !== 'undefined') {
+            TradeChecklist.init();
+        }
+
+        // Initialize MTF Confluence
+        if (typeof MTFConfluence !== 'undefined') {
+            MTFConfluence.init();
+        }
+
+        // Initialize Risk Calculator
+        if (typeof RiskCalculator !== 'undefined') {
+            RiskCalculator.init();
+        }
+
+        // Initialize Session Context
+        if (typeof SessionContext !== 'undefined') {
+            SessionContext.init();
+        }
+
+        // Initialize Companion Features (DISABLED - recurring popups)
+        // if (typeof NudgeManager !== 'undefined') {
+        //     NudgeManager.init();
+        // }
+        // if (typeof InsightsFeed !== 'undefined') {
+        //     InsightsFeed.init();
+        // }
+
         // Load data immediately on init
         this.refresh();
 
@@ -202,13 +235,61 @@ const PanelController = {
             // Update Core Panel with structure data
             CorePanel.update(coreData);
 
+            // Update Market Context Card with enriched data
+            if (typeof MarketContextCard !== 'undefined') {
+                MarketContextCard.update(this._buildContextData(coreData));
+            }
+
+            // Update MTF Confluence (fetches its own data)
+            if (typeof MTFConfluence !== 'undefined') {
+                MTFConfluence.setParams(this.symbol, this.timeframe);
+                MTFConfluence.update(coreData);
+            }
+
+            // Update Risk Calculator with invalidation data
+            if (typeof RiskCalculator !== 'undefined') {
+                RiskCalculator.update(coreData);
+            }
+
             // Update Engine Panel with same data (PA uses core data)
             // Future engines may have separate API endpoints
             EnginePanel.update(this.currentEngine, coreData);
 
+            // Update Quick Overview Bento Cards with core data
+            if (typeof updateBentoCardsFromCoreData === 'function') {
+                updateBentoCardsFromCoreData(coreData);
+            }
+
+            // Update Compact Panel with visual zones
+            if (typeof CompactPanel !== 'undefined' && CompactPanel.update) {
+                CompactPanel.update(coreData);
+            }
+
+            // Update Analysis Panel V2 (new redesigned panel + quick strip)
+            if (typeof AnalysisPanelV2 !== 'undefined' && AnalysisPanelV2.update) {
+                AnalysisPanelV2.update(coreData);
+            }
+
         } catch (error) {
             console.error('❌ Panel refresh failed:', error);
         }
+    },
+
+    /**
+     * Build context data for Market Context Card from core data
+     */
+    _buildContextData(coreData) {
+        return {
+            currentPrice: coreData.current_price,
+            structure: coreData.structure,
+            levels: coreData.levels,
+            rangePosition: {
+                percentage: coreData.range_position?.percentage || 50
+            },
+            lastEvent: coreData.last_event || null,
+            fvgs: coreData.fvgs || [],
+            liquidity: coreData.liquidity
+        };
     },
 
     /**

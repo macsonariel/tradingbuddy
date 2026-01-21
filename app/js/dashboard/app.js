@@ -279,6 +279,16 @@ async function loadView(viewName) {
             }
         }
 
+        // Show/hide analysis-panel based on route (only show on home)
+        const analysisPanel = document.querySelector('.analysis-panel');
+        if (analysisPanel) {
+            if (viewName === 'home') {
+                analysisPanel.style.display = 'flex';
+            } else {
+                analysisPanel.style.display = 'none';
+            }
+        }
+
         // Save to localStorage
         localStorage.setItem('lastRoute', viewName);
 
@@ -359,6 +369,16 @@ document.addEventListener('DOMContentLoaded', function () {
             narratorPanel.style.display = 'block';
         } else {
             narratorPanel.style.display = 'none';
+        }
+    }
+
+    // Set initial analysis-panel visibility (only show on home)
+    const analysisPanel = document.querySelector('.analysis-panel');
+    if (analysisPanel) {
+        if (lastRoute === 'home') {
+            analysisPanel.style.display = 'flex';
+        } else {
+            analysisPanel.style.display = 'none';
         }
     }
 

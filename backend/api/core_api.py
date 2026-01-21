@@ -817,3 +817,188 @@ async def core_render(
             detail=f"Error in core render: {str(e)}"
         )
 
+
+@router.get("/api/core/zone-visibility")
+async def get_zone_visibility(
+    symbol: str = Query("BTCUSDT", description="Trading pair"),
+    timeframe: str = Query("1h", description="Timeframe"),
+    periods: int = Query(200, description="Number of candles"),
+) -> Dict[str, Any]:
+    """Get dynamic zone visibility based on current price position.
+    
+    Returns which zones should be visible and what drawing types to show:
+    - Active zone: All drawings
+    - Previous zone: All drawings if price within range
+    - Scanned zones: Extending drawings only (FVG, protected levels, etc.)
+    """
+    try:
+        from backend.chart.rendering import (
+            calculate_visible_zones,
+            get_zone_visibility_summary,
+        )
+        
+        # Fetch candles
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+        if not candles:
+            raise HTTPException(status_code=404, detail="No data available")
+        
+        # Fetch HTF swings for external classification (required for drawing zones)
+        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
+        
+        # Run pipeline to get drawing zones (with HTF swings for external classification)
+        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
+        
+        # Get current price
+        current_price = candles[-1].close if candles else 0
+        
+        # Calculate visible zones
+        zones = snapshot.drawing_zones if snapshot.drawing_zones else []
+        visibility_summary = get_zone_visibility_summary(zones, current_price)
+        
+        return {
+            "success": True,
+            "symbol": symbol,
+            "timeframe": timeframe,
+            "current_price": current_price,
+            "visibility": visibility_summary,
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error calculating zone visibility: {str(e)}"
+        )
+
+
+@router.get("/api/core/mtf-confluence")
+async def mtf_confluence(
+    symbol: str = Query("BTCUSDT", description="Trading symbol"),
+    base_timeframe: str = Query("1h", description="Current chart timeframe"),
+    periods: int = Query(100, description="Number of candles per timeframe"),
+):
+    """
+    Multi-Timeframe Confluence Analysis.
+    
+    Returns direction/bias from multiple timeframes to show alignment.
+    This helps traders see if higher and lower timeframes agree.
+    
+    Default timeframes analyzed: 5m, 15m, 1h, 4h, 1d
+    
+    Note: This is informational data - not a trading signal.
+    """
+    try:
+        # Define timeframes to analyze based on asset class
+        is_crypto = symbol.endswith("USDT") or symbol.endswith("USD")
+        is_forex = symbol in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD"]
+        
+        if is_crypto:
+            timeframes = ["5m", "15m", "1h", "4h", "1d"]
+        elif is_forex:
+            timeframes = ["15m", "1h", "4h", "1d", "1w"]
+        else:
+            timeframes = ["5m", "15m", "1h", "4h", "1d"]
+        
+        results = []
+        
+        for tf in timeframes:
+            try:
+                candles = await fetch_and_convert(symbol, tf, periods)
+                
+                if not candles or len(candles) < 10:
+                    results.append({
+                        "timeframe": tf,
+                        "direction": "unknown",
+                        "state": "insufficient_data",
+                        "is_current": tf == base_timeframe
+                    })
+                    continue
+                
+                # Fetch HTF swings for this timeframe
+                htf_swings = await fetch_htf_swings(symbol, tf, periods)
+                
+                # Run analysis
+                snapshot = run_pipeline(candles, tf, tf, htf_swings)
+                analysis = analyze_market(snapshot)
+                
+                # Get direction
+                direction = analysis.htf_direction or "neutral"
+                
+                # Normalize direction
+                if direction.lower() in ["bullish", "uptrend", "up"]:
+                    normalized = "bullish"
+                elif direction.lower() in ["bearish", "downtrend", "down"]:
+                    normalized = "bearish"
+                else:
+                    normalized = "neutral"
+                
+                # Get state (trending/ranging)
+                state = "trending"
+                if analysis.htf_direction_detail:
+                    if "rang" in analysis.htf_direction_detail.lower():
+                        state = "ranging"
+                    elif "consolidat" in analysis.htf_direction_detail.lower():
+                        state = "consolidating"
+                
+                results.append({
+                    "timeframe": tf,
+                    "direction": normalized,
+                    "state": state,
+                    "is_current": tf == base_timeframe,
+                    "bias": snapshot.bias
+                })
+                
+            except Exception as tf_error:
+                # Individual timeframe error - continue with others
+                print(f"[MTF] Error fetching {tf}: {str(tf_error)}")
+                results.append({
+                    "timeframe": tf,
+                    "direction": "error",
+                    "state": "error",
+                    "is_current": tf == base_timeframe
+                })
+        
+        # Calculate confluence
+        bullish_count = sum(1 for r in results if r["direction"] == "bullish")
+        bearish_count = sum(1 for r in results if r["direction"] == "bearish")
+        neutral_count = sum(1 for r in results if r["direction"] == "neutral")
+        total = len([r for r in results if r["direction"] not in ["unknown", "error"]])
+        
+        # Determine overall confluence
+        if total == 0:
+            confluence = "unknown"
+            confluence_strength = 0
+        elif bullish_count > bearish_count and bullish_count >= total * 0.6:
+            confluence = "bullish"
+            confluence_strength = bullish_count / total
+        elif bearish_count > bullish_count and bearish_count >= total * 0.6:
+            confluence = "bearish"
+            confluence_strength = bearish_count / total
+        else:
+            confluence = "mixed"
+            confluence_strength = max(bullish_count, bearish_count) / total if total > 0 else 0
+        
+        return {
+            "success": True,
+            "symbol": symbol,
+            "base_timeframe": base_timeframe,
+            "timeframes": results,
+            "confluence": {
+                "direction": confluence,
+                "strength": round(confluence_strength * 100),
+                "bullish_count": bullish_count,
+                "bearish_count": bearish_count,
+                "neutral_count": neutral_count,
+                "total_analyzed": total
+            },
+            "note": "Higher TF alignment generally indicates stronger bias - not a signal"
+        }
+        
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error in MTF confluence analysis: {str(e)}"
+        )

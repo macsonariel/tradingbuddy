@@ -199,6 +199,70 @@ def detect_drawing_zones(
         
         zones.append(zone)
     
+    # === Create live zone from last external swing to current candle ===
+    # This ensures the active zone extends to current price
+    if external_swings:
+        last_swing = external_swings[-1]
+        current_index = len(candles) - 1
+        
+        # Only create live zone if there's actual movement beyond last swing
+        if current_index > last_swing.index:
+            # Determine zone direction from last swing type
+            if last_swing.kind == "low":
+                direction = ZoneDirection.BULLISH
+            else:  # high
+                direction = ZoneDirection.BEARISH
+            
+            # Calculate zone highs/lows from candles after last swing
+            zone_high = 0.0
+            zone_low = float('inf')
+            zone_high_index = last_swing.index
+            zone_low_index = last_swing.index
+            candle_count = 0
+            
+            for idx in range(last_swing.index, current_index + 1):
+                candle = candle_by_index.get(idx)
+                if candle:
+                    candle_count += 1
+                    if candle.high > zone_high:
+                        zone_high = candle.high
+                        zone_high_index = idx
+                    if candle.low < zone_low:
+                        zone_low = candle.low
+                        zone_low_index = idx
+            
+            # Count swings after last external swing
+            swing_count = sum(
+                1 for s in swings
+                if s.index > last_swing.index
+            )
+            
+            # Get current candle for end details
+            current_candle = candles[current_index]
+            
+            live_zone = DrawingZone(
+                id=generate_zone_id(len(zones), f"{direction.value}_live"),
+                direction=direction,
+                start_timestamp=last_swing.timestamp,
+                start_price=last_swing.price,
+                start_index=last_swing.index,
+                start_swing_id=last_swing.id,
+                start_kind=last_swing.kind,
+                end_timestamp=current_candle.timestamp,
+                end_price=current_candle.close,
+                end_index=current_index,
+                end_swing_id=None,  # No swing at current position yet
+                end_kind=None,
+                zone_high=zone_high,
+                zone_low=zone_low if zone_low != float('inf') else 0.0,
+                zone_high_index=zone_high_index,
+                zone_low_index=zone_low_index,
+                candle_count=candle_count,
+                swing_count=swing_count,
+            )
+            
+            zones.append(live_zone)
+    
     # Reverse so most recent zone is at index 0
     zones.reverse()
     

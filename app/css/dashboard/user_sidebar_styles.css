@@ -1,28 +1,9 @@
 /* Reset and Base Styles */
+/* NOTE: Theme variables are centralized in /app/css/theme.css */
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-}
-
-:root {
-    --bg-dark: #0f172a;
-    --bg-darker: #1e293b;
-    --bg-sidebar: #1e293b;
-    --bg-navbar: #334155;
-    --bg-card: #1e293b;
-    --bg-hover: #475569;
-    --text-primary: #f1f5f9;
-    --text-secondary: #cbd5e1;
-    --text-muted: #94a3b8;
-    --border-color: #334155;
-    --accent-blue: #0ea5e9;
-    --accent-teal: #14b8a6;
-    --accent-gradient: linear-gradient(135deg, #0ea5e9 0%, #14b8a6 100%);
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
-    --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
-    --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.5);
-    --shadow-glow: 0 0 20px rgba(14, 165, 233, 0.3);
 }
 
 html,
@@ -637,88 +618,89 @@ body {
 
 /* ============================================
    DARK THEME SUPPORT
+   Using pure gray colors from theme.css
    ============================================ */
 
 [data-theme="dark"] .sidebar {
-    background: rgba(30, 41, 59, 0.98);
-    border-right-color: #334155;
+    background: var(--bg-secondary);
+    border-right-color: var(--border-color);
     box-shadow: 2px 0 10px rgba(0, 0, 0, 0.3);
 }
 
 [data-theme="dark"] .sidebar::-webkit-scrollbar-track {
-    background: #1e293b;
+    background: var(--bg-primary);
 }
 
 [data-theme="dark"] .sidebar::-webkit-scrollbar-thumb {
-    background: #475569;
+    background: var(--bg-tertiary);
 }
 
 [data-theme="dark"] .sidebar::-webkit-scrollbar-thumb:hover {
-    background: #64748b;
+    background: var(--text-muted);
 }
 
 [data-theme="dark"] .menu-link {
-    color: #94a3b8;
+    color: var(--text-secondary);
 }
 
 [data-theme="dark"] .menu-link:hover {
-    background: rgba(148, 163, 184, 0.1);
-    color: #f1f5f9;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
 }
 
 [data-theme="dark"] .menu-link.active {
-    background: rgba(14, 165, 233, 0.15);
-    color: #0ea5e9;
+    background: rgba(168, 85, 247, 0.15);
+    color: var(--accent-primary);
 }
 
 [data-theme="dark"] .submenu {
-    background: #0f172a;
+    background: var(--bg-primary);
 }
 
 [data-theme="dark"] .submenu-link {
-    color: #64748b;
+    color: var(--text-muted);
 }
 
 [data-theme="dark"] .submenu-link:hover {
-    background: rgba(148, 163, 184, 0.1);
-    color: #f1f5f9;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
 }
 
 [data-theme="dark"] .submenu-link.active {
-    color: #0ea5e9;
-    background: rgba(14, 165, 233, 0.15);
+    color: var(--accent-primary);
+    background: rgba(168, 85, 247, 0.15);
 }
 
 [data-theme="dark"] .sidebar-footer {
-    border-top-color: #334155;
-    background: rgba(15, 23, 42, 0.5);
+    border-top-color: var(--border-color);
+    background: rgba(0, 0, 0, 0.2);
 }
 
 [data-theme="dark"] .sidebar-toggle-btn {
-    color: #94a3b8;
+    color: var(--text-secondary);
 }
 
 [data-theme="dark"] .sidebar-toggle-btn:hover {
-    background: rgba(148, 163, 184, 0.1);
-    color: #f1f5f9;
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
 }
 
 [data-theme="dark"] .profile-btn {
-    background: rgba(71, 85, 105, 0.3);
-    border-color: #334155;
-    color: #94a3b8;
+    background: rgba(255, 255, 255, 0.05);
+    border-color: var(--border-color);
+    color: var(--text-secondary);
 }
 
 [data-theme="dark"] .profile-btn:hover {
-    background: rgba(71, 85, 105, 0.5);
-    border-color: #0ea5e9;
-    color: #f1f5f9;
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--accent-primary);
+    color: var(--text-primary);
 }
 
 [data-theme="dark"] .profile-name {
-    color: #f1f5f9;
+    color: var(--text-primary);
 }
 
 [data-theme="dark"] .profile-email {
-    color: #64748b;
+    color: var(--text-muted);
 }

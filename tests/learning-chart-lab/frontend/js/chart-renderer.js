@@ -16,9 +16,12 @@ class ChartRenderer {
         this.structureBreaks = [];
 
         // View settings
-        this.padding = { top: 40, right: 60, bottom: 40, left: 20 };
+        this.padding = { top: 40, right: 70, bottom: 50, left: 20 };
         this.candleWidth = 8;
         this.candleSpacing = 2;
+
+        // Crosshair state
+        this.showCrosshair = true;
 
         // Colors
         this.colors = {
@@ -43,7 +46,17 @@ class ChartRenderer {
             bosLine: '#58a6ff',
             chochLine: '#f0883e',
             text: '#8b949e',
-            highlightGlow: 'rgba(88, 166, 255, 0.5)'
+            textMuted: '#6e7681',
+            highlightGlow: 'rgba(88, 166, 255, 0.5)',
+            // Axis styling
+            axisBackground: 'rgba(13, 17, 23, 0.95)',
+            axisBorder: '#30363d',
+            tickMark: '#30363d',
+            crosshairLine: 'rgba(139, 148, 158, 0.4)',
+            crosshairLabelBg: '#30363d',
+            crosshairLabelText: '#e6edf3',
+            currentPriceBullish: '#26a69a',
+            currentPriceBearish: '#ef5350'
         };
 
         // Layer visibility
@@ -358,8 +371,20 @@ class ChartRenderer {
         // Draw annotations
         this.drawAnnotations();
 
-        // Draw price axis (fixed position)
+        // Draw axes (fixed position, with backgrounds)
         this.drawPriceAxis();
+        this.drawTimeAxis();
+
+        // Draw current price indicator
+        this.drawCurrentPriceIndicator();
+
+        // Draw crosshair
+        if (this.showCrosshair && this.mouseX > this.padding.left &&
+            this.mouseX < this.width - this.padding.right &&
+            this.mouseY > this.padding.top &&
+            this.mouseY < this.height - this.padding.bottom) {
+            this.drawCrosshair();
+        }
 
         // Draw hover info
         if (this.hoveredElement) {
@@ -615,25 +640,277 @@ class ChartRenderer {
     }
 
     drawPriceAxis() {
+        const axisX = this.width - this.padding.right;
+        const axisWidth = this.padding.right;
+
+        // Draw axis background
+        this.ctx.fillStyle = this.colors.axisBackground;
+        this.ctx.fillRect(axisX, this.padding.top, axisWidth, this.chartHeight);
+
+        // Draw axis border
+        this.ctx.strokeStyle = this.colors.axisBorder;
+        this.ctx.lineWidth = 1;
+        this.ctx.beginPath();
+        this.ctx.moveTo(axisX, this.padding.top);
+        this.ctx.lineTo(axisX, this.height - this.padding.bottom);
+        this.ctx.stroke();
+
         const priceStep = this.calculateNiceStep(this.priceRange, 6);
         const startPrice = Math.ceil(this.priceMin / priceStep) * priceStep;
 
-        this.ctx.fillStyle = this.colors.text;
-        this.ctx.font = '10px Inter';
+        this.ctx.font = '11px Inter, -apple-system, sans-serif';
         this.ctx.textAlign = 'left';
 
         for (let price = startPrice; price <= this.priceMax; price += priceStep) {
             const y = this.priceToY(price);
+
+            // Skip if outside chart area
+            if (y < this.padding.top || y > this.height - this.padding.bottom) continue;
+
+            // Draw tick mark
+            this.ctx.strokeStyle = this.colors.tickMark;
+            this.ctx.beginPath();
+            this.ctx.moveTo(axisX, y);
+            this.ctx.lineTo(axisX + 5, y);
+            this.ctx.stroke();
+
+            // Draw price label
             const formatted = this.formatPrice(price);
-            this.ctx.fillText(formatted, this.width - this.padding.right + 5, y + 3);
+            this.ctx.fillStyle = this.colors.text;
+            this.ctx.fillText(formatted, axisX + 8, y + 4);
         }
     }
 
+    drawTimeAxis() {
+        const axisY = this.height - this.padding.bottom;
+        const axisHeight = this.padding.bottom;
+
+        // Draw axis background
+        this.ctx.fillStyle = this.colors.axisBackground;
+        this.ctx.fillRect(this.padding.left, axisY, this.chartWidth, axisHeight);
+
+        // Draw axis border
+        this.ctx.strokeStyle = this.colors.axisBorder;
+        this.ctx.lineWidth = 1;
+        this.ctx.beginPath();
+        this.ctx.moveTo(this.padding.left, axisY);
+        this.ctx.lineTo(this.width - this.padding.right, axisY);
+        this.ctx.stroke();
+
+        if (this.candles.length === 0) return;
+
+        // Calculate label spacing based on candle width
+        const minLabelSpacing = 80; // Minimum pixels between labels
+        const candleTotalWidth = this.candleWidth + this.candleSpacing;
+        const labelInterval = Math.max(1, Math.ceil(minLabelSpacing / candleTotalWidth));
+
+        this.ctx.font = '10px Inter, -apple-system, sans-serif';
+        this.ctx.textAlign = 'center';
+        this.ctx.fillStyle = this.colors.textMuted;
+
+        for (let i = 0; i < this.candles.length; i += labelInterval) {
+            const candle = this.candles[i];
+            const x = this.indexToX(i);
+
+            // Skip if outside chart area
+            if (x < this.padding.left || x > this.width - this.padding.right) continue;
+
+            // Draw tick mark
+            this.ctx.strokeStyle = this.colors.tickMark;
+            this.ctx.beginPath();
+            this.ctx.moveTo(x, axisY);
+            this.ctx.lineTo(x, axisY + 5);
+            this.ctx.stroke();
+
+            // Format and draw time label
+            const timeLabel = this.formatTime(candle.time || candle.timestamp, i);
+            this.ctx.fillStyle = this.colors.textMuted;
+            this.ctx.fillText(timeLabel, x, axisY + 18);
+        }
+    }
+
+    drawCrosshair() {
+        const ctx = this.ctx;
+
+        // Draw crosshair lines
+        ctx.strokeStyle = this.colors.crosshairLine;
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+
+        // Horizontal line
+        ctx.beginPath();
+        ctx.moveTo(this.padding.left, this.mouseY);
+        ctx.lineTo(this.width - this.padding.right, this.mouseY);
+        ctx.stroke();
+
+        // Vertical line
+        ctx.beginPath();
+        ctx.moveTo(this.mouseX, this.padding.top);
+        ctx.lineTo(this.mouseX, this.height - this.padding.bottom);
+        ctx.stroke();
+
+        ctx.setLineDash([]);
+
+        // Draw price label on Y axis
+        const price = this.yToPrice(this.mouseY);
+        const priceText = this.formatPrice(price);
+        const priceLabelPadding = 6;
+
+        ctx.font = '11px Inter, -apple-system, sans-serif';
+        const priceLabelWidth = ctx.measureText(priceText).width + priceLabelPadding * 2;
+        const priceLabelHeight = 20;
+        const priceLabelX = this.width - this.padding.right;
+        const priceLabelY = this.mouseY - priceLabelHeight / 2;
+
+        // Price label background (pill shape)
+        ctx.fillStyle = this.colors.crosshairLabelBg;
+        this.drawRoundedRect(priceLabelX, priceLabelY, priceLabelWidth, priceLabelHeight, 3);
+        ctx.fill();
+
+        // Price label text
+        ctx.fillStyle = this.colors.crosshairLabelText;
+        ctx.textAlign = 'left';
+        ctx.fillText(priceText, priceLabelX + priceLabelPadding, this.mouseY + 4);
+
+        // Draw time label on X axis
+        const candleIndex = this.xToIndex(this.mouseX);
+        if (candleIndex >= 0 && candleIndex < this.candles.length) {
+            const candle = this.candles[candleIndex];
+            const timeText = this.formatTime(candle.time || candle.timestamp, candleIndex, true);
+
+            ctx.font = '10px Inter, -apple-system, sans-serif';
+            const timeLabelWidth = ctx.measureText(timeText).width + priceLabelPadding * 2;
+            const timeLabelHeight = 18;
+            const timeLabelX = this.mouseX - timeLabelWidth / 2;
+            const timeLabelY = this.height - this.padding.bottom;
+
+            // Time label background
+            ctx.fillStyle = this.colors.crosshairLabelBg;
+            this.drawRoundedRect(timeLabelX, timeLabelY, timeLabelWidth, timeLabelHeight, 3);
+            ctx.fill();
+
+            // Time label text
+            ctx.fillStyle = this.colors.crosshairLabelText;
+            ctx.textAlign = 'center';
+            ctx.fillText(timeText, this.mouseX, timeLabelY + 13);
+        }
+    }
+
+    drawCurrentPriceIndicator() {
+        if (this.candles.length === 0) return;
+
+        const lastCandle = this.candles[this.candles.length - 1];
+        const currentPrice = lastCandle.close;
+        const y = this.priceToY(currentPrice);
+
+        // Skip if outside chart area
+        if (y < this.padding.top || y > this.height - this.padding.bottom) return;
+
+        const isBullish = lastCandle.close >= lastCandle.open;
+        const color = isBullish ? this.colors.currentPriceBullish : this.colors.currentPriceBearish;
+
+        // Draw dashed line across chart
+        this.ctx.strokeStyle = color;
+        this.ctx.lineWidth = 1;
+        this.ctx.setLineDash([3, 3]);
+        this.ctx.globalAlpha = 0.6;
+
+        this.ctx.beginPath();
+        this.ctx.moveTo(this.padding.left, y);
+        this.ctx.lineTo(this.width - this.padding.right, y);
+        this.ctx.stroke();
+
+        this.ctx.setLineDash([]);
+        this.ctx.globalAlpha = 1;
+
+        // Draw price badge on axis
+        const priceText = this.formatPrice(currentPrice);
+        const padding = 6;
+
+        this.ctx.font = 'bold 11px Inter, -apple-system, sans-serif';
+        const textWidth = this.ctx.measureText(priceText).width;
+        const badgeWidth = textWidth + padding * 2;
+        const badgeHeight = 20;
+        const badgeX = this.width - this.padding.right;
+        const badgeY = y - badgeHeight / 2;
+
+        // Badge background with slight rounding
+        this.ctx.fillStyle = color;
+        this.drawRoundedRect(badgeX, badgeY, badgeWidth, badgeHeight, 3);
+        this.ctx.fill();
+
+        // Arrow pointer
+        this.ctx.beginPath();
+        this.ctx.moveTo(badgeX, y);
+        this.ctx.lineTo(badgeX - 5, y - 5);
+        this.ctx.lineTo(badgeX - 5, y + 5);
+        this.ctx.closePath();
+        this.ctx.fill();
+
+        // Price text
+        this.ctx.fillStyle = '#ffffff';
+        this.ctx.textAlign = 'left';
+        this.ctx.fillText(priceText, badgeX + padding, y + 4);
+    }
+
+    drawRoundedRect(x, y, width, height, radius) {
+        this.ctx.beginPath();
+        this.ctx.moveTo(x + radius, y);
+        this.ctx.lineTo(x + width - radius, y);
+        this.ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+        this.ctx.lineTo(x + width, y + height - radius);
+        this.ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        this.ctx.lineTo(x + radius, y + height);
+        this.ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+        this.ctx.lineTo(x, y + radius);
+        this.ctx.quadraticCurveTo(x, y, x + radius, y);
+        this.ctx.closePath();
+    }
+
+    formatTime(timestamp, index, detailed = false) {
+        if (!timestamp) {
+            // Fallback to just showing index
+            return `Bar ${index}`;
+        }
+
+        const date = new Date(timestamp);
+
+        if (isNaN(date.getTime())) {
+            return `Bar ${index}`;
+        }
+
+        if (detailed) {
+            // Full format for crosshair
+            const month = date.toLocaleString('default', { month: 'short' });
+            const day = date.getDate();
+            const hours = date.getHours().toString().padStart(2, '0');
+            const minutes = date.getMinutes().toString().padStart(2, '0');
+            return `${month} ${day}, ${hours}:${minutes}`;
+        }
+
+        // Determine format based on candle spacing (simplified)
+        const hours = date.getHours().toString().padStart(2, '0');
+        const minutes = date.getMinutes().toString().padStart(2, '0');
+
+        // Show date for first candle of day or if it's midnight
+        if (index === 0 || (hours === '00' && minutes === '00')) {
+            const month = date.toLocaleString('default', { month: 'short' });
+            const day = date.getDate();
+            return `${month} ${day}`;
+        }
+
+        return `${hours}:${minutes}`;
+    }
+
     formatPrice(price) {
-        if (price >= 1000) {
-            return price.toFixed(0);
+        if (price >= 10000) {
+            return price.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        } else if (price >= 1000) {
+            return price.toFixed(1);
         } else if (price >= 1) {
             return price.toFixed(2);
+        } else if (price >= 0.01) {
+            return price.toFixed(4);
         } else {
             return price.toFixed(6);
         }
@@ -679,6 +956,16 @@ class ChartRenderer {
 
     getHoveredElement() {
         return this.hoveredElement;
+    }
+
+    setCrosshairVisible(visible) {
+        this.showCrosshair = visible;
+        this.render();
+    }
+
+    setAxisColors(colors) {
+        Object.assign(this.colors, colors);
+        this.render();
     }
 
     destroy() {

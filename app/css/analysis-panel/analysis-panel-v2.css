@@ -4,28 +4,9 @@
  * Fresh class naming scheme: ap-* (analysis panel)
  * Uses CSS Grid for responsive layout
  * Matches design mockup with thesis box, tabs, events strip
+ * 
+ * NOTE: Theme variables are centralized in /app/css/theme.css
  */
-
-/* ============================================
-   CSS VARIABLES (Panel Specific) - Gray Theme
-   ============================================ */
-:root {
-    --ap-bg: #18181b;
-    --ap-bg-card: rgba(28, 28, 32, 0.95);
-    --ap-bg-section: rgba(35, 35, 38, 0.9);
-    --ap-border: rgba(255, 255, 255, 0.08);
-    --ap-text-primary: #f1f5f9;
-    --ap-text-secondary: rgba(255, 255, 255, 0.6);
-    --ap-text-muted: rgba(255, 255, 255, 0.4);
-    --ap-bullish: #22c55e;
-    --ap-bearish: #ef4444;
-    --ap-neutral: #94a3b8;
-    --ap-warning: #eab308;
-    --ap-accent: #3b82f6;
-    --ap-radius: 12px;
-    --ap-radius-sm: 8px;
-    --ap-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
-}
 
 /* ============================================
    PANEL CONTAINER
@@ -462,6 +443,53 @@
 .ap-badge.neutral {
     background: rgba(148, 163, 184, 0.15);
     color: var(--ap-neutral);
+}
+
+/* Compact Chips (for FVG/S&R zones) */
+.ap-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.ap-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 16px;
+    font-size: 11px;
+    font-weight: 600;
+    font-family: 'JetBrains Mono', 'Fira Code', monospace;
+    cursor: default;
+    transition: transform 0.2s;
+}
+
+.ap-chip:hover {
+    transform: scale(1.02);
+}
+
+.ap-chip.bullish {
+    background: rgba(34, 197, 94, 0.15);
+    color: var(--ap-bullish);
+    border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.ap-chip.bearish {
+    background: rgba(239, 68, 68, 0.15);
+    color: var(--ap-bearish);
+    border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+.ap-chip.neutral {
+    background: rgba(148, 163, 184, 0.15);
+    color: var(--ap-neutral);
+    border: 1px solid rgba(148, 163, 184, 0.3);
+}
+
+.ap-muted {
+    font-size: 11px;
+    color: var(--ap-text-muted);
+    font-style: italic;
 }
 
 /* Level Rows */

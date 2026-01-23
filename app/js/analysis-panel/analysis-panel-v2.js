@@ -749,6 +749,61 @@ const AnalysisPanelV2 = {
         if (invPrice && data.invalidation?.price) {
             invPrice.textContent = this._formatPrice(data.invalidation.price);
         }
+
+        // Fair Value Gaps - Compact chip layout
+        const fvgsEl = document.getElementById('apFVGs');
+        if (fvgsEl && data.fvgs) {
+            if (data.fvgs.length > 0) {
+                fvgsEl.innerHTML = `
+                    <div class="ap-chips">
+                        ${data.fvgs.slice(0, 5).map(fvg => {
+                    const dir = fvg.direction || 'neutral';
+                    const arrow = dir === 'bullish' ? '↑' : dir === 'bearish' ? '↓' : '';
+                    const mid = (fvg.high + fvg.low) / 2;
+                    return `<span class="ap-chip ${dir}" title="${this._formatPrice(fvg.low)} - ${this._formatPrice(fvg.high)}">${arrow} ${this._formatPrice(mid)}</span>`;
+                }).join('')}
+                    </div>
+                `;
+            } else {
+                fvgsEl.innerHTML = '<span class="ap-muted">None</span>';
+            }
+        }
+
+        // Support & Resistance - Combined compact layout
+        const supportEl = document.getElementById('apSupportZones');
+        const resistanceEl = document.getElementById('apResistanceZones');
+
+        if (supportEl && data.sr_zones?.support) {
+            if (data.sr_zones.support.length > 0) {
+                supportEl.innerHTML = `
+                    <div class="ap-chips">
+                        ${data.sr_zones.support.slice(0, 3).map(zone => {
+                    const mid = (zone.high + zone.low) / 2;
+                    const touches = zone.touches || 0;
+                    return `<span class="ap-chip bullish" title="${touches} touches">${this._formatPrice(mid)}</span>`;
+                }).join('')}
+                    </div>
+                `;
+            } else {
+                supportEl.innerHTML = '<span class="ap-muted">None</span>';
+            }
+        }
+
+        if (resistanceEl && data.sr_zones?.resistance) {
+            if (data.sr_zones.resistance.length > 0) {
+                resistanceEl.innerHTML = `
+                    <div class="ap-chips">
+                        ${data.sr_zones.resistance.slice(0, 3).map(zone => {
+                    const mid = (zone.high + zone.low) / 2;
+                    const touches = zone.touches || 0;
+                    return `<span class="ap-chip bearish" title="${touches} touches">${this._formatPrice(mid)}</span>`;
+                }).join('')}
+                    </div>
+                `;
+            } else {
+                resistanceEl.innerHTML = '<span class="ap-muted">None</span>';
+            }
+        }
     },
 
     /**

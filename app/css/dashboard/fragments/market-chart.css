@@ -1,71 +1,7 @@
 /* ============================================
    ENHANCED TRADING CHART CSS - TRADINGVIEW STYLE
+   NOTE: Theme variables are centralized in /app/css/theme.css
    ============================================ */
-
-/* CSS Variables for Theming */
-:root {
-    /* Light Theme */
-    --bg-primary: #ffffff;
-    --bg-secondary: #f8f9fa;
-    --bg-tertiary: #e9ecef;
-    --bg-hover: #e3e6ea;
-    --bg-active: #d4d8dd;
-
-    --text-primary: #131722;
-    --text-secondary: #787b86;
-    --text-tertiary: #b2b5be;
-
-    --border-color: #e0e3eb;
-    --divider-color: #d1d4dc;
-
-    --chart-bg: #ffffff;
-    --grid-color: #e0e3eb;
-    --crosshair-color: #787b86;
-
-    --candle-up: #089981;
-    --candle-down: #f23645;
-    --candle-up-wick: #089981;
-    --candle-down-wick: #f23645;
-
-    --volume-up: rgba(8, 153, 129, 0.5);
-    --volume-down: rgba(242, 54, 69, 0.5);
-
-    --blue: #2962ff;
-    --purple: #9c27b0;
-    --orange: #ff6d00;
-    --green: #089981;
-    --red: #f23645;
-
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.1);
-    --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.1);
-    --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.1);
-}
-
-/* Dark Theme */
-[data-theme="dark"] {
-    --bg-primary: #131722;
-    --bg-secondary: #1e222d;
-    --bg-tertiary: #2a2e39;
-    --bg-hover: #363a45;
-    --bg-active: #434651;
-
-    --text-primary: #d1d4dc;
-    --text-secondary: #787b86;
-    --text-tertiary: #50535e;
-
-    --border-color: #2a2e39;
-    --divider-color: #363a45;
-
-    --chart-bg: #1e222d;
-    --grid-color: #2a2e39;
-    --crosshair-color: #787b86;
-
-    --candle-up: #089981;
-    --candle-down: #f23645;
-
-    --volume-up: rgba(8, 153, 129, 0.5);
-    --volume-down: rgba(242, 54, 69, 0.5);
-}
 
 /* Hide chart grid lines */
 .grid-x,

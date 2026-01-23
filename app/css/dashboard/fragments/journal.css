@@ -1,24 +1,9 @@
 /* Trade Journal - Modern UI Styles */
-* { 
-    box-sizing: border-box; 
-    margin: 0; 
-    padding: 0; 
-}
-
-:root {
-    --bg: #fafbfc;
-    --surface: #ffffff;
-    --border: #e1e8ed;
-    --muted: #6b7280;
-    --text: #0f172a;
-    --accent: #0ea5e9;
-    --accent-hover: #0284c7;
-    --positive: #16a34a;
-    --negative: #ef4444;
-    --warning: #f59e0b;
-    --shadow-sm: 0 1px 3px rgba(0,0,0,0.05);
-    --shadow-md: 0 4px 12px rgba(0,0,0,0.08);
-    --shadow-lg: 0 10px 30px rgba(0,0,0,0.12);
+/* NOTE: Theme variables are centralized in /app/css/theme.css */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
 }
 
 body {
@@ -84,8 +69,13 @@ body {
     font-weight: 700;
 }
 
-.stat-value.positive { color: var(--positive); }
-.stat-value.negative { color: var(--negative); }
+.stat-value.positive {
+    color: var(--positive);
+}
+
+.stat-value.negative {
+    color: var(--negative);
+}
 
 .header-actions {
     display: flex;
@@ -346,8 +336,13 @@ body {
     box-shadow: var(--shadow-sm);
 }
 
-.card-badge.win { color: var(--positive); }
-.card-badge.loss { color: var(--negative); }
+.card-badge.win {
+    color: var(--positive);
+}
+
+.card-badge.loss {
+    color: var(--negative);
+}
 
 .card-content {
     padding: 1rem;

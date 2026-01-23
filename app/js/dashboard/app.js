@@ -70,6 +70,17 @@ const routes = {
             console.log('Journal fragment loaded');
         }
     },
+    'trade-analysis': {
+        title: 'Trade Analysis',
+        fragment: '/html/fragments/analysis-dashboard/analysis-dashboard.html',
+        onLoad: () => {
+            console.log('Trade Analysis fragment loaded');
+            // Initialize the analysis dashboard if available
+            if (typeof AnalysisDashboard !== 'undefined' && AnalysisDashboard.init) {
+                AnalysisDashboard.init();
+            }
+        }
+    },
     'watchlist': {
         title: 'Watchlist',
         content: `
@@ -91,7 +102,25 @@ const routes = {
         title: 'Settings',
         fragment: '/html/fragments/settings.html',
         onLoad: () => {
-            console.log('Settings fragment loaded');
+            console.log('📝 Settings fragment onLoad callback fired');
+            // Re-initialize settings page - wait for elements to be ready
+            const waitAndInit = (attempts = 0) => {
+                const container = document.querySelector('.settings-container');
+                const tabBtns = container ? container.querySelectorAll('.tab-btn') : [];
+                const hasSettings = typeof SettingsPage !== 'undefined';
+
+                console.log(`🔍 waitAndInit attempt ${attempts}: container=${!!container}, tabs=${tabBtns.length}, SettingsPage=${hasSettings}`);
+
+                if (tabBtns.length > 0 && hasSettings) {
+                    console.log('✅ Calling SettingsPage.init()');
+                    SettingsPage.init();
+                } else if (attempts < 20) {
+                    setTimeout(() => waitAndInit(attempts + 1), 100);
+                } else {
+                    console.warn('⚠️ Settings page initialization timed out');
+                }
+            };
+            setTimeout(waitAndInit, 100);
         }
     }
 };
@@ -280,10 +309,11 @@ async function loadView(viewName) {
         }
 
         // Show/hide analysis-panel based on route (only show on home)
-        const analysisPanel = document.querySelector('.analysis-panel');
+        const analysisPanel = document.querySelector('.ap-panel, .analysis-panel');
         if (analysisPanel) {
             if (viewName === 'home') {
-                analysisPanel.style.display = 'flex';
+                // Use grid for ap-panel (matches CSS), flex for legacy analysis-panel
+                analysisPanel.style.display = analysisPanel.classList.contains('ap-panel') ? 'grid' : 'flex';
             } else {
                 analysisPanel.style.display = 'none';
             }
@@ -373,10 +403,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Set initial analysis-panel visibility (only show on home)
-    const analysisPanel = document.querySelector('.analysis-panel');
+    const analysisPanel = document.querySelector('.ap-panel, .analysis-panel');
     if (analysisPanel) {
         if (lastRoute === 'home') {
-            analysisPanel.style.display = 'flex';
+            // Use grid for ap-panel (matches CSS), flex for legacy analysis-panel
+            analysisPanel.style.display = analysisPanel.classList.contains('ap-panel') ? 'grid' : 'flex';
         } else {
             analysisPanel.style.display = 'none';
         }

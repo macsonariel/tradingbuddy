@@ -1,0 +1,654 @@
+/**
+ * cTrader Account Connection Styles
+ * 
+ * Styling for the cTrader account connection UI components.
+ * NOTE: Theme variables are centralized in /app/css/theme.css
+ */
+
+/* ==========================================================================
+   Theme Variables (fallbacks if theme.css not loaded)
+   ========================================================================== */
+
+:root {
+    --ctrader-primary: #3b82f6;
+    --ctrader-primary-hover: #2563eb;
+    --ctrader-success: #10b981;
+    --ctrader-danger: #ef4444;
+    --ctrader-warning: #f59e0b;
+    --ctrader-bg: #1a1f2e;
+    --ctrader-bg-secondary: #252b3b;
+    --ctrader-text: #e2e8f0;
+    --ctrader-text-muted: #94a3b8;
+    --ctrader-border: #374151;
+    --ctrader-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
+}
+
+/* ==========================================================================
+   Sidebar Account Section
+   ========================================================================== */
+
+.sidebar-account-section {
+    padding: 1rem;
+    border-top: 1px solid var(--ctrader-border);
+    margin-top: auto;
+}
+
+.sidebar-section-title {
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ctrader-text-muted);
+    margin-bottom: 0.75rem;
+    font-weight: 600;
+}
+
+/* Adjust disconnected state for sidebar */
+#ctrader-sidebar-container .ctrader-disconnected {
+    padding: 0.75rem;
+    gap: 0.75rem;
+}
+
+#ctrader-sidebar-container .ctrader-promo {
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+#ctrader-sidebar-container .ctrader-connect-options {
+    flex-direction: column;
+    width: 100%;
+}
+
+#ctrader-sidebar-container .ctrader-connect-btn {
+    width: 100%;
+    justify-content: center;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.8rem;
+}
+
+#ctrader-sidebar-container .ctrader-divider {
+    margin: 0.5rem 0 0.25rem;
+    font-size: 0.7rem;
+}
+
+#ctrader-sidebar-container .ctrader-sample-btn {
+    font-size: 0.8rem;
+    padding: 0.5rem 0.75rem;
+}
+
+/* Adjust connected state for sidebar */
+#ctrader-sidebar-container .ctrader-connected {
+    width: 100%;
+    justify-content: space-between;
+    padding: 0.6rem 0.75rem;
+}
+
+#ctrader-sidebar-container .ctrader-account-info {
+    flex: 1;
+    min-width: 0;
+}
+
+#ctrader-sidebar-container .ctrader-balance {
+    font-size: 0.9rem;
+}
+
+#ctrader-sidebar-container .ctrader-broker {
+    font-size: 0.7rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Dropdown positioning for sidebar */
+#ctrader-sidebar-container .ctrader-dropdown {
+    left: 0;
+    right: auto;
+    min-width: 180px;
+}
+
+/* ==========================================================================
+   Connection Container
+   ========================================================================== */
+
+#ctrader-connection-container {
+    display: flex;
+    align-items: center;
+    margin-left: auto;
+    padding: 0 1rem;
+}
+
+/* ==========================================================================
+   Connect Button (Disconnected State)
+   ========================================================================== */
+
+.ctrader-connect-btn {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    background: linear-gradient(135deg, var(--ctrader-primary), #6366f1);
+    color: white;
+}
+
+.ctrader-connect-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+}
+
+.ctrader-connect-btn.primary {
+    background: linear-gradient(135deg, var(--ctrader-success), #059669);
+}
+
+.ctrader-connect-btn.primary:hover {
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.4);
+}
+
+.ctrader-connect-btn.secondary {
+    background: transparent;
+    border: 1px solid var(--ctrader-border);
+    color: var(--ctrader-text);
+}
+
+.ctrader-connect-btn.secondary:hover {
+    background: var(--ctrader-bg-secondary);
+    border-color: var(--ctrader-primary);
+}
+
+.ctrader-connect-btn svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* ==========================================================================
+   Connected State
+   ========================================================================== */
+
+.ctrader-connected {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.75rem;
+    background: var(--ctrader-bg-secondary);
+    border-radius: 10px;
+    border: 1px solid var(--ctrader-border);
+    position: relative;
+}
+
+/* Status Dot */
+.ctrader-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ctrader-text-muted);
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.ctrader-status-dot.connected {
+    background: var(--ctrader-success);
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.5);
+}
+
+.ctrader-status-dot.disconnected {
+    background: var(--ctrader-danger);
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.6;
+    }
+}
+
+/* Account Info */
+.ctrader-account-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.ctrader-balance {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ctrader-text);
+}
+
+.ctrader-broker {
+    font-size: 0.75rem;
+    color: var(--ctrader-text-muted);
+}
+
+/* Menu Button */
+.ctrader-menu-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--ctrader-text-muted);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.ctrader-menu-btn:hover {
+    background: var(--ctrader-bg);
+    color: var(--ctrader-text);
+}
+
+/* ==========================================================================
+   Dropdown Menu
+   ========================================================================== */
+
+.ctrader-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    min-width: 200px;
+    padding: 0.5rem;
+    background: var(--ctrader-bg);
+    border: 1px solid var(--ctrader-border);
+    border-radius: 12px;
+    box-shadow: var(--ctrader-shadow);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition: all 0.2s ease;
+    z-index: 1000;
+}
+
+.ctrader-dropdown.visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.ctrader-dropdown-divider {
+    height: 1px;
+    background: var(--ctrader-border);
+    margin: 0.5rem 0;
+}
+
+.ctrader-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ctrader-text);
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.ctrader-dropdown-item:hover {
+    background: var(--ctrader-bg-secondary);
+}
+
+.ctrader-dropdown-item.danger {
+    color: var(--ctrader-danger);
+}
+
+.ctrader-dropdown-item.danger:hover {
+    background: rgba(239, 68, 68, 0.1);
+}
+
+.ctrader-dropdown-item svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Account Selector
+   ========================================================================== */
+
+.ctrader-account-selector {
+    padding: 0.5rem 0.75rem;
+}
+
+.ctrader-account-selector label {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--ctrader-text-muted);
+    margin-bottom: 0.375rem;
+}
+
+.ctrader-account-selector select {
+    width: 100%;
+    padding: 0.5rem;
+    border: 1px solid var(--ctrader-border);
+    border-radius: 6px;
+    background: var(--ctrader-bg-secondary);
+    color: var(--ctrader-text);
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.ctrader-account-selector select:focus {
+    outline: none;
+    border-color: var(--ctrader-primary);
+}
+
+/* ==========================================================================
+   Disconnected State
+   ========================================================================== */
+
+.ctrader-disconnected {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+}
+
+.ctrader-promo {
+    font-size: 0.875rem;
+    color: var(--ctrader-text-muted);
+    text-align: center;
+    margin: 0;
+}
+
+.ctrader-connect-options {
+    display: flex;
+    gap: 0.75rem;
+}
+
+.ctrader-divider {
+    color: var(--ctrader-text-muted);
+    font-size: 0.8rem;
+    text-align: center;
+    margin: 0.75rem 0 0.5rem;
+}
+
+.ctrader-sample-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.5rem 1rem;
+    border: 1px dashed var(--ctrader-border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ctrader-text-muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.ctrader-sample-btn:hover {
+    border-color: var(--ctrader-primary);
+    color: var(--ctrader-text);
+    background: rgba(59, 130, 246, 0.1);
+}
+
+/* ==========================================================================
+   Toast Notifications
+   ========================================================================== */
+
+.ctrader-toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    padding: 0.875rem 1.25rem;
+    background: var(--ctrader-bg);
+    border: 1px solid var(--ctrader-border);
+    border-radius: 10px;
+    color: var(--ctrader-text);
+    font-size: 0.875rem;
+    box-shadow: var(--ctrader-shadow);
+    opacity: 0;
+    transform: translateY(16px);
+    transition: all 0.3s ease;
+    z-index: 10000;
+}
+
+.ctrader-toast.visible {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+.ctrader-toast.success {
+    border-left: 3px solid var(--ctrader-success);
+}
+
+.ctrader-toast.error {
+    border-left: 3px solid var(--ctrader-danger);
+}
+
+.ctrader-toast.info {
+    border-left: 3px solid var(--ctrader-primary);
+}
+
+/* ==========================================================================
+   Responsive
+   ========================================================================== */
+
+@media (max-width: 768px) {
+    .ctrader-connect-options {
+        flex-direction: column;
+    }
+
+    .ctrader-connected {
+        padding: 0.375rem 0.5rem;
+    }
+
+    .ctrader-balance {
+        font-size: 0.8125rem;
+    }
+
+    .ctrader-broker {
+        display: none;
+    }
+}
+
+/* ==========================================================================
+   Dark Mode Adjustments (already dark by default)
+   ========================================================================== */
+
+/* Light mode override if needed */
+@media (prefers-color-scheme: light) {
+    .ctrader-light-mode {
+        --ctrader-bg: #ffffff;
+        --ctrader-bg-secondary: #f8fafc;
+        --ctrader-text: #1e293b;
+        --ctrader-text-muted: #64748b;
+        --ctrader-border: #e2e8f0;
+    }
+}
+
+/* ==========================================================================
+   Privacy Consent Modal
+   ========================================================================== */
+
+.privacy-consent-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10000;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+
+.privacy-consent-overlay.visible {
+    opacity: 1;
+}
+
+.privacy-consent-modal {
+    width: 90%;
+    max-width: 520px;
+    max-height: 85vh;
+    overflow-y: auto;
+    background: linear-gradient(135deg, #1e1e24, #252530);
+    border: 1px solid rgba(139, 92, 246, 0.3);
+    border-radius: 20px;
+    box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5), 0 0 40px rgba(139, 92, 246, 0.1);
+    transform: scale(0.9) translateY(20px);
+    transition: transform 0.3s ease;
+}
+
+.privacy-consent-overlay.visible .privacy-consent-modal {
+    transform: scale(1) translateY(0);
+}
+
+.consent-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.5rem 1.5rem 1rem;
+    border-bottom: 1px solid rgba(63, 63, 70, 0.4);
+}
+
+.consent-icon {
+    font-size: 2rem;
+}
+
+.consent-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #f4f4f5;
+}
+
+.consent-body {
+    padding: 1.25rem 1.5rem;
+}
+
+.consent-intro {
+    font-size: 0.9rem;
+    color: #a1a1aa;
+    line-height: 1.6;
+    margin: 0 0 1.25rem;
+}
+
+.consent-section {
+    margin-bottom: 1.25rem;
+}
+
+.consent-section:last-child {
+    margin-bottom: 0;
+}
+
+.consent-section h3 {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #e4e4e7;
+    margin: 0 0 0.65rem;
+}
+
+.consent-section ul {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.consent-section li {
+    font-size: 0.85rem;
+    color: #a1a1aa;
+    line-height: 1.6;
+    margin-bottom: 0.35rem;
+    position: relative;
+}
+
+.consent-section li::marker {
+    color: #8b5cf6;
+}
+
+.consent-section.privacy {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(16, 185, 129, 0.2);
+    border-radius: 12px;
+    padding: 1rem;
+}
+
+.consent-section.privacy h3 {
+    color: #10b981;
+}
+
+.consent-section.privacy li::marker {
+    color: #10b981;
+}
+
+.consent-footer {
+    display: flex;
+    gap: 0.75rem;
+    padding: 1rem 1.5rem 1.5rem;
+    border-top: 1px solid rgba(63, 63, 70, 0.4);
+}
+
+.consent-btn {
+    flex: 1;
+    padding: 0.875rem 1.25rem;
+    border: none;
+    border-radius: 10px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.consent-btn.decline {
+    background: rgba(63, 63, 70, 0.5);
+    color: #a1a1aa;
+}
+
+.consent-btn.decline:hover {
+    background: rgba(63, 63, 70, 0.8);
+    color: #f4f4f5;
+}
+
+.consent-btn.accept {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    color: white;
+    box-shadow: 0 4px 16px rgba(139, 92, 246, 0.3);
+}
+
+.consent-btn.accept:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+}
+
+/* Responsive */
+@media (max-width: 480px) {
+    .privacy-consent-modal {
+        max-width: 95%;
+        max-height: 90vh;
+    }
+
+    .consent-header {
+        padding: 1.25rem 1rem 0.75rem;
+    }
+
+    .consent-body {
+        padding: 1rem;
+    }
+
+    .consent-footer {
+        flex-direction: column;
+        padding: 0.75rem 1rem 1.25rem;
+    }
+
+    .consent-btn {
+        width: 100%;
+    }
+}

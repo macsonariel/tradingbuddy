@@ -1,44 +1,8 @@
 /* ============================================
    COURSE VIEWER - TradingBuddy
    Comprehensive styling for course content
+   NOTE: Theme variables are centralized in /app/css/theme.css
    ============================================ */
-
-/* CSS Variables */
-:root {
-    --primary-blue: #2563eb;
-    --primary-purple: #7c3aed;
-    --primary-pink: #db2777;
-    --bg-primary: #ffffff;
-    --bg-secondary: #f8fafc;
-    --bg-tertiary: #f1f5f9;
-    --bg-hover: #e2e8f0;
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --border-color: #e2e8f0;
-    --gradient-primary: linear-gradient(135deg, #2563eb 0%, #7c3aed 50%, #db2777 100%);
-    --gradient-blue: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-    --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.12);
-    
-    /* Status colors */
-    --success: #10b981;
-    --warning: #f59e0b;
-    --error: #ef4444;
-    --info: #3b82f6;
-    
-    /* Accent colors (used in lesson content) */
-    --accent-red: #ef4444;
-    --accent-green: #10b981;
-    --accent-cyan: #06b6d4;
-    --accent-yellow: #f59e0b;
-    --accent-purple: #8b5cf6;
-    
-    /* Sidebar dimensions */
-    --sidebar-width: 320px;
-    --sidebar-mini-width: 60px;
-}
 
 /* Reset */
 * {
@@ -134,9 +98,17 @@ body {
     color: white;
 }
 
-.course-category-pill.smc { background: #8b5cf6; }
-.course-category-pill.ict { background: #ec4899; }
-.course-category-pill.fundamentals { background: #3b82f6; }
+.course-category-pill.smc {
+    background: #8b5cf6;
+}
+
+.course-category-pill.ict {
+    background: #ec4899;
+}
+
+.course-category-pill.fundamentals {
+    background: #3b82f6;
+}
 
 .course-level-pill {
     padding: 0.25rem 0.625rem;
@@ -147,9 +119,17 @@ body {
     color: var(--text-secondary);
 }
 
-.course-level-pill.beginner { color: var(--success); }
-.course-level-pill.intermediate { color: var(--warning); }
-.course-level-pill.advanced { color: var(--error); }
+.course-level-pill.beginner {
+    color: var(--success);
+}
+
+.course-level-pill.intermediate {
+    color: var(--warning);
+}
+
+.course-level-pill.advanced {
+    color: var(--error);
+}
 
 .sidebar-collapse-btn {
     display: flex;
@@ -347,7 +327,7 @@ body {
     transition: max-height 0.3s ease;
 }
 
-.module-header.collapsed + .lesson-list {
+.module-header.collapsed+.lesson-list {
     max-height: 0;
 }
 
@@ -406,8 +386,17 @@ body {
 }
 
 @keyframes pulse {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(1.2); opacity: 0.7; }
+
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(1.2);
+        opacity: 0.7;
+    }
 }
 
 /* Scoped to sidebar nav to prevent content styles from bleeding in */
@@ -1413,7 +1402,7 @@ body {
         width: 280px;
         min-width: 280px;
     }
-    
+
     .notes-panel {
         width: 280px;
         min-width: 280px;
@@ -1429,15 +1418,15 @@ body {
         z-index: 1000;
         transform: translateX(-100%);
     }
-    
+
     .course-sidebar.visible {
         transform: translateX(0);
     }
-    
+
     .course-sidebar-mini {
         display: flex;
     }
-    
+
     .notes-panel {
         position: fixed;
         right: 0;
@@ -1446,20 +1435,20 @@ body {
         z-index: 1000;
         transform: translateX(100%);
     }
-    
+
     .notes-panel.visible {
         transform: translateX(0);
     }
-    
+
     .lesson-footer {
         flex-wrap: wrap;
         gap: 1rem;
     }
-    
+
     .nav-lesson-btn {
         min-width: 150px;
     }
-    
+
     .complete-lesson-btn {
         order: -1;
         width: 100%;
@@ -1471,55 +1460,55 @@ body {
     .content-scroll {
         padding: 1rem;
     }
-    
+
     .lesson-header {
         padding: 1.5rem 1.5rem 1.25rem;
     }
-    
+
     .lesson-header .lesson-title {
         font-size: 1.5rem;
     }
-    
+
     .content-section {
         padding: 0 1.5rem 1.5rem;
     }
-    
+
     .objectives-card,
     .callout-box,
     .quiz-preview {
         margin-left: 1.5rem;
         margin-right: 1.5rem;
     }
-    
+
     .takeaways-grid {
         grid-template-columns: 1fr;
     }
-    
+
     .chart-canvas {
         min-height: 280px;
     }
-    
+
     .diagram-canvas {
         min-height: 220px;
     }
-    
+
     .diagram-canvas.split {
         grid-template-columns: 1fr;
     }
-    
+
     .lesson-footer {
         padding: 1rem;
     }
-    
+
     .nav-lesson-btn {
         min-width: auto;
         flex: 1;
     }
-    
+
     .nav-lesson-info {
         display: none;
     }
-    
+
     .quiz-preview {
         flex-direction: column;
         text-align: center;
@@ -1530,30 +1519,30 @@ body {
     .content-header {
         padding: 0.75rem 1rem;
     }
-    
+
     .lesson-breadcrumb {
         font-size: 0.75rem;
     }
-    
+
     .lesson-header .lesson-title {
         font-size: 1.25rem;
     }
-    
+
     .lesson-meta {
         flex-direction: column;
         gap: 0.5rem;
     }
-    
+
     .objectives-card,
     .callout-box {
         padding: 1rem;
     }
-    
+
     .diagram-legend {
         flex-wrap: wrap;
         gap: 0.75rem;
     }
-    
+
     .chart-annotations {
         padding: 0.75rem 1rem;
     }
@@ -1568,6 +1557,7 @@ body {
         opacity: 0;
         transform: translateY(20px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -1586,10 +1576,21 @@ body {
     animation-fill-mode: both;
 }
 
-.content-section:nth-child(2) { animation-delay: 0.1s; }
-.content-section:nth-child(3) { animation-delay: 0.15s; }
-.content-section:nth-child(4) { animation-delay: 0.2s; }
-.content-section:nth-child(5) { animation-delay: 0.25s; }
+.content-section:nth-child(2) {
+    animation-delay: 0.1s;
+}
+
+.content-section:nth-child(3) {
+    animation-delay: 0.15s;
+}
+
+.content-section:nth-child(4) {
+    animation-delay: 0.2s;
+}
+
+.content-section:nth-child(5) {
+    animation-delay: 0.25s;
+}
 
 /* ============================================
    LOADING & ERROR STATES
@@ -1626,7 +1627,9 @@ body {
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .error-overlay {
@@ -1777,7 +1780,7 @@ body {
 }
 
 /* Main title - Hero style */
-.lesson-content > h1 {
+.lesson-content>h1 {
     font-size: 2.25rem;
     font-weight: 800;
     color: var(--text-primary);
@@ -1819,7 +1822,7 @@ body {
     border-top: none;
 }
 
-.content-section > h2 {
+.content-section>h2 {
     font-size: 1.5rem;
     font-weight: 700;
     color: var(--text-primary);
@@ -1829,7 +1832,7 @@ body {
     gap: 0.75rem;
 }
 
-.content-section > h2::before {
+.content-section>h2::before {
     content: '';
     display: inline-block;
     width: 4px;
@@ -1839,15 +1842,15 @@ body {
 }
 
 /* Paragraphs - Comfortable reading */
-.content-section > p,
-.lesson-content > p {
+.content-section>p,
+.lesson-content>p {
     font-size: 1rem;
     line-height: 1.85;
     color: var(--text-secondary);
     margin-bottom: 1.25rem;
 }
 
-.content-section > p:last-child {
+.content-section>p:last-child {
     margin-bottom: 0;
 }
 
@@ -2331,25 +2334,25 @@ body {
         margin: 1rem;
         border-radius: 0.75rem;
     }
-    
-    .lesson-content > h1 {
+
+    .lesson-content>h1 {
         font-size: 1.75rem;
     }
-    
+
     .comparison-header,
     .comparison-row {
         grid-template-columns: 1fr;
     }
-    
+
     .comparison-col:first-child {
         border-right: none;
         border-bottom: 1px solid var(--border-color);
     }
-    
+
     .misconception-item {
         padding: 1rem 1.25rem;
     }
-    
+
     .order-types {
         grid-template-columns: 1fr;
     }

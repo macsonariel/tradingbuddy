@@ -1,42 +1,8 @@
 /* ============================================
    LEARNING HUB - TradingBuddy
    Consistent with dashboard styling
+   NOTE: Theme variables are centralized in /app/css/theme.css
    ============================================ */
-
-/* CSS Variables - Matching existing TradingBuddy theme */
-:root {
-    --primary-blue: #2563eb;
-    --primary-purple: #7c3aed;
-    --primary-pink: #db2777;
-    --bg-primary: #ffffff;
-    --bg-secondary: #f8fafc;
-    --bg-tertiary: #f1f5f9;
-    --bg-hover: #e2e8f0;
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --border-color: #e2e8f0;
-    --gradient-primary: linear-gradient(135deg, #2563eb 0%, #7c3aed 50%, #db2777 100%);
-    --gradient-blue: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-    --gradient-card: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-    --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.12);
-    --shadow-glow: 0 0 20px rgba(37, 99, 235, 0.15);
-    
-    /* Level colors */
-    --beginner-color: #10b981;
-    --intermediate-color: #f59e0b;
-    --advanced-color: #ef4444;
-    
-    /* Category colors */
-    --cat-fundamentals: #3b82f6;
-    --cat-smc: #8b5cf6;
-    --cat-supply-demand: #06b6d4;
-    --cat-ict: #ec4899;
-    --cat-risk: #f97316;
-    --cat-psychology: #14b8a6;
-}
 
 /* Reset for fragment */
 .learning-hub-container {
@@ -104,6 +70,7 @@
         opacity: 0;
         transform: translateY(-20px) scale(0.95);
     }
+
     to {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -629,12 +596,29 @@
     backdrop-filter: blur(4px);
 }
 
-.course-category-badge.fundamentals { background: var(--cat-fundamentals); }
-.course-category-badge.smc { background: var(--cat-smc); }
-.course-category-badge.supply-demand { background: var(--cat-supply-demand); }
-.course-category-badge.ict { background: var(--cat-ict); }
-.course-category-badge.risk-management { background: var(--cat-risk); }
-.course-category-badge.psychology { background: var(--cat-psychology); }
+.course-category-badge.fundamentals {
+    background: var(--cat-fundamentals);
+}
+
+.course-category-badge.smc {
+    background: var(--cat-smc);
+}
+
+.course-category-badge.supply-demand {
+    background: var(--cat-supply-demand);
+}
+
+.course-category-badge.ict {
+    background: var(--cat-ict);
+}
+
+.course-category-badge.risk-management {
+    background: var(--cat-risk);
+}
+
+.course-category-badge.psychology {
+    background: var(--cat-psychology);
+}
 
 .course-level-badge {
     position: absolute;
@@ -647,9 +631,17 @@
     background: rgba(255, 255, 255, 0.95);
 }
 
-.course-level-badge.beginner { color: var(--beginner-color); }
-.course-level-badge.intermediate { color: var(--intermediate-color); }
-.course-level-badge.advanced { color: var(--advanced-color); }
+.course-level-badge.beginner {
+    color: var(--beginner-color);
+}
+
+.course-level-badge.intermediate {
+    color: var(--intermediate-color);
+}
+
+.course-level-badge.advanced {
+    color: var(--advanced-color);
+}
 
 .course-card-content {
     padding: 1.25rem;
@@ -1046,18 +1038,18 @@
     .learning-hub-content {
         padding: 1.5rem;
     }
-    
+
     .hub-header {
         flex-direction: column;
         align-items: flex-start;
         gap: 1rem;
     }
-    
+
     .header-stats {
         width: 100%;
         justify-content: flex-start;
     }
-    
+
     .featured-courses-grid {
         grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
     }
@@ -1067,59 +1059,59 @@
     .learning-hub-content {
         padding: 1rem;
     }
-    
+
     .modal-content {
         padding: 1.5rem;
         margin: 1rem;
     }
-    
+
     .experience-options {
         grid-template-columns: 1fr;
     }
-    
+
     .experience-btn.skip-btn {
         grid-column: span 1;
     }
-    
+
     .filter-container {
         flex-direction: column;
     }
-    
+
     .filter-group {
         width: 100%;
     }
-    
+
     .filter-select {
         width: 100%;
     }
-    
+
     .header-stats {
         flex-wrap: wrap;
         gap: 0.75rem;
     }
-    
+
     .stat-item {
         flex: 1;
         min-width: 100px;
     }
-    
+
     .courses-grid {
         grid-template-columns: 1fr;
     }
-    
+
     .course-list-item {
         flex-direction: column;
     }
-    
+
     .course-list-image {
         width: 100%;
         height: 160px;
     }
-    
+
     .paths-grid {
         grid-template-columns: 1fr;
     }
-    
+
     .continue-card {
         min-width: 280px;
         max-width: 280px;
@@ -1130,15 +1122,15 @@
     .hub-header h1 {
         font-size: 1.5rem;
     }
-    
+
     .section-title-group h2 {
         font-size: 1.125rem;
     }
-    
+
     .course-card-image {
         height: 140px;
     }
-    
+
     .course-card-content {
         padding: 1rem;
     }
@@ -1153,6 +1145,7 @@
         opacity: 0;
         transform: translateY(10px);
     }
+
     to {
         opacity: 1;
         transform: translateY(0);
@@ -1165,30 +1158,52 @@
     animation: fadeIn 0.4s ease forwards;
 }
 
-.courses-grid .course-card:nth-child(1) { animation-delay: 0.05s; }
-.courses-grid .course-card:nth-child(2) { animation-delay: 0.1s; }
-.courses-grid .course-card:nth-child(3) { animation-delay: 0.15s; }
-.courses-grid .course-card:nth-child(4) { animation-delay: 0.2s; }
-.courses-grid .course-card:nth-child(5) { animation-delay: 0.25s; }
-.courses-grid .course-card:nth-child(6) { animation-delay: 0.3s; }
+.courses-grid .course-card:nth-child(1) {
+    animation-delay: 0.05s;
+}
+
+.courses-grid .course-card:nth-child(2) {
+    animation-delay: 0.1s;
+}
+
+.courses-grid .course-card:nth-child(3) {
+    animation-delay: 0.15s;
+}
+
+.courses-grid .course-card:nth-child(4) {
+    animation-delay: 0.2s;
+}
+
+.courses-grid .course-card:nth-child(5) {
+    animation-delay: 0.25s;
+}
+
+.courses-grid .course-card:nth-child(6) {
+    animation-delay: 0.3s;
+}
 
 /* ============================================
    SKELETON LOADING
    ============================================ */
 
 .skeleton {
-    background: linear-gradient(90deg, 
-        var(--bg-tertiary) 0%, 
-        var(--bg-secondary) 50%, 
-        var(--bg-tertiary) 100%);
+    background: linear-gradient(90deg,
+            var(--bg-tertiary) 0%,
+            var(--bg-secondary) 50%,
+            var(--bg-tertiary) 100%);
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
     border-radius: 0.5rem;
 }
 
 @keyframes shimmer {
-    0% { background-position: 200% 0; }
-    100% { background-position: -200% 0; }
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
 }
 
 .skeleton-card {

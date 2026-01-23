@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - TradingBuddy</title>
+    <!-- Global Theme Variables (must be first) -->
+    <link rel="stylesheet" href="../../css/theme.css">
     <link rel="stylesheet" href="../../css/dashboard/user_sidebar_styles.css">
     <link rel="stylesheet" href="../../css/dashboard/dashboard_styles.css">
     <!-- Analysis Panel Styles -->
@@ -20,7 +22,10 @@
     <link rel="stylesheet" href="../../css/analysis-panel/nudge-manager.css">
     <link rel="stylesheet" href="../../css/analysis-panel/compact-panel.css?v=2.2">
     <link rel="stylesheet" href="../../css/analysis-panel/analysis-panel-v2.css?v=1.0">
+    <link rel="stylesheet" href="../../css/dashboard/fragments/analysis-dashboard/analysis-dashboard.css">
     <link rel="stylesheet" href="../../css/dashboard/dashboard-layout.css">
+    <!-- cTrader Integration -->
+    <link rel="stylesheet" href="../../css/integrations/account-connection.css">
 </head>
 
 <body>
@@ -131,6 +136,20 @@
                                 <line x1="10" y1="9" x2="8" y2="9" />
                             </svg>
                             <span class="menu-text">Journal</span>
+                        </a>
+                    </li>
+
+                    <!-- Trade Analysis -->
+                    <li class="menu-item">
+                        <a href="#" class="menu-link" data-route="trade-analysis">
+                            <svg class="menu-icon" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2">
+                                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                                <path d="M2 17l10 5 10-5" />
+                                <path d="M2 12l10 5 10-5" />
+                                <circle cx="12" cy="12" r="3" />
+                            </svg>
+                            <span class="menu-text">Trade Analysis</span>
                         </a>
                     </li>
 
@@ -438,6 +457,33 @@
                                 </div>
                             </div>
                         </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Fair Value Gaps</span>
+                            </div>
+                            <div class="ap-section-body" id="apFVGs">
+                                <div class="no-data">No FVGs detected</div>
+                            </div>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Support Zones</span>
+                            </div>
+                            <div class="ap-section-body" id="apSupportZones">
+                                <div class="no-data">No support zones detected</div>
+                            </div>
+                        </div>
+
+                        <div class="ap-section">
+                            <div class="ap-section-header">
+                                <span class="ap-section-title">Resistance Zones</span>
+                            </div>
+                            <div class="ap-section-body" id="apResistanceZones">
+                                <div class="no-data">No resistance zones detected</div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Signals Tab -->
@@ -559,8 +605,59 @@
     <script src="../../js/alerts/alert-config.js"></script>
     <script src="../../js/alerts/alert-system.js"></script>
 
-    <script src="../../js/dashboard/app.js?v=2.1"></script>
+    <!-- Analysis Dashboard -->
+    <script src="../../js/fragments/analysis/analysis-dashboard.js"></script>
+
+    <script src="../../js/dashboard/app.js?v=2.2"></script>
     <script src="../../js/dashboard/user_sidebar_script.js"></script>
+
+    <!-- cTrader Integration -->
+    <script src="../../js/integrations/account-connection.js"></script>
+    <script>
+        // Initialize cTrader connection and wire up buttons
+        document.addEventListener('DOMContentLoaded', () => {
+            const ctrader = window.cTraderConnection;
+            if (!ctrader) return;
+
+            // Initialize (check status, start polling)
+            ctrader.init();
+
+            // Wire up Analysis Dashboard buttons
+            const taConnectDemo = document.getElementById('ta-connect-demo');
+            const taConnectLive = document.getElementById('ta-connect-live');
+            const taUseSample = document.getElementById('ta-use-sample');
+
+            if (taConnectDemo) taConnectDemo.addEventListener('click', () => ctrader.connect('demo'));
+            if (taConnectLive) taConnectLive.addEventListener('click', () => ctrader.connect('live'));
+            if (taUseSample) taUseSample.addEventListener('click', () => ctrader.activateDemoMode());
+
+            // Wire up Settings buttons and header connect button (using event delegation)
+            document.addEventListener('click', (e) => {
+                const target = e.target.closest('button');
+                if (!target) return;
+
+                const id = target.id;
+                // Settings page buttons
+                if (id === 'settings-connect-demo') ctrader.connect('demo');
+                if (id === 'settings-connect-live') ctrader.connect('live');
+                if (id === 'settings-use-sample') ctrader.activateDemoMode();
+                if (id === 'settings-disconnect') ctrader.disconnect();
+                if (id === 'settings-refresh-data') ctrader.checkStatus();
+
+                // Header connect button in analysis dashboard
+                if (id === 'ta-header-connect-btn') ctrader.connect('demo');
+            });
+
+            // Listen for connection status changes to update UI
+            window.addEventListener('ctrader-account-changed', (e) => {
+                console.log('cTrader account changed:', e.detail);
+                // Refresh analysis dashboard if visible
+                if (typeof window.loadTradeAnalysis === 'function') {
+                    window.loadTradeAnalysis();
+                }
+            });
+        });
+    </script>
 </body>
 
 </html>

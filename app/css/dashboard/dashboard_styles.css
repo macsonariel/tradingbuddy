@@ -1,28 +1,9 @@
 /* Reset and Base Styles */
+/* NOTE: Theme variables are centralized in /app/css/theme.css */
 * {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-}
-
-:root {
-    --primary-blue: #2563eb;
-    --primary-purple: #7c3aed;
-    --primary-pink: #db2777;
-    --bg-dark: #f8fafc;
-    --bg-darker: #ffffff;
-    --bg-card: #ffffff;
-    --bg-hover: #f1f5f9;
-    --text-primary: #0f172a;
-    --text-secondary: #475569;
-    --text-muted: #64748b;
-    --border-color: #e2e8f0;
-    --gradient-primary: linear-gradient(135deg, #2563eb 0%, #7c3aed 50%, #db2777 100%);
-    --gradient-blue: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
-    --shadow-md: 0 2px 20px rgba(0, 0, 0, 0.08);
-    --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.12);
-    --shadow-glow: 0 0 20px rgba(37, 99, 235, 0.2);
 }
 
 body {
@@ -183,6 +164,12 @@ body {
     padding: 2rem;
     max-width: 1400px;
     margin: 0 auto;
+}
+
+/* Override main-content padding for settings page */
+.main-content[data-route="settings"] {
+    padding: 0;
+    max-width: none;
 }
 
 /* Empty State */

@@ -1754,14 +1754,44 @@ async function initializeChart() {
         .attr('clip-path', 'url(#chart-clip)')
         .style('pointer-events', 'none'); // Don't interfere with interactions
 
-    // Create current price line (initially hidden)
+    // Create current price line (initially hidden) - now uses candle colors
     currentPriceLine = currentPriceLineContainer.append('line')
         .attr('class', 'current-price-line')
-        .style('stroke', '#007bff') // Blue color
+        .style('stroke', 'var(--candle-up, #089981)') // Default to bullish green
         .style('stroke-width', '1px')
         .style('stroke-dasharray', '4,4') // Dashed line
         .style('shape-rendering', 'crispEdges') // Crisp lines
         .style('display', 'none');
+
+    // Create current price badge container (positioned on Y-axis)
+    const currentPriceBadgeContainer = svg.append('g')
+        .attr('class', 'current-price-badge-container')
+        .style('pointer-events', 'none')
+        .style('display', 'none');
+
+    // Badge background (pill shape)
+    currentPriceBadgeContainer.append('rect')
+        .attr('class', 'current-price-badge-bg')
+        .attr('height', 22)
+        .attr('rx', 3)
+        .attr('ry', 3);
+
+    // Arrow pointer
+    currentPriceBadgeContainer.append('path')
+        .attr('class', 'current-price-badge-arrow');
+
+    // Badge text
+    currentPriceBadgeContainer.append('text')
+        .attr('class', 'current-price-badge-text')
+        .attr('dominant-baseline', 'middle')
+        .attr('text-anchor', 'start')
+        .style('fill', '#ffffff')
+        .style('font-size', '11px')
+        .style('font-weight', '600')
+        .style('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif');
+
+    // Store reference for updates
+    window._currentPriceBadge = currentPriceBadgeContainer;
 
     // Create grid lines (will be updated in renderChart)
     // Grid lines are created dynamically in renderChart() to match current scale domains
@@ -2052,6 +2082,15 @@ async function loadHistoricalData() {
         window.chartGroup = g;
         window.baseXScale = baseXScale;
         window.baseYScale = baseYScale;
+        window.xScale = xScale;
+        window.yScale = yScale;
+
+        // Expose chart control functions for interval bar and other modules
+        window.updateCandlesticks = updateCandlesticks;
+        window.updateAxesAndGrid = updateAxesAndGrid;
+        window.updateYAxisFromVisibleCandles = updateYAxisFromVisibleCandles;
+        window.updateChartDisplayImmediate = updateChartDisplayImmediate;
+        window.resetChartToDefault = resetChartToDefault;
 
         // Initialize/update chart context menu with current yScale
         if (typeof ChartContextMenu !== 'undefined') {
@@ -2908,11 +2947,12 @@ function updateAxesAndGrid() {
         .attr('class', 'grid-x-label')
         .merge(filteredLabels)
         .attr('x', d => xScale(d))
-        .attr('y', chartHeight + 5) // Position below the chart
+        .attr('y', chartHeight + 8) // Position below the chart with better spacing
         .attr('text-anchor', 'middle')
         .attr('dominant-baseline', 'hanging')
-        .style('font-size', '10px')
-        .style('fill', 'rgba(0, 0, 0, 0.5)')
+        .style('font-size', '11px')
+        .style('font-family', '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif')
+        .style('fill', 'var(--text-secondary, #787b86)') // Theme-aware color
         .style('pointer-events', 'none')
         .text(d => {
             // Check if time is 00:00 (midnight)
@@ -2973,13 +3013,64 @@ function updateCurrentPriceLine() {
     const currentPrice = chartData.close[chartData.close.length - 1];
     const yPosition = yScale(currentPrice);
 
+    // Determine if bullish or bearish (compare to previous close or open)
+    const lastOpen = chartData.open ? chartData.open[chartData.open.length - 1] : currentPrice;
+    const isBullish = currentPrice >= lastOpen;
+    const priceColor = isBullish ? 'var(--candle-up, #089981)' : 'var(--candle-down, #f23645)';
+
     // Update line position with half-pixel alignment for crisp rendering
     currentPriceLine
         .attr('x1', 0)
         .attr('x2', chartWidth)
         .attr('y1', Math.round(yPosition) + 0.5) // Half-pixel alignment
         .attr('y2', Math.round(yPosition) + 0.5) // Half-pixel alignment
+        .style('stroke', priceColor)
         .style('display', 'block');
+
+    // Update current price badge on Y-axis
+    if (window._currentPriceBadge) {
+        const badge = window._currentPriceBadge;
+        const priceText = currentPrice >= 1000
+            ? `$${currentPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            : currentPrice >= 1
+                ? `$${currentPrice.toFixed(4)}`
+                : `$${currentPrice.toFixed(6)}`;
+
+        // Get the text element and update it
+        const textEl = badge.select('.current-price-badge-text');
+        textEl.text(priceText);
+
+        // Calculate badge dimensions
+        const textNode = textEl.node();
+        const textBBox = textNode ? textNode.getBBox() : { width: 70, height: 14 };
+        const padding = 6;
+        const badgeWidth = textBBox.width + padding * 2;
+        const badgeHeight = 22;
+
+        // Position badge on Y-axis (right side of chart)
+        const badgeX = margin.left + chartWidth + 12;
+        const badgeY = margin.top + yPosition - badgeHeight / 2;
+
+        // Update background
+        badge.select('.current-price-badge-bg')
+            .attr('x', badgeX)
+            .attr('y', badgeY)
+            .attr('width', badgeWidth)
+            .style('fill', isBullish ? '#089981' : '#f23645');
+
+        // Update arrow (pointing left into the chart)
+        badge.select('.current-price-badge-arrow')
+            .attr('d', `M${badgeX} ${margin.top + yPosition} L${badgeX - 6} ${margin.top + yPosition - 5} L${badgeX - 6} ${margin.top + yPosition + 5} Z`)
+            .style('fill', isBullish ? '#089981' : '#f23645');
+
+        // Update text position
+        textEl
+            .attr('x', badgeX + padding)
+            .attr('y', margin.top + yPosition);
+
+        // Show badge
+        badge.style('display', 'block');
+    }
 }
 
 /**

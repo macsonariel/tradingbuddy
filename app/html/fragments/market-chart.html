@@ -5,6 +5,8 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Advanced Trading Chart - TradingView Style</title>
+    <!-- Global Theme Variables (must be first) -->
+    <link rel="stylesheet" href="../../css/theme.css">
     <link rel="stylesheet" href="../../css/dashboard/fragments/market-chart.css">
     <link rel="stylesheet" href="../../css/dashboard/fragments/market-analysis-panel.css">
     <link rel="stylesheet" href="../../css/dashboard/market-analysis.css">
@@ -12,12 +14,14 @@
     <link rel="stylesheet" href="../../css/dashboard/fragments/indicators.css">
     <link rel="stylesheet" href="../../css/dashboard/fragments/indicator-settings.css">
     <link rel="stylesheet" href="../../css/chart/chart-context-menu.css">
+    <link rel="stylesheet" href="../../css/chart/chart-interval-bar.css">
     <!-- Chart narrator CSS loaded from dashboard.html -->
     <!-- D3.js CDN -->
     <script src="https://d3js.org/d3.v7.min.js"></script>
     <script src="../../js/chart/trendline-patterns.js" defer></script>
     <script src="../../js/chart/zone-visibility.js" defer></script>
     <script src="../../js/chart/chart-context-menu.js" defer></script>
+    <script src="../../js/chart/chart-interval-bar.js?v=2" defer></script>
     <script src="../../js/dashboard/market-analysis.js" defer></script>
 </head>
 
@@ -661,6 +665,58 @@
                 <!-- Volatility Panel -->
                 <div id="volatilityPanel" class="indicator-panel" style="display: none;">
                     <svg id="volatilityChart"></svg>
+                </div>
+
+                <!-- Chart Interval Bar (Zoom Range & Timezone) -->
+                <div class="chart-interval-bar" id="chartIntervalBar">
+                    <!-- Interval Selector (Left) -->
+                    <div class="interval-selector" id="intervalSelector">
+                        <button class="interval-btn" data-interval="1D">1D</button>
+                        <button class="interval-btn" data-interval="5D">5D</button>
+                        <button class="interval-btn active" data-interval="1M">1M</button>
+                        <button class="interval-btn" data-interval="3M">3M</button>
+                        <button class="interval-btn" data-interval="6M">6M</button>
+                        <button class="interval-btn" data-interval="YTD">YTD</button>
+                        <button class="interval-btn" data-interval="1Y">1Y</button>
+                        <button class="interval-btn" data-interval="5Y">5Y</button>
+                        <button class="interval-btn" data-interval="All">All</button>
+                    </div>
+
+                    <!-- Timezone Selector (Right) -->
+                    <div class="timezone-selector">
+                        <div class="timezone-icon">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                <circle cx="12" cy="12" r="10" />
+                                <polyline points="12 6 12 12 16 14" />
+                            </svg>
+                        </div>
+                        <div class="timezone-dropdown-wrapper">
+                            <select class="timezone-select" id="timezoneSelect">
+                                <option value="UTC" selected>(UTC+0) UTC</option>
+                                <option value="Europe/London">(UTC+0) London</option>
+                                <option value="Europe/Paris">(UTC+1) Paris</option>
+                                <option value="Europe/Berlin">(UTC+1) Berlin</option>
+                                <option value="Africa/Johannesburg">(UTC+2) Johannesburg</option>
+                                <option value="Europe/Moscow">(UTC+3) Moscow</option>
+                                <option value="Asia/Dubai">(UTC+4) Dubai</option>
+                                <option value="Asia/Kolkata">(UTC+5:30) Mumbai</option>
+                                <option value="Asia/Bangkok">(UTC+7) Bangkok</option>
+                                <option value="Asia/Hong_Kong">(UTC+8) Hong Kong</option>
+                                <option value="Asia/Singapore">(UTC+8) Singapore</option>
+                                <option value="Asia/Tokyo">(UTC+9) Tokyo</option>
+                                <option value="Australia/Sydney">(UTC+10) Sydney</option>
+                                <option value="Pacific/Auckland">(UTC+12) Auckland</option>
+                                <option value="Pacific/Honolulu">(UTC-10) Honolulu</option>
+                                <option value="America/Anchorage">(UTC-9) Anchorage</option>
+                                <option value="America/Los_Angeles">(UTC-8) Los Angeles</option>
+                                <option value="America/Denver">(UTC-7) Denver</option>
+                                <option value="America/Chicago">(UTC-6) Chicago</option>
+                                <option value="America/New_York">(UTC-5) New York</option>
+                                <option value="America/Sao_Paulo">(UTC-3) São Paulo</option>
+                            </select>
+                        </div>
+                        <div class="current-time-display" id="currentTimeDisplay">--:--</div>
+                    </div>
                 </div>
             </div>
         </div>

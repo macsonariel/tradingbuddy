@@ -95,6 +95,22 @@ try:
 except ImportError as e:
     print(f"Warning: Could not import indicators_api: {e}")
 
+# Include cTrader API router
+try:
+    from backend.api import ctrader_api
+    app.include_router(ctrader_api.router)
+    print("cTrader API router loaded successfully")
+except ImportError as e:
+    print(f"Warning: Could not import ctrader_api: {e}")
+
+# Include Analysis API router
+try:
+    from backend.api import analysis_api
+    app.include_router(analysis_api.router)
+    print("Analysis API router loaded successfully")
+except ImportError as e:
+    print(f"Warning: Could not import analysis_api: {e}")
+
 # Include Learning Chart Lab API router
 try:
     import importlib.util

@@ -8,96 +8,6 @@ const routes = {
             console.log('Market chart fragment loaded');
         }
     },
-    'new-analysis': {
-        title: 'New Analysis',
-        content: `
-            <div class="view-container">
-                <h1 class="view-title">New Analysis</h1>
-                <p class="view-subtitle">Select your trading style and concept to begin.</p>
-            </div>
-        `
-    },
-    'my-analyses': {
-        title: 'My Analyses',
-        content: `
-            <div class="view-container">
-                <h1 class="view-title">My Analyses</h1>
-                <p class="view-subtitle">Your saved chart analyses</p>
-                
-                <ul class="analysis-list">
-                    <li class="analysis-item">
-                        <div class="analysis-title">EURUSD — ICT Intraday Analysis</div>
-                        <div class="analysis-meta">Saved Jan 10, 2024</div>
-                    </li>
-                    <li class="analysis-item">
-                        <div class="analysis-title">XAUUSD — SMC Scalping</div>
-                        <div class="analysis-meta">Saved Jan 8, 2024</div>
-                    </li>
-                    <li class="analysis-item">
-                        <div class="analysis-title">GBPUSD — Order Block Strategy</div>
-                        <div class="analysis-meta">Saved Jan 5, 2024</div>
-                    </li>
-                </ul>
-            </div>
-        `
-    },
-    'live-chart': {
-        title: 'Live Chart',
-        content: `
-            <div class="view-container">
-                <h1 class="view-title">Live Chart</h1>
-                <p class="view-subtitle">Real-time market analysis</p>
-                
-                <div class="chart-placeholder">
-                    <img src="https://via.placeholder.com/900x500?text=Live+Chart" alt="Live Chart">
-                </div>
-            </div>
-        `
-    },
-    'concepts': {
-        title: 'Concepts',
-        content: `
-            <div class="view-container">
-                <h1 class="view-title">Trading Concepts</h1>
-                <p class="view-subtitle">Choose your preferred trading concept.</p>
-            </div>
-        `
-    },
-    'journal': {
-        title: 'Trading Journal',
-        fragment: '/html/fragments/journal.html',
-        onLoad: () => {
-            console.log('Journal fragment loaded');
-        }
-    },
-    'trade-analysis': {
-        title: 'Trade Analysis',
-        fragment: '/html/fragments/analysis-dashboard/analysis-dashboard.html',
-        onLoad: () => {
-            console.log('Trade Analysis fragment loaded');
-            // Initialize the analysis dashboard if available
-            if (typeof AnalysisDashboard !== 'undefined' && AnalysisDashboard.init) {
-                AnalysisDashboard.init();
-            }
-        }
-    },
-    'watchlist': {
-        title: 'Watchlist',
-        content: `
-            <div class="view-container">
-                <h1 class="view-title">Watchlist</h1>
-                <p class="view-subtitle">Your watched markets.</p>
-                <p style="color: var(--text-secondary); margin-top: 1rem;">Monitor your favorite trading pairs and instruments.</p>
-            </div>
-        `
-    },
-    'learning-hub': {
-        title: 'Learning Hub',
-        fragment: '/html/fragments/learning-hub/learning-hub.html',
-        onLoad: () => {
-            console.log('Learning Hub fragment loaded');
-        }
-    },
     'settings': {
         title: 'Settings',
         fragment: '/html/fragments/settings.html',
@@ -131,6 +41,17 @@ async function loadView(viewName) {
 
     if (!mainContent) {
         console.error('Main content container not found');
+        return;
+    }
+
+    const currentRoute = mainContent.dataset.route;
+    if (currentRoute === viewName) return;
+
+    // The chart module owns long-lived DOM references. Recreate the page when
+    // returning from Settings so every renderer binds to the new chart DOM.
+    if (viewName === 'home' && currentRoute && currentRoute !== 'home') {
+        localStorage.setItem('lastRoute', 'home');
+        window.location.reload();
         return;
     }
 
@@ -181,16 +102,24 @@ async function loadView(viewName) {
                 // Extract body content from fragment (remove DOCTYPE, html, head, body tags)
                 const parser = new DOMParser();
                 const doc = parser.parseFromString(html, 'text/html');
-                const bodyContent = doc.body.innerHTML;
+                const links = Array.from(doc.querySelectorAll('link[rel="stylesheet"]'));
+                const scripts = Array.from(doc.querySelectorAll('script')).map(script => ({
+                    src: script.getAttribute('src'),
+                    type: script.getAttribute('type'),
+                    text: script.textContent
+                }));
 
-                mainContent.innerHTML = bodyContent;
+                // Scripts inserted through innerHTML are inert. Remove fragment
+                // assets before inserting markup, then load them explicitly below.
+                doc.body.querySelectorAll('script, link[rel="stylesheet"]').forEach(element => element.remove());
+
+                mainContent.innerHTML = doc.body.innerHTML;
 
                 // Load any CSS stylesheets from the fragment's <head>
                 // IMPORTANT: Resolve relative hrefs against the fragment URL,
                 // not against the dashboard page, so paths like "enhanced-chart.css"
                 // work regardless of where the dashboard HTML lives.
                 const fragmentUrl = new URL(route.fragment, window.location.href);
-                const links = doc.querySelectorAll('link[rel="stylesheet"]');
                 links.forEach(link => {
                     const hrefAttr = link.getAttribute('href');
                     if (!hrefAttr) return;
@@ -209,34 +138,36 @@ async function loadView(viewName) {
                 });
 
                 // Execute any scripts in the fragment
-                const scripts = doc.querySelectorAll('script');
-                scripts.forEach(script => {
-                    const srcAttr = script.getAttribute('src');
-                    const typeAttr = script.getAttribute('type');
+                for (const script of scripts) {
                     const newScript = document.createElement('script');
 
                     // Preserve the type attribute (important for ES6 modules)
-                    if (typeAttr) {
-                        newScript.type = typeAttr;
+                    if (script.type) {
+                        newScript.type = script.type;
                     }
 
-                    if (srcAttr) {
+                    if (script.src) {
                         // Resolve relative script src against the fragment URL
-                        const absoluteSrc = new URL(srcAttr, fragmentUrl).href;
+                        const absoluteSrc = new URL(script.src, fragmentUrl).href;
 
                         // Avoid re-injecting the same script (prevents duplicate let/const errors)
-                        const existingScript = document.querySelector(`script[src="${absoluteSrc}"]`);
+                        const existingScript = Array.from(document.scripts).find(item => item.src === absoluteSrc);
                         if (existingScript) {
-                            return;
+                            continue;
                         }
 
                         newScript.src = absoluteSrc;
+                        newScript.async = false;
+                        await new Promise((resolve, reject) => {
+                            newScript.addEventListener('load', resolve, { once: true });
+                            newScript.addEventListener('error', () => reject(new Error(`Failed to load ${absoluteSrc}`)), { once: true });
+                            document.body.appendChild(newScript);
+                        });
                     } else {
-                        newScript.textContent = script.textContent;
+                        newScript.textContent = script.text;
+                        document.body.appendChild(newScript);
                     }
-
-                    document.body.appendChild(newScript);
-                });
+                }
 
                 // Call onLoad callback if exists
                 if (route.onLoad) {
@@ -319,6 +250,10 @@ async function loadView(viewName) {
             }
         }
 
+        window.dispatchEvent(new CustomEvent('viewLoaded', {
+            detail: { view: viewName }
+        }));
+
         // Save to localStorage
         localStorage.setItem('lastRoute', viewName);
 
@@ -334,7 +269,7 @@ async function loadView(viewName) {
 // Update Active Menu Item
 function updateActiveMenu(routeName) {
     // Remove active class from all menu items
-    document.querySelectorAll('.menu-link, .submenu-link').forEach(link => {
+    document.querySelectorAll('.menu-link').forEach(link => {
         link.classList.remove('active');
     });
 
@@ -342,12 +277,6 @@ function updateActiveMenu(routeName) {
     const activeLink = document.querySelector(`[data-route="${routeName}"]`);
     if (activeLink) {
         activeLink.classList.add('active');
-
-        // If it's a submenu item, open the parent submenu
-        const submenuItem = activeLink.closest('.menu-item.has-submenu');
-        if (submenuItem) {
-            submenuItem.classList.add('open');
-        }
     }
 }
 
@@ -360,7 +289,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     // Load last visited route or default to home
-    const lastRoute = localStorage.getItem('lastRoute') || 'home';
+    const storedRoute = localStorage.getItem('lastRoute');
+    const lastRoute = storedRoute && routes[storedRoute] ? storedRoute : 'home';
 
     // Set initial top-navbar visibility
     const topNavbar = document.querySelector('.top-navbar');
@@ -420,11 +350,6 @@ document.addEventListener('DOMContentLoaded', function () {
         link.addEventListener('click', function (e) {
             e.preventDefault();
             const route = this.getAttribute('data-route');
-
-            // Don't load if it's a parent menu with submenu
-            if (this.closest('.has-submenu') && !this.closest('.submenu')) {
-                return;
-            }
 
             loadView(route);
         });
@@ -641,4 +566,3 @@ function addHomeLogMessage(message, type = 'info') {
 window.loadView = loadView;
 window.addHomeLogMessage = addHomeLogMessage;
 window.updatePriceCard = updatePriceCard;
-

@@ -122,18 +122,22 @@ def _label_swings(alternating: List[SwingPoint], all_swings: List[SwingPoint]) -
         if swing.kind == "high":
             if prev_high is None:
                 label = "H"
-            elif swing.price > prev_high:
+            elif swing.price > prev_high * 1.001:
                 label = "HH"
-            else:
+            elif swing.price < prev_high * 0.999:
                 label = "LH"
+            else:
+                label = "EH"
             prev_high = swing.price
         elif swing.kind == "low":
             if prev_low is None:
                 label = "L"
-            elif swing.price > prev_low:
+            elif swing.price > prev_low * 1.001:
                 label = "HL"
-            else:
+            elif swing.price < prev_low * 0.999:
                 label = "LL"
+            else:
+                label = "EL"
             prev_low = swing.price
         
         result.append(PatternSwing(
@@ -154,13 +158,9 @@ def _analyze_pattern(pattern_swings: List[PatternSwing]) -> tuple:
     Returns: (direction, direction_detail, is_trending)
     """
     if len(pattern_swings) < 4:
-        # Not enough swings for full analysis
-        if len(pattern_swings) >= 2:
-            if pattern_swings[-1].price > pattern_swings[-2].price:
-                return ("bullish", "Recent swing higher", False)
-            else:
-                return ("bearish", "Recent swing lower", False)
-        return ("neutral", "Consolidating", False)
+        # A high-to-low comparison says nothing about trend direction. Require
+        # two highs and two lows before assigning a directional structure.
+        return ("neutral", "Insufficient alternating swings", False)
     
     # Get the labels
     highs = [s for s in pattern_swings if s.kind == "high"]

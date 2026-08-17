@@ -155,10 +155,7 @@ const ChartContextMenu = {
         const states = window.renderStates || {};
         return [
             { key: 'emas', name: 'EMAs', active: states.emas !== false },
-            { key: 'volume', name: 'Volume', active: states.volume !== false },
-            { key: 'swings', name: 'Swings', active: states.swings !== false },
-            { key: 'events', name: 'Structure (BOS/CHoCH)', active: states.events !== false },
-            { key: 'patterns', name: 'Patterns', active: states.patterns !== false }
+            { key: 'volume', name: 'Volume', active: states.volume !== false }
         ];
     },
 

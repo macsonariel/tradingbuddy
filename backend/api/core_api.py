@@ -11,19 +11,457 @@ HTF External Classification:
 - For 4H timeframe, Daily swing points define external swings
 - External swings on LTF are those that match swing points on HTF
 """
+import asyncio
+import logging
+import os
+import time
+
 from fastapi import APIRouter, Query, HTTPException
 from typing import Dict, Any, List, Optional
 from dataclasses import asdict
+from types import SimpleNamespace
 
 from backend.chart.data.chart_data_fetcher import async_fetch_and_convert as fetch_and_convert
 from backend.chart.engines.core import run_pipeline
-from backend.chart.engines.core.analyzers import analyze_market
 from backend.chart.engines.core.detectors.htf_swing_classifier import (
     get_htf_for_timeframe, fetch_htf_swings
 )
 from backend.chart.rendering import RenderOrchestrator
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+
+CORE_VIEW_SCHEMA_VERSION = "1.0"
+CORE_MTF_TIMEFRAMES = ("5m", "15m", "1h", "4h", "1d")
+CORE_TIMEFRAME_ORDER = ("1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w", "1M")
+CORE_SNAPSHOT_CACHE_TTL_SECONDS = 30
+
+_snapshot_cache: Dict[tuple, Dict[str, Any]] = {}
+_snapshot_pending: Dict[tuple, asyncio.Task] = {}
+
+
+class CoreDataUnavailable(RuntimeError):
+    """Raised when a market-data provider cannot supply Core input."""
+
+
+def _snapshot_cache_key(symbol: str, timeframe: str, periods: int) -> tuple:
+    source = os.getenv("DATA_SOURCE", "binance").lower()
+    return source, symbol.upper(), timeframe, periods
+
+
+async def _compute_core_snapshot(symbol: str, timeframe: str, periods: int) -> Dict[str, Any]:
+    try:
+        candles = await fetch_and_convert(symbol, timeframe, periods)
+    except Exception as error:
+        raise CoreDataUnavailable("Market data provider is unavailable") from error
+
+    if not candles:
+        raise CoreDataUnavailable(f"No candle data is available for {symbol}")
+
+    htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
+    snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
+    return {
+        "snapshot": snapshot,
+        "candles": candles,
+        "htf_swings": htf_swings,
+        "cached_at": time.monotonic(),
+    }
+
+
+async def _get_core_snapshot(symbol: str, timeframe: str, periods: int) -> Dict[str, Any]:
+    """Return one cached authoritative snapshot to every API projection."""
+    key = _snapshot_cache_key(symbol, timeframe, periods)
+    cached = _snapshot_cache.get(key)
+    if cached and time.monotonic() - cached["cached_at"] <= CORE_SNAPSHOT_CACHE_TTL_SECONDS:
+        return cached
+
+    pending = _snapshot_pending.get(key)
+    if pending:
+        return await pending
+
+    task = asyncio.create_task(_compute_core_snapshot(symbol, timeframe, periods))
+    _snapshot_pending[key] = task
+    try:
+        bundle = await task
+        _snapshot_cache[key] = bundle
+        return bundle
+    finally:
+        _snapshot_pending.pop(key, None)
+
+
+def _clear_core_snapshot_cache() -> None:
+    """Test and operational hook for invalidating derived snapshots."""
+    _snapshot_cache.clear()
+
+
+def _normalize_direction(value: Optional[str]) -> str:
+    """Return the direction vocabulary used by the UI contract."""
+    normalized = (value or "").strip().lower()
+    if normalized in {"bullish", "up", "uptrend"}:
+        return "bullish"
+    if normalized in {"bearish", "down", "downtrend"}:
+        return "bearish"
+    return "neutral"
+
+
+def _normalize_market_state(value: Optional[str]) -> str:
+    """Return a stable, presentation-safe market state."""
+    normalized = (value or "").strip().lower()
+    aliases = {
+        "trend_confirmed": "trending",
+        "continuation": "trending",
+        "breakout": "breakout",
+        "structure_shift": "transitional",
+        "reversal_setup": "reversal",
+        "pullback": "pullback",
+        "exhaustion": "exhaustion",
+        "unknown": "neutral",
+    }
+    if normalized in {"trending", "ranging", "transitional", "reversal", "neutral"}:
+        return normalized
+    return aliases.get(normalized, "neutral")
+
+
+def _snapshot_confidence(snapshot) -> Dict[str, Any]:
+    """Serialize confidence owned by the canonical regime."""
+    raw_score = snapshot.regime.confidence if snapshot.regime else None
+    source = "core_regime"
+
+    if raw_score is None and snapshot.actionable:
+        raw_score = snapshot.actionable.confidence
+        source = "actionable_context"
+
+    if raw_score is None and snapshot.analysis:
+        raw_score = snapshot.analysis.clarity_score / 100
+        source = "clarity_score"
+
+    try:
+        numeric_score = float(raw_score if raw_score is not None else 0)
+    except (TypeError, ValueError):
+        numeric_score = 0
+
+    if numeric_score <= 1:
+        numeric_score *= 100
+
+    return {
+        "score": round(max(0, min(100, numeric_score))),
+        "source": source,
+    }
+
+
+def _nearest_protected_levels(snapshot) -> tuple[Optional[float], Optional[float]]:
+    """Return the nearest intact protected high and low around current price."""
+    highs = [
+        level.price for level in snapshot.protected_levels
+        if not level.broken and level.kind == "high" and level.price > snapshot.current_price
+    ]
+    lows = [
+        level.price for level in snapshot.protected_levels
+        if not level.broken and level.kind == "low" and level.price < snapshot.current_price
+    ]
+    return (min(highs) if highs else None, max(lows) if lows else None)
+
+
+def _directional_invalidation(
+    snapshot,
+    analysis,
+    protected_high: Optional[float],
+    protected_low: Optional[float],
+) -> Optional[float]:
+    """Choose a fallback invalidation on the side that disproves the bias."""
+    if analysis and analysis.invalidation_price:
+        return analysis.invalidation_price
+
+    bias = _normalize_direction(snapshot.bias)
+    if bias == "bullish":
+        return protected_low
+    if bias == "bearish":
+        return protected_high
+
+    candidates = [price for price in (protected_high, protected_low) if price is not None]
+    return min(candidates, key=lambda price: abs(price - snapshot.current_price)) if candidates else None
+
+
+def _serialize_recent_events(snapshot) -> List[Dict[str, Any]]:
+    events = [event.to_dict() for event in snapshot.recent_events]
+    return sorted(events, key=lambda event: event.get("timestamp") or 0, reverse=True)[:10]
+
+
+def _build_core_view_model(snapshot, mtf: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Build the sole response contract consumed by both analysis panels."""
+    analysis = snapshot.analysis
+    analysis_dict = analysis.to_dict() if analysis else {}
+    confidence = _snapshot_confidence(snapshot)
+    protected_high, protected_low = _nearest_protected_levels(snapshot)
+    invalidation_price = _directional_invalidation(
+        snapshot, analysis, protected_high, protected_low
+    )
+
+    regime = snapshot.regime
+    direction = _normalize_direction(regime.direction if regime else None)
+    bias = _normalize_direction(regime.bias if regime else None)
+    state = _normalize_market_state(regime.state if regime else None)
+    phase = regime.phase if regime else "unknown"
+
+    intact_pools = [pool for pool in snapshot.liquidity_pools if not pool.swept]
+    liquidity_above = sorted(
+        pool.price for pool in intact_pools
+        if pool.side == "buy_side" and pool.price > snapshot.current_price
+    )[:5]
+    liquidity_below = sorted(
+        (
+            pool.price for pool in intact_pools
+            if pool.side == "sell_side" and pool.price < snapshot.current_price
+        ),
+        reverse=True,
+    )[:5]
+
+    recent_events = _serialize_recent_events(snapshot)
+    last_event = recent_events[0] if recent_events else None
+
+    swing_structure = [
+        {
+            "type": "H" if swing.kind == "high" else "L",
+            "price": swing.price,
+            "degree": swing.degree,
+        }
+        for swing in sorted(snapshot.swings, key=lambda swing: swing.index)[-6:]
+    ]
+
+    sr_data = {"support": [], "resistance": [], "nearest_support": None, "nearest_resistance": None}
+    if snapshot.sr_analysis:
+        sr_data = {
+            "support": [
+                {
+                    "high": zone.high,
+                    "low": zone.low,
+                    "midpoint": zone.midpoint,
+                    "strength": zone.strength,
+                    "touches": zone.touch_count,
+                    "timestamp": zone.timestamp,
+                    "break_count": zone.break_count,
+                }
+                for zone in snapshot.sr_analysis.support_zones[:5]
+                if not zone.invalidated
+            ],
+            "resistance": [
+                {
+                    "high": zone.high,
+                    "low": zone.low,
+                    "midpoint": zone.midpoint,
+                    "strength": zone.strength,
+                    "touches": zone.touch_count,
+                    "timestamp": zone.timestamp,
+                    "break_count": zone.break_count,
+                }
+                for zone in snapshot.sr_analysis.resistance_zones[:5]
+                if not zone.invalidated
+            ],
+            "nearest_support": (
+                snapshot.sr_analysis.nearest_support.midpoint
+                if snapshot.sr_analysis.nearest_support else None
+            ),
+            "nearest_resistance": (
+                snapshot.sr_analysis.nearest_resistance.midpoint
+                if snapshot.sr_analysis.nearest_resistance else None
+            ),
+        }
+
+    range_position = None
+    if snapshot.range_position:
+        range_position = snapshot.range_position.to_dict()
+        range_position["percentage"] = round(snapshot.range_position.position_ratio * 100, 1)
+
+    fvgs = [
+        {
+            "direction": gap.direction,
+            "high": gap.high,
+            "low": gap.low,
+            "midpoint": gap.midpoint,
+            "strength": gap.strength,
+            "filled": gap.filled,
+        }
+        for gap in snapshot.fair_value_gaps if not gap.filled
+    ][:5]
+
+    thesis = (
+        snapshot.actionable.current_thesis
+        if snapshot.actionable and snapshot.actionable.current_thesis
+        else analysis.summary if analysis and analysis.summary
+        else "No clear structural thesis is available."
+    )
+
+    model = {
+        "schema_version": CORE_VIEW_SCHEMA_VERSION,
+        "engine": "core",
+        "source": "market_snapshot",
+        "success": True,
+        "status": "ready",
+        "symbol": snapshot.symbol,
+        "timeframe": snapshot.timeframe,
+        "as_of": snapshot.timestamp,
+        "generated_at": int(time.time() * 1000),
+        "current_price": snapshot.current_price,
+        "confidence": confidence,
+        "thesis": thesis,
+        "structure": {
+            "direction": direction,
+            "bias": bias,
+            "state": state,
+            "phase": phase,
+            "direction_source": regime.direction_source if regime else "unavailable",
+            "source_timeframe": regime.source_timeframe if regime else snapshot.timeframe,
+            "swing_degree": regime.swing_degree if regime else "none",
+            "fallback_used": regime.fallback_used if regime else False,
+        },
+        "regime": regime.to_dict() if regime else None,
+        "levels": {"high": protected_high, "low": protected_low},
+        "liquidity": {"above": liquidity_above, "below": liquidity_below},
+        "invalidation": {
+            "price": invalidation_price,
+            "signal": (
+                analysis.structural_shift_signal
+                if analysis and analysis.structural_shift_signal
+                else "No invalidation signal available"
+            ),
+        },
+        "structure_events": {
+            "bos_count": len(snapshot.structure_breaks),
+            "choch_count": len(snapshot.character_changes),
+            "total_swings": len(snapshot.swings),
+            "moves": len(snapshot.moves),
+        },
+        "direction_swings": _get_authoritative_direction_swings(snapshot),
+        "swing_structure": swing_structure,
+        "sr_zones": sr_data,
+        "range_position": range_position,
+        "fvgs": fvgs,
+        "recent_events": recent_events,
+        "last_event": last_event,
+        "analysis": analysis_dict,
+        "mtf": mtf or {
+            "status": "unavailable",
+            "timeframes": {},
+            "alignment_percentage": 0,
+            "aligned_count": 0,
+            "total_analyzed": 0,
+        },
+    }
+
+    model["quick_overview"] = {
+        "bias": bias,
+        "state": state,
+        "zone": range_position.get("zone") if range_position else None,
+        "protected_high": protected_high,
+        "protected_low": protected_low,
+        "liquidity_above": liquidity_above[0] if liquidity_above else None,
+        "liquidity_below": liquidity_below[0] if liquidity_below else None,
+        "invalidation": invalidation_price,
+        "current_price": snapshot.current_price,
+        "as_of": snapshot.timestamp,
+    }
+    return model
+
+
+def _mtf_result_from_snapshot(snapshot, timeframe: str, base_timeframe: str) -> Dict[str, Any]:
+    regime = snapshot.regime
+    return {
+        "timeframe": timeframe,
+        "direction": _normalize_direction(regime.direction if regime else None),
+        "state": _normalize_market_state(regime.state if regime else None),
+        "is_current": timeframe == base_timeframe,
+        "bias": _normalize_direction(regime.bias if regime else None),
+        "confidence": round(regime.confidence * 100) if regime else 0,
+        "direction_source": regime.direction_source if regime else "unavailable",
+    }
+
+
+async def _analyze_mtf_timeframe(symbol: str, timeframe: str, base_timeframe: str, periods: int) -> Dict[str, Any]:
+    try:
+        bundle = await _get_core_snapshot(symbol, timeframe, periods)
+        candles = bundle["candles"]
+        if not candles or len(candles) < 10:
+            return {
+                "timeframe": timeframe,
+                "direction": "unknown",
+                "state": "insufficient_data",
+                "is_current": timeframe == base_timeframe,
+            }
+
+        snapshot = bundle["snapshot"]
+        return _mtf_result_from_snapshot(snapshot, timeframe, base_timeframe)
+    except Exception as error:
+        logger.warning("MTF analysis failed for %s: %s", timeframe, error)
+        return {
+            "timeframe": timeframe,
+            "direction": "error",
+            "state": "error",
+            "is_current": timeframe == base_timeframe,
+        }
+
+
+async def _build_mtf_confluence(
+    symbol: str,
+    base_timeframe: str,
+    periods: int,
+    base_snapshot=None,
+) -> Dict[str, Any]:
+    timeframes = sorted(
+        {*CORE_MTF_TIMEFRAMES, base_timeframe},
+        key=lambda value: (
+            CORE_TIMEFRAME_ORDER.index(value)
+            if value in CORE_TIMEFRAME_ORDER
+            else len(CORE_TIMEFRAME_ORDER)
+        ),
+    )
+    timeframes_to_fetch = [
+        timeframe for timeframe in timeframes
+        if not (base_snapshot is not None and timeframe == base_timeframe)
+    ]
+    results = list(await asyncio.gather(*(
+        _analyze_mtf_timeframe(symbol, timeframe, base_timeframe, periods)
+        for timeframe in timeframes_to_fetch
+    )))
+    if base_snapshot is not None:
+        results.append(_mtf_result_from_snapshot(base_snapshot, base_timeframe, base_timeframe))
+    results.sort(key=lambda result: timeframes.index(result["timeframe"]))
+    valid = [result for result in results if result["direction"] not in {"unknown", "error"}]
+    bullish_count = sum(result["direction"] == "bullish" for result in valid)
+    bearish_count = sum(result["direction"] == "bearish" for result in valid)
+    neutral_count = sum(result["direction"] == "neutral" for result in valid)
+    aligned_count = max(bullish_count, bearish_count, neutral_count) if valid else 0
+    alignment_percentage = round(aligned_count / len(valid) * 100) if valid else 0
+
+    if not valid:
+        direction = "unknown"
+        status = "unavailable"
+    elif bullish_count == aligned_count and bullish_count > bearish_count:
+        direction = "bullish"
+        status = "ready" if len(valid) == len(results) else "partial"
+    elif bearish_count == aligned_count and bearish_count > bullish_count:
+        direction = "bearish"
+        status = "ready" if len(valid) == len(results) else "partial"
+    else:
+        direction = "mixed"
+        status = "ready" if len(valid) == len(results) else "partial"
+
+    return {
+        "success": bool(valid),
+        "status": status,
+        "symbol": symbol,
+        "base_timeframe": base_timeframe,
+        "timeframes": {result["timeframe"]: result for result in results},
+        "direction": direction,
+        "alignment_percentage": alignment_percentage,
+        "aligned_count": aligned_count,
+        "total_analyzed": len(valid),
+        "counts": {
+            "bullish": bullish_count,
+            "bearish": bearish_count,
+            "neutral": neutral_count,
+        },
+    }
 
 
 def snapshot_to_dict(snapshot) -> Dict[str, Any]:
@@ -34,6 +472,7 @@ def snapshot_to_dict(snapshot) -> Dict[str, Any]:
         "timestamp": snapshot.timestamp,
         "current_price": snapshot.current_price,
         "bias": snapshot.bias,
+        "regime": snapshot.regime.to_dict() if snapshot.regime else None,
         "swings": [asdict(s) for s in snapshot.swings],
         "external_high": asdict(snapshot.external_high) if snapshot.external_high else None,
         "external_low": asdict(snapshot.external_low) if snapshot.external_low else None,
@@ -88,186 +527,43 @@ def snapshot_to_dict(snapshot) -> Dict[str, Any]:
     return result
 
 
-def _get_htf_direction_swings(swings) -> dict:
-    """Get EXTERNAL swings for HTF (Higher Timeframe) direction analysis.
-    
-    HTF direction is determined by comparing external (structural) swings:
-    - HH + HL = Bullish HTF structure
-    - LH + LL = Bearish HTF structure
-    
-    External swings define the structural boundaries of the market.
-    """
-    if not swings:
-        return {"swings": [], "direction": "neutral", "external_count": 0, "total_swings": 0}
-    
-    # Filter to external swings only
-    external_swings = [s for s in swings if getattr(s, 'degree', 'internal') == 'external']
-    
-    if not external_swings:
-        return {"swings": [], "direction": "neutral", "external_count": 0, "total_swings": len(swings)}
-    
-    # Sort by index (chronological order)
-    sorted_externals = sorted(external_swings, key=lambda s: s.index)
-    
-    # Take the last 4 external swings (or all if fewer)
-    last_externals = sorted_externals[-4:] if len(sorted_externals) >= 4 else sorted_externals
-    
-    # Label each external swing with HH/HL/LH/LL
-    result = []
-    prev_high = None
-    prev_low = None
-    
-    # Get previous externals for comparison
-    all_ext_highs = [s for s in sorted_externals if s.kind == "high"]
-    all_ext_lows = [s for s in sorted_externals if s.kind == "low"]
-    
-    if last_externals:
-        first_idx = last_externals[0].index
-        for h in reversed(all_ext_highs):
-            if h.index < first_idx:
-                prev_high = h.price
-                break
-        for l in reversed(all_ext_lows):
-            if l.index < first_idx:
-                prev_low = l.price
-                break
-    
-    for swing in last_externals:
-        label = ""
-        if swing.kind == "high":
-            if prev_high is None:
-                label = "H"
-            elif swing.price > prev_high:
-                label = "HH"
-            else:
-                label = "LH"
-            prev_high = swing.price
-        elif swing.kind == "low":
-            if prev_low is None:
-                label = "L"
-            elif swing.price > prev_low:
-                label = "HL"
-            else:
-                label = "LL"
-            prev_low = swing.price
-        
-        result.append({
-            "index": swing.index,
-            "timestamp": swing.timestamp,
-            "kind": swing.kind,
-            "price": swing.price,
-            "degree": "external",
-            "label": label
-        })
-    
-    # Determine HTF direction from labels
-    labels = [s["label"] for s in result]
-    if "HH" in labels and "HL" in labels:
-        direction = "bullish"
-    elif "LH" in labels and "LL" in labels:
-        direction = "bearish"
-    elif "HH" in labels or "HL" in labels:
-        direction = "bullish"
-    elif "LH" in labels or "LL" in labels:
-        direction = "bearish"
-    else:
-        direction = "neutral"
-    
+def _get_authoritative_direction_swings(snapshot) -> dict:
+    """Serialize the exact swing pattern used by the canonical regime."""
+    analysis = snapshot.direction_analysis
+    if not analysis:
+        return {
+            "swings": [],
+            "direction": "neutral",
+            "source": "unavailable",
+            "source_timeframe": snapshot.timeframe,
+            "using_external": False,
+        }
     return {
-        "swings": result,
-        "direction": direction,
-        "external_count": len(external_swings),
-        "total_swings": len(swings)
-    }
-
-
-def _get_current_direction_swings(swings) -> dict:
-    """Get last 4 swings for CURRENT (local) direction analysis.
-    
-    Current direction shows recent price action regardless of external/internal.
-    Used to read what price is doing NOW in the short term.
-    """
-    if not swings:
-        return {"swings": [], "direction": "neutral", "total_swings": 0}
-    
-    # Sort by index (chronological order)
-    sorted_swings = sorted(swings, key=lambda s: s.index)
-    
-    # Take the last 4 swings (detector already ensures alternation)
-    last_4 = sorted_swings[-4:] if len(sorted_swings) >= 4 else sorted_swings
-    
-    # Label each swing with HH/HL/LH/LL
-    result = []
-    prev_high = None
-    prev_low = None
-    
-    # Get swings before our selection window for comparison
-    all_highs = [s for s in sorted_swings if s.kind == "high"]
-    all_lows = [s for s in sorted_swings if s.kind == "low"]
-    
-    if last_4:
-        first_idx = last_4[0].index
-        for h in reversed(all_highs):
-            if h.index < first_idx:
-                prev_high = h.price
-                break
-        for l in reversed(all_lows):
-            if l.index < first_idx:
-                prev_low = l.price
-                break
-    
-    for swing in last_4:
-        label = ""
-        if swing.kind == "high":
-            if prev_high is None:
-                label = "H"
-            elif swing.price > prev_high:
-                label = "HH"
-            else:
-                label = "LH"
-            prev_high = swing.price
-        elif swing.kind == "low":
-            if prev_low is None:
-                label = "L"
-            elif swing.price > prev_low:
-                label = "HL"
-            else:
-                label = "LL"
-            prev_low = swing.price
-        
-        result.append({
-            "index": swing.index,
-            "timestamp": swing.timestamp,
-            "kind": swing.kind,
-            "price": swing.price,
-            "degree": getattr(swing, 'degree', 'internal'),
-            "label": label
-        })
-    
-    # Determine current direction from labels
-    labels = [s["label"] for s in result]
-    if "HH" in labels and "HL" in labels:
-        direction = "bullish"
-    elif "LH" in labels and "LL" in labels:
-        direction = "bearish"
-    elif "HH" in labels or "HL" in labels:
-        direction = "bullish"
-    elif "LH" in labels or "LL" in labels:
-        direction = "bearish"
-    else:
-        direction = "neutral"
-    
-    return {
-        "swings": result,
-        "direction": direction,
-        "total_swings": len(swings)
+        "swings": [
+            {
+                "index": swing.index,
+                "timestamp": swing.timestamp,
+                "kind": swing.kind,
+                "price": swing.price,
+                "degree": swing.degree,
+                "label": swing.label,
+            }
+            for swing in analysis.pattern_swings
+        ],
+        "direction": analysis.direction,
+        "source": analysis.source,
+        "source_timeframe": analysis.source_timeframe,
+        "using_external": analysis.swing_degree == "external",
+        "fallback_used": analysis.fallback_used,
+        "quality": analysis.quality,
+        "total_swings": analysis.total_swings_analyzed,
     }
 
 @router.get("/api/core/analyze")
 async def analyze_core(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
     timeframe: str = Query("1h", description="Chart timeframe"),
-    periods: int = Query(300, description="Number of candles"),
+    periods: int = Query(300, ge=50, le=2000, description="Number of candles"),
 ):
     """
     [DEBUG ONLY] Raw core pipeline output.
@@ -278,15 +574,10 @@ async def analyze_core(
     Returns raw swings, breaks, legs, etc. in neutral terminology.
     """
     try:
-        candles = await fetch_and_convert(symbol, timeframe, periods)
-        
-        if not candles:
-            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
-        
-        # Fetch HTF swings for external classification
-        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
-        
-        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
+        bundle = await _get_core_snapshot(symbol, timeframe, periods)
+        candles = bundle["candles"]
+        htf_swings = bundle["htf_swings"]
+        snapshot = bundle["snapshot"]
         
         # Add HTF info to meta
         htf = get_htf_for_timeframe(timeframe)
@@ -304,10 +595,15 @@ async def analyze_core(
             }
         }
         
-    except Exception as e:
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Raw Core analysis failed")
         raise HTTPException(
             status_code=500,
-            detail=f"Error analyzing market structure: {str(e)}"
+            detail="Core market-structure analysis failed"
         )
 
 
@@ -315,8 +611,8 @@ async def analyze_core(
 async def core_analysis(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
     timeframe: str = Query("1h", description="Chart timeframe"),
-    viewport_candles: int = Query(None, description="Visible candles on chart (analysis uses 2x this)"),
-    periods: int = Query(None, description="Override: exact candle count (ignores viewport_candles)"),
+    viewport_candles: int = Query(None, ge=25, le=1000, description="Visible candles on chart (analysis uses 2x this)"),
+    periods: int = Query(None, ge=50, le=2000, description="Override: exact candle count (ignores viewport_candles)"),
 ):
     """
     [MAIN ENDPOINT] Core 8-Section Market Analysis.
@@ -346,28 +642,41 @@ async def core_analysis(
             # Default fallback
             actual_periods = 300
         
-        candles = await fetch_and_convert(symbol, timeframe, actual_periods)
-        
-        if not candles:
-            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
-        
-        # Fetch HTF swings for external classification
-        htf_swings = await fetch_htf_swings(symbol, timeframe, actual_periods)
-        
-        # Run core pipeline with HTF swings
-        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
-        
-        # Run core 8-section analysis
-        analysis = analyze_market(snapshot)
-        
-        # Run comprehensive liquidity analysis (lazy import to avoid circular deps)
-        from backend.chart.engines.core.detectors.liquidity_detector import analyze_liquidity
-        liquidity = analyze_liquidity(
-            swings=snapshot.swings,
-            candles=candles,
-            structure_breaks=snapshot.structure_breaks,
-            protected_levels=snapshot.protected_levels,
-            timeframe=timeframe
+        bundle = await _get_core_snapshot(symbol, timeframe, actual_periods)
+        candles = bundle["candles"]
+        snapshot = bundle["snapshot"]
+        analysis = snapshot.analysis
+
+        # Compatibility projection of already-detected liquidity facts. No
+        # detector or analyzer is rerun at the API boundary.
+        buy_side_pools = [pool for pool in snapshot.liquidity_pools if pool.side == "buy_side"]
+        sell_side_pools = [pool for pool in snapshot.liquidity_pools if pool.side == "sell_side"]
+        intact_pools = [pool for pool in snapshot.liquidity_pools if not pool.swept]
+        swept_pools = [pool for pool in snapshot.liquidity_pools if pool.swept]
+        if snapshot.regime and snapshot.regime.bias == "bullish":
+            targets = [pool for pool in intact_pools if pool.side == "buy_side" and pool.price > snapshot.current_price]
+            next_target = min(targets, key=lambda pool: pool.price, default=None)
+            trend_side = "buy_side"
+        elif snapshot.regime and snapshot.regime.bias == "bearish":
+            targets = [pool for pool in intact_pools if pool.side == "sell_side" and pool.price < snapshot.current_price]
+            next_target = max(targets, key=lambda pool: pool.price, default=None)
+            trend_side = "sell_side"
+        else:
+            next_target = min(
+                intact_pools,
+                key=lambda pool: abs(pool.price - snapshot.current_price),
+                default=None,
+            )
+            trend_side = ""
+        liquidity = SimpleNamespace(
+            buy_side_pools=buy_side_pools,
+            sell_side_pools=sell_side_pools,
+            intact_pools=intact_pools,
+            swept_pools=swept_pools,
+            total_intact=len(intact_pools),
+            total_swept=len(swept_pools),
+            next_target=next_target,
+            trend_liquidity_side=trend_side,
         )
         
         # Build response
@@ -376,11 +685,14 @@ async def core_analysis(
             "symbol": symbol,
             "timeframe": timeframe,
             "current_price": snapshot.current_price,
+            "regime": snapshot.regime.to_dict() if snapshot.regime else None,
             
             # 8-Section Analysis (using flat MarketAnalysis attributes)
             "section_1_context": {
                 "htf_direction": analysis.htf_direction or "neutral",
                 "htf_direction_detail": analysis.htf_direction_detail or "",
+                "direction_source": analysis.direction_source or "unavailable",
+                "direction_source_timeframe": analysis.direction_source_timeframe or timeframe,
                 "external_range": analysis.external_range or f"{analysis.external_low:,.2f} to {analysis.external_high:,.2f}",
                 "htf_leg": analysis.htf_leg or "developing",
             },
@@ -446,11 +758,11 @@ async def core_analysis(
                 "fair_value_gaps": len(snapshot.fair_value_gaps),
             },
             
-            # Direction Analysis - separated into HTF (structural) and Current (recent)
-            # HTF uses EXTERNAL swings only (structural boundaries)
-            "htf_direction_swings": _get_htf_direction_swings(snapshot.swings),
-            # Current uses last 4 swings (what price is doing now)
-            "current_direction_swings": _get_current_direction_swings(snapshot.swings),
+            # Compatibility keys all serialize the exact pattern selected by
+            # the canonical direction detector; the API does not reinterpret.
+            "direction_swings": _get_authoritative_direction_swings(snapshot),
+            "htf_direction_swings": _get_authoritative_direction_swings(snapshot),
+            "current_direction_swings": _get_authoritative_direction_swings(snapshot),
             
             # Full liquidity pools for debugging (filtered by price position)
             "liquidity_pools_detail": {
@@ -491,12 +803,15 @@ async def core_analysis(
             }
         }
         
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Detailed Core analysis failed")
         raise HTTPException(
             status_code=500,
-            detail=f"Error in core analysis: {str(e)}"
+            detail="Core analysis failed"
         )
 
 
@@ -504,149 +819,30 @@ async def core_analysis(
 async def core_summary(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
     timeframe: str = Query("1h", description="Chart timeframe"),
-    periods: int = Query(300, description="Number of candles"),
+    periods: int = Query(300, ge=50, le=2000, description="Number of candles"),
 ):
-    """
-    Compact Core Summary for UI Panel.
-    
-    Returns essential data in a simple format for the analysis panel.
-    Includes S/R zones, swing structure, and PA-specific data.
-    """
+    """Versioned Core view model consumed by both analysis panels."""
     try:
-        candles = await fetch_and_convert(symbol, timeframe, periods)
-        
-        if not candles:
-            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
-        
-        # Fetch HTF swings for external classification
-        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
-        
-        # Run core pipeline with HTF swings
-        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
-        
-        # Run analysis
-        analysis = analyze_market(snapshot)
-        
-        # Get liquidity data (lazy import)
-        from backend.chart.engines.core.detectors.liquidity_detector import analyze_liquidity
-        liquidity = analyze_liquidity(
-            swings=snapshot.swings,
-            candles=candles,
-            structure_breaks=snapshot.structure_breaks,
-            protected_levels=snapshot.protected_levels,
-            timeframe=timeframe
+        bundle = await _get_core_snapshot(symbol, timeframe, periods)
+        snapshot = bundle["snapshot"]
+
+        mtf = await _build_mtf_confluence(
+            symbol,
+            timeframe,
+            min(periods, 150),
+            base_snapshot=snapshot,
         )
-        
-        # Find protected levels (filter by current price position)
-        protected_high = None
-        protected_low = None
-        for level in snapshot.protected_levels:
-            if not level.broken:
-                if level.kind == "high" and level.price > snapshot.current_price:
-                    if protected_high is None or level.price < protected_high:
-                        protected_high = level.price  # Nearest above
-                elif level.kind == "low" and level.price < snapshot.current_price:
-                    if protected_low is None or level.price > protected_low:
-                        protected_low = level.price  # Nearest below
-        
-        # Build swing structure (HH/HL/LH/LL)
-        recent_swings = sorted(snapshot.swings, key=lambda s: s.index)[-6:]
-        swing_structure = []
-        for s in recent_swings:
-            swing_type = "H" if s.kind == "high" else "L"
-            swing_structure.append({
-                "type": swing_type,
-                "price": s.price,
-                "degree": s.degree
-            })
-        
-        # S/R Zones
-        sr_data = None
-        if snapshot.sr_analysis:
-            sr_data = {
-                "support": [
-                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count, "timestamp": z.timestamp, "break_count": z.break_count}
-                    for z in snapshot.sr_analysis.support_zones[:5] if not z.invalidated
-                ],
-                "resistance": [
-                    {"high": z.high, "low": z.low, "midpoint": z.midpoint, "strength": z.strength, "touches": z.touch_count, "timestamp": z.timestamp, "break_count": z.break_count}
-                    for z in snapshot.sr_analysis.resistance_zones[:5] if not z.invalidated
-                ],
-                "nearest_support": snapshot.sr_analysis.nearest_support.midpoint if snapshot.sr_analysis.nearest_support else None,
-                "nearest_resistance": snapshot.sr_analysis.nearest_resistance.midpoint if snapshot.sr_analysis.nearest_resistance else None
-            }
-        
-        # Range position
-        range_pos = None
-        if snapshot.range_position:
-            # position_ratio is 0-1, convert to percentage
-            pct = snapshot.range_position.position_ratio * 100
-            range_pos = {
-                "zone": snapshot.range_position.zone,
-                "percentage": pct,
-                "description": f"{snapshot.range_position.zone} zone ({pct:.1f}%)"
-            }
-        
-        # FVGs (unfilled only)
-        fvgs = [
-            {
-                "direction": f.direction,
-                "high": f.high,
-                "low": f.low,
-                "midpoint": f.midpoint,
-                "strength": f.strength,
-                "filled": f.filled
-            }
-            for f in snapshot.fair_value_gaps if not f.filled
-        ][:5]
-        
-        # Build compact response
-        return {
-            "success": True,
-            "current_price": snapshot.current_price,
-            "structure": {
-                "direction": analysis.htf_direction or "neutral",
-                "state": "ranging" if "rang" in (analysis.htf_direction_detail or "").lower() else "trending",
-                "bias": snapshot.bias
-            },
-            "levels": {
-                "high": protected_high or (snapshot.external_high.price if snapshot.external_high else 0),
-                "low": protected_low or (snapshot.external_low.price if snapshot.external_low else 0)
-            },
-            "liquidity": {
-                "above": [p.price for p in sorted([p for p in liquidity.buy_side_pools if p.price > snapshot.current_price], key=lambda x: x.price)[:5]],
-                "below": [p.price for p in sorted([p for p in liquidity.sell_side_pools if p.price < snapshot.current_price], key=lambda x: -x.price)[:5]]
-            },
-            "invalidation": {
-                "price": analysis.invalidation_price or protected_low or 0,
-                "signal": analysis.structural_shift_signal or "Break of structure"
-            },
-            # Structure events (BOS/CHoCH)
-            "structure_events": {
-                "bos_count": len(snapshot.structure_breaks),
-                "choch_count": len(snapshot.character_changes),
-                "total_swings": len(snapshot.swings),
-                "moves": len(snapshot.moves) if hasattr(snapshot, 'moves') and snapshot.moves else 0
-            },
-            # PA-specific data
-            "swing_structure": swing_structure,
-            "sr_zones": sr_data,
-            "range_position": range_pos,
-            "fvgs": fvgs,
-            "events": [
-                {
-                    "type": analysis.recent_event_type or "none",
-                    "description": analysis.recent_event or "No recent events"
-                }
-            ]
-        }
-        
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
+        return _build_core_view_model(snapshot, mtf)
+
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Core summary failed")
         raise HTTPException(
             status_code=500,
-            detail=f"Error in core summary: {str(e)}"
+            detail="Core summary is unavailable"
         )
 
 
@@ -654,7 +850,7 @@ async def core_summary(
 async def core_render(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
     timeframe: str = Query("1h", description="Chart timeframe"),
-    periods: int = Query(300, description="Number of candles"),
+    periods: int = Query(300, ge=50, le=2000, description="Number of candles"),
     zone_index: int = Query(0, description="Zone index to display (0 = most recent, -1 = live zone)"),
     show_all_zones: bool = Query(False, description="Show all zones instead of filtering"),
 ):
@@ -672,25 +868,14 @@ async def core_render(
         show_all_zones: If True, show all zones without filtering
     """
     try:
-        candles = await fetch_and_convert(symbol, timeframe, periods)
-        
-        if not candles:
-            raise HTTPException(status_code=404, detail=f"No data found for {symbol}")
-        
-        # Fetch HTF swings for external classification
-        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
-        
-        # Run core pipeline
-        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
+        bundle = await _get_core_snapshot(symbol, timeframe, periods)
+        candles = bundle["candles"]
+        snapshot = bundle["snapshot"]
         
         # Create render orchestrator and set zones
         orchestrator = RenderOrchestrator()
         
         # Debug: Check drawing zones from snapshot
-        print(f"[RenderAPI] snapshot.drawing_zones count: {len(snapshot.drawing_zones) if snapshot.drawing_zones else 0}")
-        if snapshot.drawing_zones:
-            print(f"[RenderAPI] First zone: {snapshot.drawing_zones[0]}")
-        
         # Use the zones from the snapshot
         if snapshot.drawing_zones:
             from backend.chart.rendering import DrawingZone, ZoneDirection
@@ -755,7 +940,6 @@ async def core_render(
             
             # Set the live zone as active (temporarily add it)
             orchestrator.set_live_zone(live_zone)
-            print(f"[RenderAPI] Live zone: index {prev_zone.end_index} → {last_candle_index} ({live_zone.candle_count} candles)")
         elif is_live_zone:
             # No completed zones, show all data
             orchestrator.show_all_zones = True
@@ -794,7 +978,6 @@ async def core_render(
             "is_live": is_live_zone,
         }
         filtered_data["zone_info"] = zone_info
-        print(f"[RenderAPI] zone_nav: {filtered_data['zone_nav']}")
         
         # Add zone summary for UI
         filtered_data["zone_summary"] = orchestrator.get_zone_summary()
@@ -809,12 +992,15 @@ async def core_render(
             }
         }
         
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Core render projection failed")
         raise HTTPException(
             status_code=500,
-            detail=f"Error in core render: {str(e)}"
+            detail="Core rendering data is unavailable"
         )
 
 
@@ -822,7 +1008,7 @@ async def core_render(
 async def get_zone_visibility(
     symbol: str = Query("BTCUSDT", description="Trading pair"),
     timeframe: str = Query("1h", description="Timeframe"),
-    periods: int = Query(200, description="Number of candles"),
+    periods: int = Query(200, ge=50, le=2000, description="Number of candles"),
 ) -> Dict[str, Any]:
     """Get dynamic zone visibility based on current price position.
     
@@ -837,16 +1023,9 @@ async def get_zone_visibility(
             get_zone_visibility_summary,
         )
         
-        # Fetch candles
-        candles = await fetch_and_convert(symbol, timeframe, periods)
-        if not candles:
-            raise HTTPException(status_code=404, detail="No data available")
-        
-        # Fetch HTF swings for external classification (required for drawing zones)
-        htf_swings = await fetch_htf_swings(symbol, timeframe, periods)
-        
-        # Run pipeline to get drawing zones (with HTF swings for external classification)
-        snapshot = run_pipeline(candles, symbol, timeframe, htf_swings)
+        bundle = await _get_core_snapshot(symbol, timeframe, periods)
+        candles = bundle["candles"]
+        snapshot = bundle["snapshot"]
         
         # Get current price
         current_price = candles[-1].close if candles else 0
@@ -863,12 +1042,15 @@ async def get_zone_visibility(
             "visibility": visibility_summary,
         }
         
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Core MTF confluence failed")
         raise HTTPException(
             status_code=500,
-            detail=f"Error calculating zone visibility: {str(e)}"
+            detail="Zone visibility is unavailable"
         )
 
 
@@ -876,129 +1058,23 @@ async def get_zone_visibility(
 async def mtf_confluence(
     symbol: str = Query("BTCUSDT", description="Trading symbol"),
     base_timeframe: str = Query("1h", description="Current chart timeframe"),
-    periods: int = Query(100, description="Number of candles per timeframe"),
+    periods: int = Query(100, ge=50, le=500, description="Number of candles per timeframe"),
 ):
-    """
-    Multi-Timeframe Confluence Analysis.
-    
-    Returns direction/bias from multiple timeframes to show alignment.
-    This helps traders see if higher and lower timeframes agree.
-    
-    Default timeframes analyzed: 5m, 15m, 1h, 4h, 1d
-    
-    Note: This is informational data - not a trading signal.
-    """
+    """Return objective multi-timeframe alignment, or 503 if none is available."""
     try:
-        # Define timeframes to analyze based on asset class
-        is_crypto = symbol.endswith("USDT") or symbol.endswith("USD")
-        is_forex = symbol in ["EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD"]
-        
-        if is_crypto:
-            timeframes = ["5m", "15m", "1h", "4h", "1d"]
-        elif is_forex:
-            timeframes = ["15m", "1h", "4h", "1d", "1w"]
-        else:
-            timeframes = ["5m", "15m", "1h", "4h", "1d"]
-        
-        results = []
-        
-        for tf in timeframes:
-            try:
-                candles = await fetch_and_convert(symbol, tf, periods)
-                
-                if not candles or len(candles) < 10:
-                    results.append({
-                        "timeframe": tf,
-                        "direction": "unknown",
-                        "state": "insufficient_data",
-                        "is_current": tf == base_timeframe
-                    })
-                    continue
-                
-                # Fetch HTF swings for this timeframe
-                htf_swings = await fetch_htf_swings(symbol, tf, periods)
-                
-                # Run analysis
-                snapshot = run_pipeline(candles, tf, tf, htf_swings)
-                analysis = analyze_market(snapshot)
-                
-                # Get direction
-                direction = analysis.htf_direction or "neutral"
-                
-                # Normalize direction
-                if direction.lower() in ["bullish", "uptrend", "up"]:
-                    normalized = "bullish"
-                elif direction.lower() in ["bearish", "downtrend", "down"]:
-                    normalized = "bearish"
-                else:
-                    normalized = "neutral"
-                
-                # Get state (trending/ranging)
-                state = "trending"
-                if analysis.htf_direction_detail:
-                    if "rang" in analysis.htf_direction_detail.lower():
-                        state = "ranging"
-                    elif "consolidat" in analysis.htf_direction_detail.lower():
-                        state = "consolidating"
-                
-                results.append({
-                    "timeframe": tf,
-                    "direction": normalized,
-                    "state": state,
-                    "is_current": tf == base_timeframe,
-                    "bias": snapshot.bias
-                })
-                
-            except Exception as tf_error:
-                # Individual timeframe error - continue with others
-                print(f"[MTF] Error fetching {tf}: {str(tf_error)}")
-                results.append({
-                    "timeframe": tf,
-                    "direction": "error",
-                    "state": "error",
-                    "is_current": tf == base_timeframe
-                })
-        
-        # Calculate confluence
-        bullish_count = sum(1 for r in results if r["direction"] == "bullish")
-        bearish_count = sum(1 for r in results if r["direction"] == "bearish")
-        neutral_count = sum(1 for r in results if r["direction"] == "neutral")
-        total = len([r for r in results if r["direction"] not in ["unknown", "error"]])
-        
-        # Determine overall confluence
-        if total == 0:
-            confluence = "unknown"
-            confluence_strength = 0
-        elif bullish_count > bearish_count and bullish_count >= total * 0.6:
-            confluence = "bullish"
-            confluence_strength = bullish_count / total
-        elif bearish_count > bullish_count and bearish_count >= total * 0.6:
-            confluence = "bearish"
-            confluence_strength = bearish_count / total
-        else:
-            confluence = "mixed"
-            confluence_strength = max(bullish_count, bearish_count) / total if total > 0 else 0
-        
-        return {
-            "success": True,
-            "symbol": symbol,
-            "base_timeframe": base_timeframe,
-            "timeframes": results,
-            "confluence": {
-                "direction": confluence,
-                "strength": round(confluence_strength * 100),
-                "bullish_count": bullish_count,
-                "bearish_count": bearish_count,
-                "neutral_count": neutral_count,
-                "total_analyzed": total
-            },
-            "note": "Higher TF alignment generally indicates stronger bias - not a signal"
-        }
-        
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
+        result = await _build_mtf_confluence(symbol, base_timeframe, periods)
+        if not result["success"]:
+            raise HTTPException(
+                status_code=503,
+                detail="Multi-timeframe analysis is currently unavailable",
+            )
+        return result
+
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Core zone visibility failed")
         raise HTTPException(
             status_code=500,
-            detail=f"Error in MTF confluence analysis: {str(e)}"
+            detail="Multi-timeframe analysis failed"
         )

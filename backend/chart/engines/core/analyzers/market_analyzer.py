@@ -34,16 +34,16 @@ class MarketAnalyzer:
         s4 = self._analyze_levels(snapshot)
         
         # Section 5: Momentum & Volatility
-        s5 = self._analyze_momentum(snapshot)
+        s5 = self._analyze_momentum(snapshot, s2)
         
         # Section 6: Probabilistic Direction
         s6 = self._analyze_direction(snapshot)
         
         # Section 7: Invalidation Logic
-        s7 = self._analyze_invalidation(snapshot)
+        s7 = self._analyze_invalidation(snapshot, s6)
         
         # Section 8: Projection
-        s8 = self._analyze_projection(snapshot)
+        s8 = self._analyze_projection(snapshot, s4, s6)
         
         # Overall
         state, clarity = self._analyze_overall(snapshot)
@@ -53,6 +53,8 @@ class MarketAnalyzer:
             # Section 1
             htf_direction=s1["direction"],
             htf_direction_detail=s1["direction_detail"],
+            direction_source=s1["direction_source"],
+            direction_source_timeframe=s1["source_timeframe"],
             external_high=s1["ext_high"],
             external_low=s1["ext_low"],
             external_range=s1["ext_range"],
@@ -108,20 +110,27 @@ class MarketAnalyzer:
     # SECTION 1: MARKET CONTEXT — "Where am I?"
     # =========================================================================
     def _analyze_context(self, snapshot) -> dict:
-        """Where am I in the higher timeframe?
+        """Where am I in the selected structural timeframe?
         
         READS FROM SCHEMAS (no computation):
-        - snapshot.direction_analysis: HTF direction from alternating swings
+        - snapshot.direction_analysis: direction and provenance from alternating swings
         - snapshot.range_position: Premium/discount/equilibrium zone
         """
-        # Get direction from schema (computed by direction_detector)
+        regime = snapshot.regime
+
+        # Direction is owned by the canonical regime. DirectionAnalysis remains
+        # the supporting swing evidence and provenance.
         dir_analysis = getattr(snapshot, 'direction_analysis', None)
-        if dir_analysis:
-            direction = dir_analysis.direction
+        if regime and dir_analysis:
+            direction = regime.direction
             direction_detail = dir_analysis.direction_detail
+            direction_source = regime.direction_source
+            source_timeframe = regime.source_timeframe
         else:
             direction = "neutral"
-            direction_detail = "Consolidating"
+            direction_detail = "Direction unavailable"
+            direction_source = "unavailable"
+            source_timeframe = snapshot.timeframe
         
         # Get range from schema (computed by range_detector)
         range_pos = getattr(snapshot, 'range_position', None)
@@ -147,6 +156,8 @@ class MarketAnalyzer:
         
         return {
             "direction": direction, "direction_detail": direction_detail,
+            "direction_source": direction_source,
+            "source_timeframe": source_timeframe,
             "ext_high": high_price, "ext_low": low_price, "ext_range": ext_range,
             "leg": leg, "leg_detail": leg_detail
         }
@@ -159,8 +170,19 @@ class MarketAnalyzer:
         breaks = snapshot.structure_breaks
         levels = getattr(snapshot, 'protected_levels', [])
         
-        # Local structure from recent breaks
-        if len(breaks) >= 3:
+        # Local structure is a presentation of the canonical short-term bias.
+        if snapshot.regime and snapshot.regime.bias in {"bullish", "bearish"}:
+            local = snapshot.regime.bias
+            if len(breaks) >= 3:
+                recent = breaks[-3:]
+                aligned = sum(
+                    1 for event in recent
+                    if ("bullish" if event.direction == "up" else "bearish") == local
+                )
+                local_detail = f"Canonical {local} bias; {aligned}/3 recent BOS aligned"
+            else:
+                local_detail = f"Canonical {local} bias from available structure"
+        elif len(breaks) >= 3:
             recent = breaks[-3:]
             bullish = sum(1 for b in recent if b.direction == "up")
             bearish = sum(1 for b in recent if b.direction == "down")
@@ -185,10 +207,14 @@ class MarketAnalyzer:
         invalid = [l for l in levels if getattr(l, 'broken', False)]
         invalid_str = "; ".join([f"{l.kind.title()} at {l.price:,.2f}" for l in invalid[:4]])
         
-        # Most recent event
-        if breaks:
-            last = breaks[-1]
-            recent_type = last.type if hasattr(last, 'type') else "BOS"
+        # Most recent event across both continuation and reversal structure.
+        structural_events = sorted(
+            [*breaks, *getattr(snapshot, 'character_changes', [])],
+            key=lambda event: event.break_timestamp,
+        )
+        if structural_events:
+            last = structural_events[-1]
+            recent_type = last.type if hasattr(last, 'type') else "Structure"
             recent = f"{last.direction.title()} {recent_type} at {last.break_price:,.2f}"
         else:
             recent = "No recent structural events"
@@ -221,7 +247,9 @@ class MarketAnalyzer:
         # Recently taken
         if sweeps:
             last_sweep = sweeps[-1]
-            taken = f"{last_sweep.direction.title()} sweep at {last_sweep.sweep_price:,.2f}"
+            sweep_signal = "Bullish" if last_sweep.is_bullish_sweep else "Bearish"
+            swept_side = "sell-side" if last_sweep.is_bullish_sweep else "buy-side"
+            taken = f"{sweep_signal} {swept_side} sweep at {last_sweep.sweep_price:,.2f}"
         else:
             taken = "No recent sweeps"
         
@@ -278,10 +306,10 @@ class MarketAnalyzer:
     # =========================================================================
     # SECTION 5: MOMENTUM & VOLATILITY — "How strong is the move?"
     # =========================================================================
-    def _analyze_momentum(self, snapshot) -> dict:
+    def _analyze_momentum(self, snapshot, structure: dict = None) -> dict:
         """Momentum and volatility assessment."""
         legs = getattr(snapshot, 'legs', [])
-        volatility = getattr(snapshot, 'volatility_state', 'normal')
+        volatility = getattr(snapshot, 'volatility_state', None)
         
         # Impulse strength from leg analysis
         if legs:
@@ -338,11 +366,13 @@ class MarketAnalyzer:
             vol = "Increasing - expansion phase"
         elif volatility == "contracting":
             vol = "Decreasing - compression phase"
-        else:
+        elif volatility == "normal":
             vol = "Normal volatility"
+        else:
+            vol = "Not measured"
         
         # Momentum alignment with structure
-        s2 = self._analyze_structure(snapshot)
+        s2 = structure or self._analyze_structure(snapshot)
         if s2["local"] in ["bullish", "bearish"]:
             if legs:
                 last_dir = legs[-1].direction
@@ -368,43 +398,33 @@ class MarketAnalyzer:
     # =========================================================================
     def _analyze_direction(self, snapshot) -> dict:
         """Probabilistic directional bias (NOT trade entries)."""
-        s1 = self._analyze_context(snapshot)
-        s2 = self._analyze_structure(snapshot)
-        s3 = self._analyze_liquidity(snapshot)
-        
-        htf = s1["direction"]
-        local = s2["local"]
-        
-        # Count evidence
-        bullish_evidence = []
-        bearish_evidence = []
-        
-        if htf == "bullish":
-            bullish_evidence.append("HTF swing structure")
-        elif htf == "bearish":
-            bearish_evidence.append("HTF swing structure")
-        
-        if local == "bullish":
-            bullish_evidence.append("Local structure breaks")
-        elif local == "bearish":
-            bearish_evidence.append("Local structure breaks")
-        
-        # Determine bias
-        if len(bullish_evidence) > len(bearish_evidence):
+        regime = snapshot.regime
+        if not regime:
+            return {
+                "bias": "Neutral - no canonical regime",
+                "reasoning": "Canonical Core regime is unavailable",
+                "path": "Awaiting structural evidence",
+                "confidence": "Low",
+            }
+
+        if regime.bias == "bullish":
             bias = "Upward pressure"
-            reasoning = f"Based on: {', '.join(bullish_evidence)}"
+            reasoning = "; ".join(regime.reasons)
             path = "Higher prices - following structure"
-            confidence = "Moderate" if len(bullish_evidence) >= 2 else "Low"
-        elif len(bearish_evidence) > len(bullish_evidence):
+        elif regime.bias == "bearish":
             bias = "Downward pressure"
-            reasoning = f"Based on: {', '.join(bearish_evidence)}"
+            reasoning = "; ".join(regime.reasons)
             path = "Lower prices - following structure"
-            confidence = "Moderate" if len(bearish_evidence) >= 2 else "Low"
         else:
             bias = "Neutral - no clear pressure"
-            reasoning = "Mixed or insufficient evidence"
+            reasoning = "; ".join(regime.reasons) or "Mixed or insufficient evidence"
             path = "Consolidation likely"
-            confidence = "Low"
+
+        confidence = (
+            "High" if regime.confidence >= 0.7
+            else "Moderate" if regime.confidence >= 0.4
+            else "Low"
+        )
         
         return {
             "bias": bias, "reasoning": reasoning,
@@ -414,9 +434,9 @@ class MarketAnalyzer:
     # =========================================================================
     # SECTION 7: INVALIDATION LOGIC — "What would prove this wrong?"
     # =========================================================================
-    def _analyze_invalidation(self, snapshot) -> dict:
+    def _analyze_invalidation(self, snapshot, direction: dict = None) -> dict:
         """What would invalidate the current context?"""
-        s6 = self._analyze_direction(snapshot)
+        s6 = direction or self._analyze_direction(snapshot)
         levels = getattr(snapshot, 'protected_levels', [])
         active = [l for l in levels if not getattr(l, 'broken', False)]
         current = snapshot.current_price
@@ -455,10 +475,10 @@ class MarketAnalyzer:
     # =========================================================================
     # SECTION 8: PROJECTION — "What information could we learn next?"
     # =========================================================================
-    def _analyze_projection(self, snapshot) -> dict:
+    def _analyze_projection(self, snapshot, levels: dict = None, direction: dict = None) -> dict:
         """What information could price movement provide?"""
-        s4 = self._analyze_levels(snapshot)
-        s6 = self._analyze_direction(snapshot)
+        s4 = levels or self._analyze_levels(snapshot)
+        s6 = direction or self._analyze_direction(snapshot)
         current = snapshot.current_price
         
         # If price reaches zone
@@ -494,21 +514,9 @@ class MarketAnalyzer:
     # OVERALL
     # =========================================================================
     def _analyze_overall(self, snapshot) -> tuple:
-        """Market state and clarity."""
+        """Expose canonical state and measure fact completeness."""
         breaks = snapshot.structure_breaks
-        char_changes = getattr(snapshot, 'character_changes', [])
-        
-        # State
-        if char_changes:
-            state = "REVERSAL"
-        elif getattr(snapshot, 'in_range', False):
-            state = "RANGING"
-        elif breaks:
-            bullish = sum(1 for b in breaks[-5:] if b.direction == "up")
-            bearish = sum(1 for b in breaks[-5:] if b.direction == "down")
-            state = "TRENDING" if abs(bullish - bearish) > 1 else "TRANSITIONAL"
-        else:
-            state = "UNKNOWN"
+        state = snapshot.regime.state.upper() if snapshot.regime else "UNKNOWN"
         
         # Clarity
         score = 100
@@ -524,7 +532,8 @@ class MarketAnalyzer:
     
     def _build_summary(self, s1: dict, s6: dict, state: str) -> str:
         """Build one-line summary."""
-        return f"{s6['bias']}. HTF: {s1['direction']}. State: {state}. {s6['path']}."
+        source = s1["source_timeframe"] or "current timeframe"
+        return f"{s6['bias']}. Direction ({source}): {s1['direction']}. State: {state}. {s6['path']}."
 
 
 def analyze_market(snapshot: 'MarketSnapshot') -> MarketAnalysis:

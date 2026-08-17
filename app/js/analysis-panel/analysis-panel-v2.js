@@ -9,39 +9,14 @@ const AnalysisPanelV2 = {
     // State
     _currentTab: 'context',
     _lastData: null,
-    _sessionUpdateInterval: null,
-
-    // Trading sessions (UTC times)
-    _sessions: {
-        asia: { name: 'Asia', alias: 'Tokyo', start: 0, end: 9 },
-        london: { name: 'London', alias: 'Europe', start: 7, end: 16 },
-        new_york: { name: 'New York', alias: 'US', start: 12, end: 21 }
-    },
-
-    // Killzones (high activity periods)
-    _killzones: {
-        asia: { start: 0, end: 3 },
-        london: { start: 7, end: 10 },
-        new_york: { start: 12, end: 15 }
-    },
 
     /**
      * Initialize the panel
      */
     init() {
         this._bindTabEvents();
-        this._initSessionContext();
+        this.setLoading();
         console.log('📊 AnalysisPanelV2 initialized');
-    },
-
-    /**
-     * Initialize session context updates
-     */
-    _initSessionContext() {
-        // Update immediately
-        this._updateSessionContext();
-        // Update every minute
-        this._sessionUpdateInterval = setInterval(() => this._updateSessionContext(), 60000);
     },
 
     /**
@@ -81,8 +56,20 @@ const AnalysisPanelV2 = {
      * Update panel with new data
      */
     update(data) {
-        if (!data) return;
+        if (
+            !data ||
+            data.schema_version !== '1.0' ||
+            data.engine !== 'core' ||
+            data.source !== 'market_snapshot' ||
+            data.status !== 'ready'
+        ) {
+            this.setError('Core response is unavailable or incompatible.');
+            return;
+        }
         this._lastData = data;
+
+        const updated = this._formatTimeAgo(data.generated_at);
+        this._setDataStatus('ready', `Updated ${updated || 'now'} · ${data.symbol} ${data.timeframe}`);
 
         this._updateGauge(data);
         this._updateThesis(data);
@@ -96,199 +83,104 @@ const AnalysisPanelV2 = {
         console.log('📊 AnalysisPanelV2 updated');
     },
 
-    /**
-     * Update session context in header
-     */
-    _updateSessionContext() {
-        const now = new Date();
-        const utcHour = now.getUTCHours();
-        const utcMinutes = now.getUTCMinutes();
-        const currentTime = utcHour + (utcMinutes / 60);
-
-        // Get active sessions and killzones
-        const activeSessions = this._getActiveSessions(currentTime);
-        const activeKillzones = this._getActiveKillzones(currentTime);
-
-        // Update current session display
-        this._updateCurrentSessionDisplay(activeSessions, activeKillzones);
-
-        // Update timeline
-        this._updateSessionTimeline(currentTime, activeSessions);
-
-        // Update countdowns
-        this._updateSessionCountdowns(currentTime);
-
-        // Update note
-        this._updateSessionNote(activeSessions, activeKillzones);
+    setLoading(message = 'Loading Core analysis…') {
+        this._lastData = null;
+        this._setDataStatus('loading', message);
+        this._clearMarketData('Loading…');
     },
 
-    /**
-     * Get currently active sessions
-     */
-    _getActiveSessions(currentTime) {
-        const active = [];
-        for (const [key, session] of Object.entries(this._sessions)) {
-            if (currentTime >= session.start && currentTime < session.end) {
-                active.push({ key, ...session });
-            }
-        }
-        return active;
+    setError(message = 'Core analysis is unavailable.') {
+        this._lastData = null;
+        this._setDataStatus('error', message);
+        this._clearMarketData('Unavailable');
     },
 
-    /**
-     * Get currently active killzones
-     */
-    _getActiveKillzones(currentTime) {
-        const active = [];
-        for (const [key, kz] of Object.entries(this._killzones)) {
-            if (currentTime >= kz.start && currentTime < kz.end) {
-                active.push({ key, ...kz });
-            }
-        }
-        return active;
+    _setDataStatus(state, message) {
+        const status = document.getElementById('apDataStatus');
+        if (!status) return;
+        status.className = `ap-data-status ${state}`;
+        status.textContent = message;
     },
 
-    /**
-     * Update current session display
-     */
-    _updateCurrentSessionDisplay(activeSessions, activeKillzones) {
-        const nameEl = document.getElementById('apCurrentSessionName');
-        const statusEl = document.getElementById('apCurrentSessionStatus');
+    _clearMarketData(label) {
+        const textValues = {
+            apBiasValue: '—',
+            apBiasLabel: label,
+            apThesisText: label,
+            apDirection: '—',
+            apState: '—',
+            apZone: '—',
+            apMtfPercent: '—',
+            apProtectedHigh: '—',
+            apProtectedLow: '—',
+            apLiqAbove: '—',
+            apLiqBelow: '—',
+            apInvPrice: '—',
+            apBias: '—',
+            apBiasReason: '—',
+            apBullScenario: '—',
+            apBearScenario: '—',
+            apCurrentPrice: '—',
+            apFooterInv: '—',
+            qsBiasBadge: label.toUpperCase(),
+            qsState: '—',
+            qsZoneLabel: '—',
+            qsProtectedHigh: '—',
+            qsProtectedLow: '—',
+            qsLiqAbove: '—',
+            qsLiqBelow: '—',
+            qsInvalidation: '—',
+            qsCurrentPrice: '—',
+        };
 
-        if (!nameEl || !statusEl) return;
-
-        if (activeSessions.length === 0) {
-            nameEl.textContent = 'Off-Hours';
-            nameEl.className = 'ap-session-name inactive';
-            statusEl.textContent = 'Markets less active';
-            statusEl.className = 'ap-session-status';
-        } else if (activeSessions.length === 1) {
-            nameEl.textContent = `${activeSessions[0].name} Session`;
-            nameEl.className = `ap-session-name ${activeSessions[0].key}`;
-
-            if (activeKillzones.length > 0) {
-                statusEl.textContent = '🔥 Killzone Active';
-                statusEl.className = 'ap-session-status killzone';
-            } else {
-                statusEl.textContent = 'Active';
-                statusEl.className = 'ap-session-status active';
-            }
-        } else {
-            // Session overlap
-            const names = activeSessions.map(s => s.name).join(' / ');
-            nameEl.textContent = `${names} Overlap`;
-            nameEl.className = 'ap-session-name overlap';
-            statusEl.textContent = '⚡ High Activity Period';
-            statusEl.className = 'ap-session-status overlap';
-        }
-    },
-
-    /**
-     * Update session timeline
-     */
-    _updateSessionTimeline(currentTime, activeSessions) {
-        const timeline = document.querySelector('.ap-session-timeline');
-        const marker = document.getElementById('apTimelineMarker');
-
-        if (!timeline || !marker) return;
-
-        // Position marker based on current UTC time (0-24 hours)
-        const percentage = (currentTime / 24) * 100;
-        marker.style.left = `${percentage}%`;
-
-        // Highlight active sessions
-        const activeKeys = activeSessions.map(s => s.key);
-        timeline.querySelectorAll('.ap-timeline-session').forEach(el => {
-            const session = el.dataset.session;
-            el.classList.toggle('active', activeKeys.includes(session));
+        Object.entries(textValues).forEach(([id, value]) => {
+            const element = document.getElementById(id);
+            if (element) element.textContent = value;
         });
-    },
 
-    /**
-     * Update session countdowns
-     */
-    _updateSessionCountdowns(currentTime) {
-        const nextSessionEl = document.getElementById('apNextSessionValue');
-        const nextKillzoneEl = document.getElementById('apNextKillzoneValue');
+        const needle = document.getElementById('apNeedleGroup');
+        if (needle) needle.style.transform = 'rotate(0deg)';
+        const rangeIndicator = document.getElementById('apRangeIndicator');
+        if (rangeIndicator) rangeIndicator.style.left = '50%';
 
-        // Find next session
-        let nextSession = null;
-        let minSessionWait = 24;
+        ['apDirection', 'apZone', 'apBias'].forEach(id => {
+            const element = document.getElementById(id);
+            if (element) element.className = 'ap-badge neutral';
+        });
+        const gaugeValue = document.getElementById('apBiasValue');
+        const gaugeLabel = document.getElementById('apBiasLabel');
+        if (gaugeValue) gaugeValue.className = 'ap-bias-value neutral';
+        if (gaugeLabel) gaugeLabel.className = 'ap-bias-label neutral';
+        const quickBias = document.getElementById('qsBiasBadge');
+        const quickState = document.getElementById('qsState');
+        if (quickBias) quickBias.className = 'qs-badge neutral';
+        if (quickState) quickState.className = 'qs-state neutral';
 
-        for (const [key, session] of Object.entries(this._sessions)) {
-            let hoursUntil = session.start - currentTime;
-            if (hoursUntil <= 0) hoursUntil += 24;
+        document.querySelectorAll('.ap-mtf-dot').forEach(dot => {
+            dot.className = 'ap-mtf-dot unknown';
+        });
 
-            if (hoursUntil < minSessionWait) {
-                minSessionWait = hoursUntil;
-                nextSession = { key, ...session };
-            }
+        const events = document.getElementById('apEvents');
+        if (events) {
+            events.innerHTML = `<span class="ap-events-label">Recent:</span><span class="ap-event-chip neutral">${label}</span>`;
         }
+        ['apFVGs', 'apSupportZones', 'apResistanceZones'].forEach(id => {
+            const element = document.getElementById(id);
+            if (element) element.innerHTML = `<span class="ap-muted">${label}</span>`;
+        });
 
-        if (nextSessionEl && nextSession) {
-            nextSessionEl.textContent = `${nextSession.name} in ${this._formatHoursToTime(minSessionWait)}`;
-        }
-
-        // Find next killzone
-        let nextKillzone = null;
-        let minKzWait = 24;
-
-        for (const [key, kz] of Object.entries(this._killzones)) {
-            let hoursUntil = kz.start - currentTime;
-            if (hoursUntil <= 0) hoursUntil += 24;
-
-            if (hoursUntil < minKzWait) {
-                minKzWait = hoursUntil;
-                nextKillzone = { key, ...kz };
-            }
-        }
-
-        if (nextKillzoneEl && nextKillzone) {
-            const sessionName = this._sessions[nextKillzone.key]?.name || nextKillzone.key;
-            nextKillzoneEl.textContent = `${sessionName} in ${this._formatHoursToTime(minKzWait)}`;
-        }
-    },
-
-    /**
-     * Update session note
-     */
-    _updateSessionNote(activeSessions, activeKillzones) {
-        const noteEl = document.getElementById('apSessionNote');
-        if (!noteEl) return;
-
-        if (activeKillzones.length > 0) {
-            noteEl.textContent = '🔥 Killzone active - typically higher volume & volatility';
-        } else if (activeSessions.length >= 2) {
-            noteEl.textContent = '⚡ Session overlap - often increased market activity';
-        } else if (activeSessions.length === 0) {
-            noteEl.textContent = '😴 Off-hours - lower liquidity, wider spreads possible';
-        } else {
-            noteEl.textContent = '💡 Session overlaps often have higher volatility';
-        }
-    },
-
-    /**
-     * Format hours into human-readable time
-     */
-    _formatHoursToTime(hours) {
-        if (hours < 1) {
-            return `${Math.round(hours * 60)}m`;
-        } else if (hours < 24) {
-            const h = Math.floor(hours);
-            const m = Math.round((hours - h) * 60);
-            return m > 0 ? `${h}h ${m}m` : `${h}h`;
-        }
-        return '--';
+        this._setTickerAlerts([{ id: `status-${label}`, type: 'info', icon: '◈', text: label }]);
     },
 
     /**
      * Update the Quick Strip (bottom horizontal bar)
      */
     _updateQuickStrip(data) {
+        const overview = data.quick_overview || {};
         // === Bias Badge ===
         const biasBadge = document.getElementById('qsBiasBadge');
         if (biasBadge) {
-            const dir = data.structure?.direction || 'neutral';
+            const dir = overview.bias || 'neutral';
             const arrow = dir === 'bullish' ? '↑' : dir === 'bearish' ? '↓' : '→';
             biasBadge.className = `qs-badge ${dir}`;
             biasBadge.textContent = `${dir.toUpperCase()} ${arrow}`;
@@ -297,35 +189,35 @@ const AnalysisPanelV2 = {
         // === Structure State ===
         const stateEl = document.getElementById('qsState');
         if (stateEl) {
-            const state = data.structure?.state || 'trending';
+            const state = overview.state || 'neutral';
             stateEl.className = `qs-state ${state}`;
             stateEl.textContent = state.charAt(0).toUpperCase() + state.slice(1);
         }
 
         // === Price Zone ===
         const zoneLabel = document.getElementById('qsZoneLabel');
-        if (zoneLabel && data.range_position?.zone) {
-            const zone = data.range_position.zone;
+        if (zoneLabel && overview.zone) {
+            const zone = overview.zone;
             zoneLabel.textContent = zone.charAt(0).toUpperCase() + zone.slice(1);
             // Add color class based on zone
             zoneLabel.className = 'qs-value';
             if (zone === 'premium') zoneLabel.classList.add('bearish');
             else if (zone === 'discount') zoneLabel.classList.add('bullish');
         } else if (zoneLabel) {
-            zoneLabel.textContent = 'Equilibrium';
+            zoneLabel.textContent = '—';
             zoneLabel.className = 'qs-value';
         }
 
         // === Protected Levels ===
         const protectedHigh = document.getElementById('qsProtectedHigh');
         const protectedLow = document.getElementById('qsProtectedLow');
-        if (protectedHigh && data.levels?.high) {
-            protectedHigh.textContent = this._formatPrice(data.levels.high);
+        if (protectedHigh && overview.protected_high != null) {
+            protectedHigh.textContent = this._formatPrice(overview.protected_high);
         } else if (protectedHigh) {
             protectedHigh.textContent = '--';
         }
-        if (protectedLow && data.levels?.low) {
-            protectedLow.textContent = this._formatPrice(data.levels.low);
+        if (protectedLow && overview.protected_low != null) {
+            protectedLow.textContent = this._formatPrice(overview.protected_low);
         } else if (protectedLow) {
             protectedLow.textContent = '--';
         }
@@ -333,21 +225,21 @@ const AnalysisPanelV2 = {
         // === Liquidity Targets ===
         const liqAbove = document.getElementById('qsLiqAbove');
         const liqBelow = document.getElementById('qsLiqBelow');
-        if (liqAbove && data.liquidity?.above?.length > 0) {
-            liqAbove.textContent = this._formatPrice(data.liquidity.above[0]);
+        if (liqAbove && overview.liquidity_above != null) {
+            liqAbove.textContent = this._formatPrice(overview.liquidity_above);
         } else if (liqAbove) {
             liqAbove.textContent = '--';
         }
-        if (liqBelow && data.liquidity?.below?.length > 0) {
-            liqBelow.textContent = this._formatPrice(data.liquidity.below[0]);
+        if (liqBelow && overview.liquidity_below != null) {
+            liqBelow.textContent = this._formatPrice(overview.liquidity_below);
         } else if (liqBelow) {
             liqBelow.textContent = '--';
         }
 
         // === Invalidation Level ===
         const invalidation = document.getElementById('qsInvalidation');
-        if (invalidation && data.invalidation?.price) {
-            invalidation.textContent = this._formatPrice(data.invalidation.price);
+        if (invalidation && overview.invalidation != null) {
+            invalidation.textContent = this._formatPrice(overview.invalidation);
         } else if (invalidation) {
             invalidation.textContent = '--';
         }
@@ -357,8 +249,8 @@ const AnalysisPanelV2 = {
 
         // === Current Price ===
         const priceEl = document.getElementById('qsCurrentPrice');
-        if (priceEl && data.current_price) {
-            priceEl.textContent = this._formatPrice(data.current_price);
+        if (priceEl && overview.current_price != null) {
+            priceEl.textContent = this._formatPrice(overview.current_price);
         } else if (priceEl) {
             priceEl.textContent = '--';
         }
@@ -368,10 +260,26 @@ const AnalysisPanelV2 = {
      * Update alert ticker with scrolling alerts from /api/insights
      */
     _updateAlertTicker(data) {
-        // Initialize ticker if not already done
         if (!this._tickerInitialized) {
             this._initTicker();
         }
+
+        const alerts = (data.recent_events || []).slice(0, 6).map(event => ({
+            id: event.source_id || `${event.event_type}-${event.timestamp}`,
+            type: event.direction || 'info',
+            icon: event.event_type === 'CHoCH' ? '⚡' : event.event_type === 'SWEEP' ? '◇' : '◈',
+            text: event.description || event.event_type || 'Market structure update',
+        }));
+
+        if (alerts.length === 0) {
+            alerts.push({
+                id: 'monitoring',
+                type: 'info',
+                icon: '◈',
+                text: data.thesis || 'No recent structural events',
+            });
+        }
+        this._setTickerAlerts(alerts);
     },
 
     /**
@@ -407,87 +315,21 @@ const AnalysisPanelV2 = {
         ticker.addEventListener('mouseenter', () => this._tickerPaused = true);
         ticker.addEventListener('mouseleave', () => this._tickerPaused = false);
 
-        // Start fetching and animating
-        this._fetchTickerAlerts();
-        setInterval(() => this._fetchTickerAlerts(), 15000);
+        // The ticker is fed from the same Core snapshot as both panels.
         this._animateTicker();
 
         console.log('📢 Alert ticker initialized');
     },
 
-    /**
-     * Fetch alerts from /api/insights
-     */
-    async _fetchTickerAlerts() {
-        try {
-            const symbol = window.currentSymbol || 'BTCUSDT';
-            const timeframe = window.currentTimeframe || '1h';
+    _setTickerAlerts(alerts) {
+        const track = document.getElementById('qsAlertTrack');
+        if (!track || !this._tickerInitialized) return;
 
-            const response = await fetch(
-                `/api/insights?symbol=${symbol}&timeframe=${timeframe}&periods=200`
-            );
-
-            if (!response.ok) return;
-
-            const result = await response.json();
-            if (result.success && result.data) {
-                this._processTickerAlerts(result.data);
-            }
-        } catch (error) {
-            console.warn('Alert ticker: Could not fetch insights:', error);
-        }
-    },
-
-    /**
-     * Process and add alerts to ticker
-     */
-    _processTickerAlerts(data) {
-        const allInsights = data.all || [];
-
-        const icons = {
-            entry: '🎯',
-            exit: '🚪',
-            stop: '🛑',
-            structure: '⚡',
-            level: '📍',
-            warning: '⚠️',
-            info: '📊'
-        };
-
-        // Build alerts with unique IDs
-        const newAlerts = allInsights.slice(0, 10).map(insight => ({
-            id: insight.id || `${insight.type}-${insight.text}`,
-            type: insight.type === 'entry' ? 'bullish' :
-                insight.type === 'exit' ? 'bearish' :
-                    insight.type === 'stop' ? 'bearish' :
-                        insight.type === 'warning' ? 'warning' : 'info',
-            icon: icons[insight.type] || '💡',
-            text: insight.text || insight.message || 'Market observation'
-        }));
-
-        // Find genuinely new alerts to add
-        const currentIds = new Set(this._tickerAlerts.map(a => a.id));
-        const newToAdd = newAlerts.filter(a => !currentIds.has(a.id));
-
-        // Add new alerts seamlessly
-        if (newToAdd.length > 0) {
-            newToAdd.forEach(alert => {
-                this._addTickerAlert(alert);
-            });
-        }
-
-        // If no alerts at all, add a default
-        if (this._tickerAlerts.length === 0) {
-            this._addTickerAlert({
-                id: 'default',
-                type: 'info',
-                icon: '📊',
-                text: 'Monitoring market conditions...'
-            });
-        }
-
-        // Update tracked IDs
-        this._lastAlertIds = new Set(newAlerts.map(a => a.id));
+        track.replaceChildren();
+        this._tickerAlerts = [];
+        this._tickerElements = [];
+        this._tickerPosition = 0;
+        alerts.forEach(alert => this._addTickerAlert(alert));
     },
 
     /**
@@ -567,14 +409,8 @@ const AnalysisPanelV2 = {
      * So the full range is 180 degrees across the semicircle
      */
     _updateGauge(data) {
-        const direction = data.structure?.direction || 'neutral';
-        const bias = data.structure?.bias || 'neutral';
-
-        // Calculate confidence/bias strength (0-100)
-        let confidence = 50;
-        if (bias.includes('strongly')) confidence = 85;
-        else if (bias === 'bullish' || bias === 'bearish') confidence = 70;
-        else if (direction === 'bullish' || direction === 'bearish') confidence = 60;
+        const direction = data.structure?.bias || data.structure?.direction || 'neutral';
+        const confidence = Math.max(0, Math.min(100, Number(data.confidence?.score) || 0));
 
         // Calculate needle angle
         // -90° = 100% bearish (left side)
@@ -604,7 +440,7 @@ const AnalysisPanelV2 = {
         const biasLabel = document.getElementById('apBiasLabel');
 
         if (biasValue) {
-            biasValue.textContent = `${confidence}%`;
+            biasValue.textContent = `${Math.round(confidence)}%`;
             biasValue.className = `ap-bias-value ${direction}`;
         }
 
@@ -621,33 +457,8 @@ const AnalysisPanelV2 = {
      */
     _updateThesis(data) {
         const thesisText = document.getElementById('apThesisText');
-        const thesisLevel = document.getElementById('apThesisLevel');
-
         if (!thesisText) return;
-
-        // Build thesis from available data
-        const direction = data.structure?.direction || 'neutral';
-        const invPrice = data.invalidation?.price;
-        const lastEvent = data.last_event;
-
-        let thesis = '';
-        if (direction === 'bullish') {
-            thesis = 'Bullish trend in progress.';
-        } else if (direction === 'bearish') {
-            thesis = 'Bearish trend continuing.';
-        } else {
-            thesis = 'Market consolidating, no clear direction.';
-        }
-
-        if (invPrice) {
-            thesis += ` Watch <strong>${this._formatPrice(invPrice)}</strong> as key invalidation.`;
-        }
-
-        if (lastEvent?.type) {
-            thesis += ` ${lastEvent.type} detected.`;
-        }
-
-        thesisText.innerHTML = thesis;
+        thesisText.textContent = data.thesis || 'No clear structural thesis is available.';
     },
 
     /**
@@ -685,6 +496,9 @@ const AnalysisPanelV2 = {
             const dir = data.structure?.direction || 'neutral';
             directionBadge.className = `ap-badge ${dir}`;
             directionBadge.textContent = dir.toUpperCase();
+            const source = (data.structure?.direction_source || 'unavailable').replaceAll('_', ' ');
+            const sourceTimeframe = data.structure?.source_timeframe || data.timeframe || '';
+            directionBadge.title = `Derived from ${source} (${sourceTimeframe})`;
         }
 
         // State
@@ -697,24 +511,50 @@ const AnalysisPanelV2 = {
         if (data.range_position) {
             // Use ?? instead of || to handle 0 as a valid value
             const pct = data.range_position.percentage ?? 50;
-            if (zoneEl) zoneEl.textContent = data.range_position.zone || 'Equilibrium';
+            if (zoneEl) {
+                const zone = data.range_position.zone || 'equilibrium';
+                zoneEl.textContent = zone.charAt(0).toUpperCase() + zone.slice(1);
+                zoneEl.className = `ap-badge ${zone === 'discount' ? 'bullish' : zone === 'premium' ? 'bearish' : 'neutral'}`;
+            }
             // pct=0 means at low (left), pct=100 means at high (right)
             if (indicator) indicator.style.left = `${pct}%`;
+        } else {
+            if (zoneEl) {
+                zoneEl.textContent = '—';
+                zoneEl.className = 'ap-badge neutral';
+            }
+            if (indicator) indicator.style.left = '50%';
         }
 
-        // MTF dots
+        // MTF dots are generated from the authoritative response so the active
+        // chart timeframe is represented even when it is not in the defaults.
+        const mtfDots = document.getElementById('apMtfDots');
         if (data.mtf?.timeframes) {
+            mtfDots?.replaceChildren();
             Object.entries(data.mtf.timeframes).forEach(([tf, info]) => {
-                const dot = document.querySelector(`.ap-mtf-dot[data-tf="${tf}"]`);
-                if (dot) {
-                    dot.className = `ap-mtf-dot ${info.direction || 'neutral'}`;
-                }
+                if (!mtfDots) return;
+                const dot = document.createElement('div');
+                dot.className = `ap-mtf-dot ${info.direction || 'neutral'}`;
+                dot.dataset.tf = tf;
+                dot.title = info.direction === 'error'
+                    ? `${tf.toUpperCase()}: unavailable`
+                    : `${tf.toUpperCase()}: ${info.direction || 'unknown'} · ${info.state || 'unknown'}`;
+
+                const indicator = document.createElement('span');
+                indicator.className = 'ap-mtf-indicator';
+                const label = document.createElement('span');
+                label.className = 'ap-mtf-label';
+                label.textContent = tf.toUpperCase();
+                dot.append(indicator, label);
+                mtfDots.appendChild(dot);
             });
         }
 
         const mtfPercent = document.getElementById('apMtfPercent');
-        if (mtfPercent && data.mtf?.alignment_percentage !== undefined) {
-            mtfPercent.textContent = data.mtf.alignment_percentage + '%';
+        if (mtfPercent) {
+            mtfPercent.textContent = data.mtf?.total_analyzed > 0
+                ? `${data.mtf.aligned_count}/${data.mtf.total_analyzed}`
+                : '—';
         }
     },
 
@@ -726,12 +566,8 @@ const AnalysisPanelV2 = {
         const highEl = document.getElementById('apProtectedHigh');
         const lowEl = document.getElementById('apProtectedLow');
 
-        if (highEl && data.levels?.high) {
-            highEl.textContent = this._formatPrice(data.levels.high);
-        }
-        if (lowEl && data.levels?.low) {
-            lowEl.textContent = this._formatPrice(data.levels.low);
-        }
+        if (highEl) highEl.textContent = data.levels?.high != null ? this._formatPrice(data.levels.high) : '—';
+        if (lowEl) lowEl.textContent = data.levels?.low != null ? this._formatPrice(data.levels.low) : '—';
 
         // Liquidity
         const liqAbove = document.getElementById('apLiqAbove');
@@ -746,9 +582,9 @@ const AnalysisPanelV2 = {
 
         // Invalidation
         const invPrice = document.getElementById('apInvPrice');
-        if (invPrice && data.invalidation?.price) {
-            invPrice.textContent = this._formatPrice(data.invalidation.price);
-        }
+        if (invPrice) invPrice.textContent = data.invalidation?.price != null
+            ? this._formatPrice(data.invalidation.price)
+            : '—';
 
         // Fair Value Gaps - Compact chip layout
         const fvgsEl = document.getElementById('apFVGs');
@@ -813,7 +649,7 @@ const AnalysisPanelV2 = {
         // Bias
         const biasBadge = document.getElementById('apBias');
         if (biasBadge) {
-            const dir = data.structure?.direction || 'neutral';
+            const dir = data.structure?.bias || 'neutral';
             biasBadge.className = `ap-badge ${dir}`;
             biasBadge.textContent = dir.toUpperCase();
         }
@@ -821,7 +657,7 @@ const AnalysisPanelV2 = {
         // Reasoning
         const reasonEl = document.getElementById('apBiasReason');
         if (reasonEl) {
-            reasonEl.textContent = data.analysis?.section_6_direction?.bias_reasoning || 'Structure-based analysis';
+            reasonEl.textContent = data.analysis?.section_6_direction?.bias_reasoning || '—';
         }
 
         // Scenarios
@@ -829,26 +665,12 @@ const AnalysisPanelV2 = {
         const bearScenario = document.getElementById('apBearScenario');
 
         if (bullScenario) {
-            bullScenario.textContent = data.analysis?.section_8_projection?.bullish_scenario ||
-                (data.levels?.high ? `Reclaim ${this._formatPrice(data.levels.high)}` : '--');
+            bullScenario.textContent = data.analysis?.section_8_projection?.bullish_scenario || '—';
         }
         if (bearScenario) {
-            bearScenario.textContent = data.analysis?.section_8_projection?.bearish_scenario ||
-                (data.invalidation?.price ? `Break ${this._formatPrice(data.invalidation.price)}` : '--');
+            bearScenario.textContent = data.analysis?.section_8_projection?.bearish_scenario || '—';
         }
 
-        // Patterns
-        const patternsEl = document.getElementById('apPatterns');
-        if (patternsEl) {
-            const patterns = data.candlestick_patterns || [];
-            if (patterns.length > 0) {
-                patternsEl.innerHTML = patterns.slice(0, 3).map(p =>
-                    `<div class="ap-row"><span class="ap-value">${p.type || p.pattern_type}</span></div>`
-                ).join('');
-            } else {
-                patternsEl.innerHTML = '<div class="ap-row"><span class="ap-value" style="opacity: 0.5;">No recent patterns</span></div>';
-            }
-        }
     },
 
     /**
@@ -858,19 +680,17 @@ const AnalysisPanelV2 = {
         const priceEl = document.getElementById('apCurrentPrice');
         const invEl = document.getElementById('apFooterInv');
 
-        if (priceEl && data.current_price) {
-            priceEl.textContent = this._formatPrice(data.current_price);
-        }
-        if (invEl && data.invalidation?.price) {
-            invEl.textContent = this._formatPrice(data.invalidation.price);
-        }
+        if (priceEl) priceEl.textContent = data.current_price != null ? this._formatPrice(data.current_price) : '—';
+        if (invEl) invEl.textContent = data.invalidation?.price != null
+            ? this._formatPrice(data.invalidation.price)
+            : '—';
     },
 
     /**
      * Format price for display
      */
     _formatPrice(price) {
-        if (typeof price !== 'number') return '--';
+        if (typeof price !== 'number' || !Number.isFinite(price)) return '—';
         return price.toLocaleString(undefined, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2

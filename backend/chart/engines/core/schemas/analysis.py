@@ -26,6 +26,8 @@ class MarketAnalysis:
     # =====================================================================
     htf_direction: str = ""           # What is the higher timeframe direction?
     htf_direction_detail: str = ""
+    direction_source: str = ""
+    direction_source_timeframe: str = ""
     external_high: float = 0.0        # Where are the major external highs/lows?
     external_low: float = 0.0
     external_range: str = ""
@@ -107,6 +109,8 @@ class MarketAnalysis:
             "section_1_context": {
                 "htf_direction": self.htf_direction,
                 "htf_direction_detail": self.htf_direction_detail,
+                "direction_source": self.direction_source,
+                "direction_source_timeframe": self.direction_source_timeframe,
                 "external_high": self.external_high,
                 "external_low": self.external_low,
                 "external_range": self.external_range,

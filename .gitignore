@@ -39,10 +39,6 @@ ENV/
 .env.local
 .env.*.local
 
-# Firebase
-serviceAccountKey.json
-*serviceAccount*.json
-
 # Logs
 *.log
 logs/
@@ -52,6 +48,7 @@ logs/
 .coverage
 htmlcov/
 .tox/
+test_output*.json
 
 # Jupyter Notebook
 .ipynb_checkpoints
@@ -67,9 +64,3 @@ Thumbs.db
 
 # Local tool/config directories
 .claude/
-
-
-
-
-
-

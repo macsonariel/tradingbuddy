@@ -1,254 +1,165 @@
-// Sidebar Toggle Functionality
+// Sidebar expand/collapse and mobile behavior.
 const sidebar = document.getElementById('sidebar');
 const sidebarToggle = document.getElementById('sidebarToggle');
 const mobileMenuToggle = document.getElementById('mobileMenuToggle');
+const analysisPanel = document.getElementById('analysisPanel');
+const mobileAnalysisToggle = document.getElementById('mobileAnalysisToggle');
+const analysisPanelOverlay = document.getElementById('analysisPanelOverlay');
+const mainContent = document.getElementById('main-content');
 let sidebarOverlay = null;
 
-// Desktop sidebar expand/collapse
-if (sidebarToggle) {
-    sidebarToggle.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const isExpanding = !sidebar.classList.contains('expanded');
+if (sidebarToggle && sidebar) {
+    sidebarToggle.addEventListener('click', (event) => {
+        event.stopPropagation();
         sidebar.classList.toggle('expanded');
         localStorage.setItem('sidebarExpanded', sidebar.classList.contains('expanded'));
-
-        // Close all submenus when collapsing
-        if (!isExpanding) {
-            document.querySelectorAll('.menu-item.has-submenu.open').forEach(item => {
-                item.classList.remove('open');
-            });
-        }
     });
 }
 
-// Restore sidebar state from localStorage
-if (localStorage.getItem('sidebarExpanded') === 'true') {
+if (sidebar && localStorage.getItem('sidebarExpanded') === 'true') {
     sidebar.classList.add('expanded');
 }
 
-// Create sidebar overlay for mobile
 function createSidebarOverlay() {
     if (!sidebarOverlay) {
         sidebarOverlay = document.createElement('div');
         sidebarOverlay.className = 'sidebar-overlay';
+        sidebarOverlay.addEventListener('click', closeSidebar);
         document.body.appendChild(sidebarOverlay);
-
-        sidebarOverlay.addEventListener('click', function() {
-            closeSidebar();
-        });
     }
     return sidebarOverlay;
 }
 
-// Open Sidebar
 function openSidebar() {
-    if (sidebar) {
-        sidebar.classList.add('open');
-        const overlay = createSidebarOverlay();
-        overlay.classList.add('active');
-    }
+    if (!sidebar) return;
+    sidebar.classList.add('open');
+    mobileMenuToggle?.setAttribute('aria-expanded', 'true');
+    mobileMenuToggle?.setAttribute('aria-label', 'Close navigation');
+    createSidebarOverlay().classList.add('active');
 }
 
-// Close Sidebar
 function closeSidebar() {
-    if (sidebar) {
-        sidebar.classList.remove('open');
-        if (sidebarOverlay) {
-            sidebarOverlay.classList.remove('active');
-        }
-    }
+    if (!sidebar) return;
+    sidebar.classList.remove('open');
+    mobileMenuToggle?.setAttribute('aria-expanded', 'false');
+    mobileMenuToggle?.setAttribute('aria-label', 'Open navigation');
+    if (sidebarOverlay) sidebarOverlay.classList.remove('active');
 }
 
-// Toggle Sidebar
 function toggleSidebar() {
-    if (sidebar && sidebar.classList.contains('open')) {
+    if (sidebar?.classList.contains('open')) {
         closeSidebar();
     } else {
         openSidebar();
     }
 }
 
-// Mobile Menu Toggle
 if (mobileMenuToggle) {
-    mobileMenuToggle.addEventListener('click', function(e) {
-        e.stopPropagation();
+    mobileMenuToggle.addEventListener('click', (event) => {
+        event.stopPropagation();
         toggleSidebar();
     });
 }
 
-// Submenu Toggle
-document.querySelectorAll('.menu-item.has-submenu > .menu-link').forEach(link => {
-    link.addEventListener('click', function(e) {
-        e.preventDefault();
-        const menuItem = this.closest('.menu-item');
-        const isOpen = menuItem.classList.contains('open');
-
-        // Close all other submenus
-        document.querySelectorAll('.menu-item.has-submenu').forEach(item => {
-            if (item !== menuItem) {
-                item.classList.remove('open');
-            }
-        });
-
-        // Toggle current submenu
-        menuItem.classList.toggle('open', !isOpen);
+document.querySelectorAll('.menu-link').forEach((link) => {
+    link.addEventListener('click', () => {
+        if (window.innerWidth <= 1024) closeSidebar();
     });
 });
 
-// Handle menu link clicks (non-submenu items)
-document.querySelectorAll('.menu-link:not(.has-submenu > .menu-link)').forEach(link => {
-    link.addEventListener('click', function(e) {
-        e.preventDefault();
-        const route = this.dataset.route;
+document.addEventListener('click', (event) => {
+    if (window.innerWidth > 1024 || !sidebar?.classList.contains('open')) return;
 
-        // Remove active class from all menu links
-        document.querySelectorAll('.menu-link').forEach(l => l.classList.remove('active'));
-        document.querySelectorAll('.submenu-link').forEach(l => l.classList.remove('active'));
-
-        // Add active class to clicked link
-        this.classList.add('active');
-
-        // Load view if function exists
-        if (typeof loadView === 'function') {
-            loadView(route);
-        }
-
-        // Close sidebar on mobile
-        if (window.innerWidth <= 1024) {
-            closeSidebar();
-        }
-    });
+    const clickedInsideSidebar = sidebar.contains(event.target);
+    const clickedToggle = mobileMenuToggle?.contains(event.target);
+    if (!clickedInsideSidebar && !clickedToggle) closeSidebar();
 });
 
-// Handle submenu link clicks
-document.querySelectorAll('.submenu-link').forEach(link => {
-    link.addEventListener('click', function(e) {
-        e.preventDefault();
-        const route = this.dataset.route;
-
-        // Remove active class from all links
-        document.querySelectorAll('.menu-link').forEach(l => l.classList.remove('active'));
-        document.querySelectorAll('.submenu-link').forEach(l => l.classList.remove('active'));
-
-        // Add active class to clicked link and parent menu link
-        this.classList.add('active');
-        const parentMenuItem = this.closest('.menu-item.has-submenu');
-        if (parentMenuItem) {
-            parentMenuItem.querySelector('.menu-link').classList.add('active');
-        }
-
-        // Load view if function exists
-        if (typeof loadView === 'function') {
-            loadView(route);
-        }
-
-        // Close sidebar on mobile
-        if (window.innerWidth <= 1024) {
-            closeSidebar();
-        }
-    });
+window.addEventListener('resize', () => {
+    if (window.innerWidth > 1024) closeSidebar();
+    if (window.innerWidth > 1100) closeAnalysisPanel();
 });
 
-// Handle profile button click
-const profileBtn = document.querySelector('.profile-btn');
-if (profileBtn) {
-    profileBtn.addEventListener('click', function(e) {
-        e.preventDefault();
-        const route = this.dataset.route;
-
-        // Remove active class from all menu links
-        document.querySelectorAll('.menu-link').forEach(l => l.classList.remove('active'));
-        document.querySelectorAll('.submenu-link').forEach(l => l.classList.remove('active'));
-
-        // Load view if function exists
-        if (typeof loadView === 'function') {
-            loadView(route);
-        }
-
-        // Close sidebar on mobile
-        if (window.innerWidth <= 1024) {
-            closeSidebar();
-        }
-    });
+function isHomeRoute() {
+    return mainContent?.dataset.route === 'home';
 }
 
-// Close sidebar when clicking outside on mobile
-document.addEventListener('click', function(event) {
-    if (window.innerWidth <= 1024) {
-        const isClickInsideSidebar = sidebar && sidebar.contains(event.target);
-        const isClickOnToggle = mobileMenuToggle && mobileMenuToggle.contains(event.target);
+function openAnalysisPanel() {
+    if (!analysisPanel || window.innerWidth > 1100 || !isHomeRoute()) return;
+    closeSidebar();
+    analysisPanel.inert = false;
+    analysisPanel.removeAttribute('aria-hidden');
+    analysisPanel.classList.add('is-mobile-open');
+    analysisPanelOverlay?.classList.add('active');
+    mobileAnalysisToggle?.setAttribute('aria-expanded', 'true');
+    mobileAnalysisToggle?.setAttribute('aria-label', 'Close market analysis');
+}
 
-        if (!isClickInsideSidebar && !isClickOnToggle && sidebar && sidebar.classList.contains('open')) {
-            closeSidebar();
+function closeAnalysisPanel() {
+    analysisPanel?.classList.remove('is-mobile-open');
+    if (analysisPanel) {
+        const isDrawer = window.innerWidth <= 1100;
+        analysisPanel.inert = isDrawer;
+        if (isDrawer) {
+            analysisPanel.setAttribute('aria-hidden', 'true');
+        } else {
+            analysisPanel.removeAttribute('aria-hidden');
         }
+    }
+    analysisPanelOverlay?.classList.remove('active');
+    mobileAnalysisToggle?.setAttribute('aria-expanded', 'false');
+    mobileAnalysisToggle?.setAttribute('aria-label', 'Open market analysis');
+}
+
+function syncAnalysisToggle() {
+    const shouldShow = window.innerWidth <= 1100 && isHomeRoute();
+    if (mobileAnalysisToggle) mobileAnalysisToggle.hidden = !shouldShow;
+    if (!shouldShow || !analysisPanel?.classList.contains('is-mobile-open')) closeAnalysisPanel();
+}
+
+mobileAnalysisToggle?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (analysisPanel?.classList.contains('is-mobile-open')) {
+        closeAnalysisPanel();
+    } else {
+        openAnalysisPanel();
     }
 });
 
-// Handle window resize
-window.addEventListener('resize', function() {
-    if (window.innerWidth > 1024) {
+analysisPanelOverlay?.addEventListener('click', closeAnalysisPanel);
+
+document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
         closeSidebar();
+        closeAnalysisPanel();
     }
 });
 
-// Close sidebar when route changes on mobile (if loadView exists from app.js)
-const originalLoadView = window.loadView;
-if (originalLoadView) {
-    window.loadView = function(viewName) {
-        originalLoadView(viewName);
-        if (window.innerWidth <= 1024) {
-            closeSidebar();
-        }
-    };
-}
-
-// Profile Dropdown Toggle (for navbar profile if needed)
-const profileToggle = document.getElementById('profileToggle');
-const profileDropdown = document.getElementById('profileDropdown');
-const profileDropdownContainer = profileToggle ? profileToggle.closest('.profile-dropdown') : null;
-
-if (profileToggle && profileDropdown) {
-    profileToggle.addEventListener('click', function(e) {
-        e.stopPropagation();
-        if (profileDropdownContainer) {
-            profileDropdownContainer.classList.toggle('active');
-        }
-    });
-
-    // Close dropdown when clicking outside
-    document.addEventListener('click', function(event) {
-        if (profileDropdownContainer && !profileDropdownContainer.contains(event.target)) {
-            profileDropdownContainer.classList.remove('active');
-        }
+if (mainContent) {
+    new MutationObserver(syncAnalysisToggle).observe(mainContent, {
+        attributes: true,
+        attributeFilter: ['data-route']
     });
 }
 
-// Set initial active state based on current route (if available)
+window.addEventListener('resize', syncAnalysisToggle);
+syncAnalysisToggle();
+
 function setActiveMenuItem(route) {
-    // Remove all active classes
-    document.querySelectorAll('.menu-link').forEach(l => l.classList.remove('active'));
-    document.querySelectorAll('.submenu-link').forEach(l => l.classList.remove('active'));
-
-    // Find and activate the matching link
-    const menuLink = document.querySelector(`.menu-link[data-route="${route}"]`);
-    const submenuLink = document.querySelector(`.submenu-link[data-route="${route}"]`);
-
-    if (submenuLink) {
-        submenuLink.classList.add('active');
-        const parentMenuItem = submenuLink.closest('.menu-item.has-submenu');
-        if (parentMenuItem) {
-            parentMenuItem.classList.add('open');
-            parentMenuItem.querySelector('.menu-link').classList.add('active');
-        }
-    } else if (menuLink) {
-        menuLink.classList.add('active');
-    }
+    document.querySelectorAll('.menu-link').forEach((link) => {
+        link.classList.toggle('active', link.dataset.route === route);
+    });
 }
 
-// Export functions for external use
 window.sidebarUtils = {
     open: openSidebar,
     close: closeSidebar,
     toggle: toggleSidebar,
-    setActiveMenuItem: setActiveMenuItem
+    setActiveMenuItem
+};
+
+window.analysisPanelUtils = {
+    open: openAnalysisPanel,
+    close: closeAnalysisPanel,
+    sync: syncAnalysisToggle
 };

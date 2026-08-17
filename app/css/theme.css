@@ -163,44 +163,7 @@
 :root,
 [data-theme="dark"],
 [data-theme="light"] {
-    /* Legacy --ta-* aliases (analysis-dashboard) */
-    --ta-bg-primary: var(--bg-primary);
-    --ta-bg-card: var(--bg-card);
-    --ta-bg-card-hover: var(--bg-card-hover);
-    --ta-bg-elevated: var(--bg-elevated);
-    --ta-bg-input: var(--bg-input);
-    --ta-glass-blur: var(--glass-blur);
-    --ta-glass-border: var(--glass-border);
-    --ta-glass-border-hover: var(--glass-border-hover);
-    --ta-text-primary: var(--text-primary);
-    --ta-text-secondary: var(--text-secondary);
-    --ta-text-muted: var(--text-muted);
-    --ta-accent-purple: var(--accent-primary);
-    --ta-accent-blue: var(--accent-blue);
-    --ta-accent-pink: var(--accent-pink);
-    --ta-accent-cyan: var(--accent-cyan);
-    --ta-gradient-primary: var(--gradient-primary);
-    --ta-gradient-purple: var(--gradient-accent);
-    --ta-gradient-blue: var(--gradient-blue);
-    --ta-gradient-pink: var(--gradient-pink);
-    --ta-positive: var(--positive);
-    --ta-positive-light: var(--positive-light);
-    --ta-negative: var(--negative);
-    --ta-negative-light: var(--negative-light);
-    --ta-warning: var(--warning);
-    --ta-warning-light: var(--warning-light);
-    --ta-neutral: var(--neutral);
-    --ta-shadow-sm: var(--shadow-sm);
-    --ta-shadow-md: var(--shadow-md);
-    --ta-shadow-lg: var(--shadow-lg);
-    --ta-shadow-glow-purple: var(--shadow-glow);
-    --ta-shadow-glow-blue: var(--shadow-glow-blue);
-    --ta-radius-lg: var(--radius-xl);
-    --ta-radius-md: var(--radius-md);
-    --ta-radius-sm: var(--radius-sm);
-    --ta-radius-xs: var(--radius-xs);
-
-    /* Legacy --primary-* aliases (dashboard_styles, landing_page) */
+    /* Legacy --primary-* aliases used by dashboard styles */
     --primary-blue: var(--accent-blue);
     --primary-purple: var(--accent-primary);
     --primary-pink: var(--accent-pink);
@@ -226,55 +189,16 @@
     --ap-radius-sm: var(--radius-sm);
     --ap-shadow: var(--shadow-md);
 
-    /* cTrader --ctrader-* aliases */
-    --ctrader-primary: var(--accent-blue);
-    --ctrader-primary-hover: var(--accent-blue-hover);
-    --ctrader-success: var(--positive);
-    --ctrader-danger: var(--negative);
-    --ctrader-warning: var(--warning);
-    --ctrader-bg: var(--bg-primary);
-    --ctrader-bg-secondary: var(--bg-secondary);
-    --ctrader-text: var(--text-primary);
-    --ctrader-text-muted: var(--text-muted);
-    --ctrader-border: var(--border-color);
-    --ctrader-shadow: var(--shadow-md);
-
-    /* Status/semantic aliases (journal, course-viewer) */
+    /* Status/semantic aliases */
     --success: var(--positive);
     --error: var(--negative);
     --info: var(--accent-blue);
 
-    /* Accent color aliases (course-viewer) */
-    --accent-red: var(--negative);
-    --accent-green: var(--positive);
-    --accent-yellow: var(--warning);
-    --accent-purple: var(--accent-primary);
-
-    /* Sidebar aliases (user_sidebar, course-viewer) */
+    /* Sidebar aliases */
     --bg-sidebar: var(--bg-secondary);
     --bg-navbar: var(--bg-tertiary);
     --accent-teal: var(--accent-cyan);
     --accent-gradient: linear-gradient(135deg, var(--accent-cyan) 0%, var(--accent-blue) 100%);
-
-    /* Learning hub category colors */
-    --beginner-color: var(--positive);
-    --intermediate-color: var(--warning);
-    --advanced-color: var(--negative);
-    --cat-fundamentals: var(--accent-blue);
-    --cat-smc: var(--accent-primary);
-    --cat-supply-demand: var(--accent-cyan);
-    --cat-ict: var(--accent-pink);
-    --cat-risk: var(--accent-orange);
-    --cat-psychology: var(--accent-cyan);
-
-    /* Journal-specific aliases */
-    --bg: var(--bg-primary);
-    --surface: var(--bg-surface);
-    --border: var(--border-color);
-    --muted: var(--text-muted);
-    --text: var(--text-primary);
-    --accent: var(--accent-blue);
-    --accent-hover: var(--accent-blue-hover);
 
     /* Chart-specific aliases (market-chart) */
     --chart-bg: var(--bg-surface);

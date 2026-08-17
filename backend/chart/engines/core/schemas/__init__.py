@@ -41,6 +41,7 @@ from .move import Move
 from .events import RecentEvent, EventType
 from .actionable import ActionableLevel, ActionableContext
 from .analysis import MarketAnalysis
+from .regime import MarketRegime
 
 __all__ = [
     # Swings
@@ -67,5 +68,5 @@ __all__ = [
     # Actionable
     "ActionableLevel", "ActionableContext",
     # Analysis
-    "MarketAnalysis"
+    "MarketAnalysis", "MarketRegime"
 ]

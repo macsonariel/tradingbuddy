@@ -1,8 +1,7 @@
 """Narrative API - Endpoints for human-friendly market analysis."""
 from fastapi import APIRouter, Query, HTTPException
 
-from backend.chart.data.chart_data_fetcher import async_fetch_and_convert, fetch_and_convert
-from backend.chart.engines.core.pipeline import run_pipeline
+from backend.api.core_api import CoreDataUnavailable, _get_core_snapshot
 from backend.chart.engines.core.narrative import build_narrative, generate_insights
 
 
@@ -26,14 +25,7 @@ async def get_narrative(
     - Key levels
     """
     try:
-        # Fetch candle data
-        candles = await async_fetch_and_convert(symbol, timeframe, periods)
-        
-        if not candles:
-            raise HTTPException(status_code=404, detail=f"No candle data for {symbol}")
-        
-        # Run core pipeline
-        snapshot = run_pipeline(candles, symbol, timeframe)
+        snapshot = (await _get_core_snapshot(symbol, timeframe, periods))["snapshot"]
         
         # Build narrative
         narrative = build_narrative(snapshot)
@@ -65,8 +57,12 @@ async def get_narrative(
             }
         }
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
 
 
 @router.get("/api/narrative/text")
@@ -77,14 +73,7 @@ async def get_narrative_text(
 ):
     """Get narrative as plain text for display/printing."""
     try:
-        # Fetch candle data
-        candles = await async_fetch_and_convert(symbol, timeframe, periods)
-        
-        if not candles:
-            raise HTTPException(status_code=404, detail=f"No candle data for {symbol}")
-        
-        # Run core pipeline
-        snapshot = run_pipeline(candles, symbol, timeframe)
+        snapshot = (await _get_core_snapshot(symbol, timeframe, periods))["snapshot"]
         
         # Build narrative
         narrative = build_narrative(snapshot)
@@ -98,8 +87,12 @@ async def get_narrative_text(
             }
         }
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
 
 
 @router.get("/api/insights")
@@ -117,14 +110,7 @@ async def get_insights(
     - Structure signals
     """
     try:
-        # Fetch candle data
-        candles = await async_fetch_and_convert(symbol, timeframe, periods)
-        
-        if not candles:
-            raise HTTPException(status_code=404, detail=f"No candle data for {symbol}")
-        
-        # Run core pipeline
-        snapshot = run_pipeline(candles, symbol, timeframe)
+        snapshot = (await _get_core_snapshot(symbol, timeframe, periods))["snapshot"]
         
         # Generate insights
         insights = generate_insights(snapshot)
@@ -150,5 +136,9 @@ async def get_insights(
             }
         }
         
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+    except CoreDataUnavailable as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error

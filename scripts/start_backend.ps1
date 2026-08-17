@@ -1,23 +1,33 @@
-# Start Backend Server Script
-# This script starts the FastAPI backend server
+param(
+    [string]$BindAddress = '127.0.0.1',
+    [int]$Port = 8000,
+    [switch]$Reload
+)
 
-Write-Host "Starting Trading Buddy Backend Server..." -ForegroundColor Green
+$projectRoot = Split-Path -Parent $PSScriptRoot
+$python = Join-Path $projectRoot '.venv\Scripts\python.exe'
 
-# Check if virtual environment exists
-if (Test-Path "venv\Scripts\Activate.ps1") {
-    Write-Host "Activating virtual environment..." -ForegroundColor Yellow
-    & "venv\Scripts\Activate.ps1"
-} else {
-    Write-Host "Warning: Virtual environment not found. Make sure dependencies are installed." -ForegroundColor Yellow
+if (-not (Test-Path -LiteralPath $python)) {
+    throw "Project virtual environment not found at $python. Follow README.md to create it."
 }
 
-# Start the server
-Write-Host "Starting server on http://localhost:8000..." -ForegroundColor Cyan
-Write-Host "Press Ctrl+C to stop the server" -ForegroundColor Yellow
-Write-Host ""
+$uvicornArguments = @(
+    '-m', 'uvicorn', 'backend.main:app',
+    '--host', $BindAddress,
+    '--port', $Port.ToString()
+)
 
-uvicorn backend.main:app --reload --host 0.0.0.0 --port 8000
+if ($Reload) {
+    $uvicornArguments += '--reload'
+}
 
+Write-Host "Starting Trading Buddy at http://${BindAddress}:$Port" -ForegroundColor Cyan
+Push-Location $projectRoot
+try {
+    & $python @uvicornArguments
+} finally {
+    Pop-Location
+}
 
 
 

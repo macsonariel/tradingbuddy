@@ -70,9 +70,9 @@ CACHE_TTL_STANDARD = 120     # 2min for standard timeframes (15m, 1h)
 CACHE_TTL_HISTORICAL = 300   # 5min for historical data (4h, 1d, 1w)
 
 
-def _get_cache_key(symbol: str, timeframe: str, lookback: int) -> str:
+def _get_cache_key(symbol: str, timeframe: str, lookback: int, source: str) -> str:
     """Generate cache key for a request."""
-    return f"{symbol.upper()}_{timeframe}_{lookback}"
+    return f"{source}_{symbol.upper()}_{timeframe}_{lookback}"
 
 
 def _get_ttl_for_timeframe(timeframe: str) -> int:
@@ -123,7 +123,7 @@ def clear_cache(symbol: Optional[str] = None) -> int:
         return count
     
     symbol_upper = symbol.upper()
-    keys_to_delete = [k for k in _data_cache if k.startswith(symbol_upper + "_")]
+    keys_to_delete = [k for k in _data_cache if f"_{symbol_upper}_" in k]
     for key in keys_to_delete:
         del _data_cache[key]
     return len(keys_to_delete)
@@ -160,7 +160,7 @@ async def fetch_ohlcv_data(
         source = source or os.getenv("DATA_SOURCE", "binance")
     
     # Generate cache key
-    cache_key = _get_cache_key(symbol, timeframe, lookback)
+    cache_key = _get_cache_key(symbol, timeframe, lookback, source)
     
     # Check cache first
     if use_cache:
@@ -174,35 +174,29 @@ async def fetch_ohlcv_data(
         print(f"⏳ Waiting for pending request: {cache_key}")
         return await _pending_requests[cache_key]
     
-    # Create a future for this request to enable deduplication
-    loop = asyncio.get_event_loop()
-    future = loop.create_future()
-    _pending_requests[cache_key] = future
-    
-    try:
-        # Fetch data from source
+    async def fetch_from_source():
         if source == "binance":
-            data = await fetch_from_binance(symbol, timeframe, lookback)
-        elif source == "yahoo":
-            data = await fetch_from_yahoo(symbol, timeframe, lookback)
-        elif source == "massive":
-            data = await fetch_from_massive(symbol, timeframe, lookback)
-        else:
-            raise ValueError(f"Unknown data source: {source}. Supported sources: binance, yahoo, massive")
+            return await fetch_from_binance(symbol, timeframe, lookback)
+        if source == "yahoo":
+            return await fetch_from_yahoo(symbol, timeframe, lookback)
+        if source == "massive":
+            return await fetch_from_massive(symbol, timeframe, lookback)
+        raise ValueError(f"Unknown data source: {source}. Supported sources: binance, yahoo, massive")
+
+    # Store the actual task. Leaders and followers now await the same task, so
+    # failures are consumed instead of leaving an unobserved Future exception.
+    task = asyncio.create_task(fetch_from_source())
+    _pending_requests[cache_key] = task
+
+    try:
+        data = await task
         
         # Store in cache
         ttl = _get_ttl_for_timeframe(timeframe)
         _set_cache(cache_key, data, ttl)
         print(f"💾 Cached {len(data)} candles for {cache_key} (TTL: {ttl}s)")
         
-        # Resolve the future for any waiting requests
-        future.set_result(data)
         return data
-        
-    except Exception as e:
-        # Set exception on future so waiting requests also fail
-        future.set_exception(e)
-        raise
     finally:
         # Remove from pending requests
         _pending_requests.pop(cache_key, None)

@@ -170,7 +170,6 @@ class StructureDetector:
                             # The CHoCH swing needs to be broken by a BOS for trend to officially change
                             pending_choch_swing = swing
                             pending_choch_direction = "up"
-                            print(f"[DEBUG] Pending CHoCH set (up): swing {swing.id} at price {swing.price}")
                             
                             # Clear last_protected_high so no more CHoCHs trigger until confirmed
                             last_protected_high = None
@@ -229,7 +228,6 @@ class StructureDetector:
                             if pending_choch_direction == "up" and pending_choch_swing is not None:
                                 # BOS confirms CHoCH - trend officially changes
                                 if swing.price > pending_choch_swing.price * (1 + self.min_break_percent):
-                                    print(f"[DEBUG] CHoCH CONFIRMED (up): swing {swing.id} breaks CHoCH swing {pending_choch_swing.id}")
                                     current_trend = "up"
                                     move_start_index = swing.index
                                     current_move = Move(
@@ -448,10 +446,6 @@ class StructureDetector:
         # Add final active move
         if current_move and current_move.state == "active":
             moves.append(current_move)
-        
-        # Log summary
-        external_count = sum(1 for s in sorted_swings if s.degree == "external")
-        print(f"\n[Structure Detection] BOS: {len(structure_breaks)}, CHoCH: {len(character_changes)}, Moves: {len(moves)}, External: {external_count}")
         
         return sorted_swings, structure_breaks, character_changes, moves
 

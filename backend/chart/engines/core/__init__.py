@@ -8,7 +8,7 @@ Structure:
 - schemas/: Data models (SwingPoint, StructureBreak, etc.)
 - detectors/: Fact detection (no interpretation)
 - pipeline/: Orchestration and data flow
-- core_interpreter/: State machine and narrative
+- analyzers/: Canonical swing-derived regime and presentation analysis
 
 Canonical Naming:
 - External/Internal (not macro/micro)
@@ -34,6 +34,7 @@ from backend.chart.engines.core.schemas.state import (
 from backend.chart.engines.core.schemas.liquidity import LiquidityPool, LiquiditySweep, FairValueGap
 from backend.chart.engines.core.schemas.range import PriceRange, ProtectedLevel
 from backend.chart.engines.core.schemas.zone import SupplyDemandZone, ZoneType, ZoneStatus
+from backend.chart.engines.core.schemas.regime import MarketRegime
 
 
 # Lazy loading for detectors to avoid circular imports
@@ -93,22 +94,9 @@ class Pipeline:
         return _get_pipeline().Pipeline(*args, **kwargs)
 
 
-# Import core_interpreter separately (complex dependencies)
-def get_interpreter():
-    """Get the CoreInterpreter class (lazy load)."""
-    from backend.chart.engines.core.core_interpreter import CoreInterpreter
-    return CoreInterpreter
-
-
-def get_base_interpreter():
-    """Get the base UniversalInterpreter class (lazy load)."""
-    from backend.chart.engines.core.core_interpreter import UniversalInterpreter
-    return UniversalInterpreter
-
-
 __all__ = [
     # Models
-    "Candle", "MarketSnapshot",
+    "Candle", "MarketSnapshot", "MarketRegime",
     "SwingPoint", "SwingDegree", "SwingKind",
     "StructureBreak", "CharacterChange", "StructureEvent",
     "Leg", "LegType", "ImpulseLeg", "CorrectiveLeg",
@@ -123,7 +111,4 @@ __all__ = [
     "analyze_liquidity", "detect_fvgs", "detect_ranges",
     # Pipeline (lazy loaded)
     "Pipeline", "run_pipeline",
-    # Interpreter (lazy)
-    "get_interpreter", "get_base_interpreter",
 ]
-

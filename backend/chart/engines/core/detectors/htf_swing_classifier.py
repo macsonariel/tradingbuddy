@@ -12,11 +12,14 @@ Logic:
 - Tag the LTF swing as "external"
 - All other swings remain "internal"
 """
+import logging
 from typing import List, Optional, Dict
 from dataclasses import dataclass
 
 from backend.chart.engines.core.schemas.swing import SwingPoint
 from backend.chart.engines.core.schemas.candle import Candle
+
+logger = logging.getLogger(__name__)
 
 
 # Timeframe hierarchy - maps LTF to its corresponding HTF
@@ -117,21 +120,21 @@ class HTFSwingClassifier:
         Returns:
             Updated LTF swings with degree set to "external" or "internal"
         """
-        print(f"[HTF Classifier] Starting classification: {len(ltf_swings)} LTF swings, {len(htf_swings) if htf_swings else 0} HTF swings")
+        logger.debug("Classifying %d LTF swings against %d HTF swings", len(ltf_swings), len(htf_swings) if htf_swings else 0)
         
         # Default all to internal first
         for swing in ltf_swings:
             swing.degree = "internal"
         
         if not htf_swings:
-            print("[HTF Classifier] No HTF swings provided, all LTF swings remain internal")
+            logger.debug("No HTF swings provided; LTF swings remain internal")
             return ltf_swings
         
         # Get HTF candle duration for time matching
         htf_duration_ms = get_timeframe_duration_ms(htf_timeframe)
         time_tolerance_ms = int(htf_duration_ms * self.time_tolerance_factor)
         
-        print(f"[HTF Classifier] HTF: {htf_timeframe}, time tolerance: {time_tolerance_ms}ms, price tolerance: {self.price_tolerance_pct*100}%")
+        logger.debug("HTF=%s time_tolerance_ms=%d price_tolerance_pct=%.3f", htf_timeframe, time_tolerance_ms, self.price_tolerance_pct * 100)
         
         # For each HTF swing, find the BEST matching LTF swing (one-to-one mapping)
         # This prevents multiple LTF swings matching the same HTF swing
@@ -169,7 +172,7 @@ class HTFSwingClassifier:
             if best_ltf:
                 best_ltf.degree = "external"
                 used_ltf_ids.add(best_ltf.id)
-                print(f"[HTF Classifier] MATCH: HTF {htf_swing.kind} @ {htf_swing.price:.2f} → LTF @ {best_ltf.price:.2f} (diff: {best_price_diff*100:.3f}%)")
+                logger.debug("Matched HTF %s %.2f to LTF %.2f (%.3f%%)", htf_swing.kind, htf_swing.price, best_ltf.price, best_price_diff * 100)
         
         # Post-process: Enforce minimum distance between external swings
         # External swings that are too close together defeat the purpose
@@ -177,7 +180,7 @@ class HTFSwingClassifier:
         
         # Log summary
         external_count = sum(1 for s in ltf_swings if s.degree == "external")
-        print(f"[HTF Classifier] Result: {external_count}/{len(ltf_swings)} swings classified as external (with distance filter)")
+        logger.debug("Classified %d/%d swings as external", external_count, len(ltf_swings))
         
         return ltf_swings
     
@@ -208,7 +211,7 @@ class HTFSwingClassifier:
         if len(candidates) < 2:
             return swings
         
-        print(f"[HTF Classifier] Building alternating sequence from {len(candidates)} candidates (min distance: {self.min_swing_distance})")
+        logger.debug("Building alternating external sequence from %d candidates (min distance %d)", len(candidates), self.min_swing_distance)
         
         # Build clean alternating sequence
         kept_externals: List[SwingPoint] = []
@@ -224,9 +227,9 @@ class HTFSwingClassifier:
             else:
                 # Demote this candidate
                 candidate.degree = "internal"
-                print(f"[HTF Classifier] DEMOTED: {candidate.kind} @ {candidate.price:.2f} - {reason}")
+                logger.debug("Demoted %s %.2f: %s", candidate.kind, candidate.price, reason)
         
-        print(f"[HTF Classifier] Kept {len(kept_externals)} externals after alternation/distance filter")
+        logger.debug("Kept %d external swings after filtering", len(kept_externals))
         
         return swings
     
@@ -254,13 +257,13 @@ class HTFSwingClassifier:
                 # New high is higher - replace the last one
                 last_kept.degree = "internal"
                 kept.pop()
-                print(f"[HTF Classifier] REPLACED: high @ {last_kept.price:.2f} with higher high @ {candidate.price:.2f}")
+                logger.debug("Replaced external high %.2f with %.2f", last_kept.price, candidate.price)
                 return True, ""
             elif candidate.kind == "low" and candidate.price < last_kept.price:
                 # New low is lower - replace the last one
                 last_kept.degree = "internal"
                 kept.pop()
-                print(f"[HTF Classifier] REPLACED: low @ {last_kept.price:.2f} with lower low @ {candidate.price:.2f}")
+                logger.debug("Replaced external low %.2f with %.2f", last_kept.price, candidate.price)
                 return True, ""
             else:
                 # Candidate is not more extreme - skip it
@@ -380,7 +383,7 @@ def _calculate_min_distance(ltf_timeframe: str, htf_timeframe: str) -> int:
     # But at least 3 swings (H-L-H or L-H-L minimum)
     min_dist = max(3, int(ratio * 0.66))
     
-    print(f"[HTF Classifier] Min distance: {min_dist} swings ({ltf_timeframe} → {htf_timeframe}, ratio {ratio:.1f}:1)")
+    logger.debug("Minimum swing distance %d for %s -> %s (ratio %.1f)", min_dist, ltf_timeframe, htf_timeframe, ratio)
     
     return min_dist
 
@@ -424,7 +427,7 @@ async def fetch_htf_swings(
         htf_candles = await async_fetch_and_convert(symbol, htf, htf_candle_count)
         
         if not htf_candles:
-            print(f"[HTF Classifier] No HTF candles for {symbol} {htf}")
+            logger.warning("No HTF candles for %s %s", symbol, htf)
             return None
         
         # Detect HTF swings with appropriate lookback
@@ -439,10 +442,9 @@ async def fetch_htf_swings(
         htf_swings = score_swings(htf_candles, htf_swings)
         htf_swings = classify_swings(htf_swings)
         
-        print(f"[HTF Classifier] Fetched {len(htf_swings)} swings from {htf}")
+        logger.debug("Fetched %d swings from %s", len(htf_swings), htf)
         return htf_swings
         
-    except Exception as e:
-        print(f"[HTF Classifier] Error fetching HTF swings: {e}")
+    except Exception as error:
+        logger.warning("Failed to fetch HTF swings for %s %s: %s", symbol, htf, error)
         return None
-

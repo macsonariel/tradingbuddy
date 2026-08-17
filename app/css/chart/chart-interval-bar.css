@@ -177,22 +177,40 @@
 
 @media (max-width: 900px) {
     .chart-interval-bar {
-        flex-wrap: wrap;
-        gap: 10px;
-        padding: 10px 12px;
+        flex-wrap: nowrap;
+        justify-content: flex-start;
+        gap: 8px;
+        padding: 7px 8px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: thin;
+        overscroll-behavior-x: contain;
+    }
+
+    .chart-interval-bar::-webkit-scrollbar {
+        height: 4px;
+    }
+
+    .chart-interval-bar::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    .chart-interval-bar::-webkit-scrollbar-thumb {
+        background: var(--border-color);
+        border-radius: 999px;
     }
 
     .interval-selector {
         order: 1;
-        flex: 1;
-        min-width: 100%;
-        justify-content: center;
+        flex: 0 0 auto;
+        min-width: max-content;
+        justify-content: flex-start;
     }
 
     .timezone-selector {
         order: 2;
-        flex: 1;
-        justify-content: center;
+        flex: 0 0 auto;
+        justify-content: flex-start;
     }
 
     .interval-btn {

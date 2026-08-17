@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Settings - TradingBuddy</title>
     <link rel="stylesheet" href="../../css/theme.css">
-    <link rel="stylesheet" href="../../css/dashboard/fragments/settings.css">
+    <link rel="stylesheet" href="../../css/dashboard/fragments/settings.css?v=2.0">
 </head>
 
 <body>
@@ -18,9 +18,7 @@
             </div>
             <nav class="settings-tabs">
                 <button class="tab-btn active" data-tab="account">Account</button>
-                <button class="tab-btn" data-tab="integrations">Integrations</button>
-                <button class="tab-btn" data-tab="security">Security</button>
-                <button class="tab-btn" data-tab="billing">Billing</button>
+            <button class="tab-btn" data-tab="billing">Billing</button>
                 <button class="tab-btn" data-tab="preferences">Preferences</button>
                 <button class="tab-btn" data-tab="feedback">Feedback</button>
             </nav>
@@ -31,7 +29,7 @@
         <div class="settings-panels">
             <!-- Account Tab -->
             <div class="tab-panel active" id="panel-account">
-                <div class="panel-grid cols-3">
+                <div class="panel-grid">
                     <!-- Profile Card -->
                     <div class="compact-card">
                         <div class="card-title">Profile</div>
@@ -49,251 +47,28 @@
                             </div>
                             <div class="profile-details">
                                 <div class="input-row">
-                                    <input type="text" class="input-sm" value="John" placeholder="First">
-                                    <input type="text" class="input-sm" value="Doe" placeholder="Last">
+                                    <input type="text" class="input-sm" data-setting="firstName" placeholder="First name">
+                                    <input type="text" class="input-sm" data-setting="lastName" placeholder="Last name">
                                 </div>
-                                <input type="text" class="input-sm" value="@johndoe_trades" placeholder="Display name">
+                                <input type="text" class="input-sm" data-setting="displayName" placeholder="Display name">
                             </div>
                         </div>
                         <div class="form-row">
                             <label>Location</label>
-                            <input type="text" class="input-sm" value="New York, USA">
+                            <input type="text" class="input-sm" data-setting="location" placeholder="Location">
                         </div>
                         <div class="form-row">
                             <label>Timezone</label>
-                            <select class="select-sm">
-                                <option selected>Eastern (EST)</option>
+                            <select class="select-sm" data-setting="timezone">
+                                <option>Eastern (EST)</option>
                                 <option>Pacific (PST)</option>
                                 <option>GMT</option>
                                 <option>CET</option>
+                                <option selected>Africa/Johannesburg</option>
                             </select>
                         </div>
                     </div>
 
-                    <!-- Account Info Card -->
-                    <div class="compact-card">
-                        <div class="card-title">Account Info</div>
-                        <div class="info-item">
-                            <span class="info-label">Email</span>
-                            <span class="info-value">john.doe@example.com</span>
-                            <span class="status-badge success">Verified</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Member Since</span>
-                            <span class="info-value">January 2024</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Account Type</span>
-                            <span class="info-value">Pro Trader</span>
-                            <span class="status-badge pro">PRO</span>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Account ID</span>
-                            <span class="info-value mono">#TB-2024-78542</span>
-                        </div>
-                    </div>
-
-                    <!-- Verification Status Card -->
-                    <div class="compact-card">
-                        <div class="card-title">Verification</div>
-                        <div class="verify-item">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
-                                <path d="M22 4L12 14.01l-3-3" />
-                            </svg>
-                            <span>Email verified</span>
-                        </div>
-                        <div class="verify-item">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <path d="M22 11.08V12a10 10 0 11-5.93-9.14" />
-                                <path d="M22 4L12 14.01l-3-3" />
-                            </svg>
-                            <span>Phone verified</span>
-                        </div>
-                        <div class="verify-item pending">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <circle cx="12" cy="12" r="10" />
-                                <path d="M12 6v6l4 2" />
-                            </svg>
-                            <span>ID verification</span>
-                            <button class="btn-link">Verify</button>
-                        </div>
-                        <div class="verify-item pending">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <circle cx="12" cy="12" r="10" />
-                                <path d="M12 6v6l4 2" />
-                            </svg>
-                            <span>Address verification</span>
-                            <button class="btn-link">Verify</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Integrations Tab -->
-            <div class="tab-panel" id="panel-integrations">
-                <div class="panel-grid cols-3">
-                    <!-- cTrader Connection -->
-                    <div class="compact-card">
-                        <div class="card-title">Connect cTrader</div>
-                        <p style="font-size: 0.85rem; color: #94a3b8; margin-bottom: 1rem;">Link your cTrader account
-                            to sync trading data and view analytics.</p>
-                        <div id="settings-ctrader-disconnected">
-                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-                                <button class="btn-sm primary" id="settings-connect-demo">Connect Demo</button>
-                                <button class="btn-sm" id="settings-connect-live">Connect Live</button>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Sync Settings -->
-                    <div class="compact-card">
-                        <div class="card-title">Sync Settings</div>
-                        <div class="toggle-compact">
-                            <span>Auto-sync trades</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-                        </div>
-                        <div class="toggle-compact">
-                            <span>Sync on login</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-                        </div>
-                        <div class="toggle-compact">
-                            <span>Real-time updates</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-                        </div>
-                    </div>
-
-                    <!-- Linked Accounts Section -->
-                    <div class="compact-card span-3">
-                        <div class="card-title">
-                            Linked Trading Accounts
-                            <span class="account-count" id="linked-account-count">0</span>
-                        </div>
-                        <div id="linked-accounts-empty" class="linked-accounts-empty">
-                            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="1.5" opacity="0.3">
-                                <path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71" />
-                                <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71" />
-                            </svg>
-                            <p>No trading accounts linked yet</p>
-                            <p class="hint">Connect a cTrader account above to get started</p>
-                        </div>
-                        <div id="linked-accounts-list" class="linked-accounts-list" style="display: none;">
-                            <!-- Accounts will be dynamically inserted here -->
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Account Details Modal -->
-                <div class="account-modal-overlay" id="account-modal" style="display: none;">
-                    <div class="account-modal">
-                        <div class="modal-header">
-                            <h3>Account Details</h3>
-                            <button class="modal-close" id="close-account-modal">&times;</button>
-                        </div>
-                        <div class="modal-body" id="account-modal-body">
-                            <!-- Account details will be inserted here -->
-                        </div>
-                        <div class="modal-footer">
-                            <button class="btn-sm" id="modal-close-btn">Close</button>
-                            <button class="btn-sm danger" id="modal-unlink-btn">Unlink Account</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Security Tab -->
-            <div class="tab-panel" id="panel-security">
-                <div class="panel-grid cols-3">
-                    <!-- Password & Login -->
-                    <div class="compact-card">
-                        <div class="card-title">Password & Login</div>
-                        <div class="info-item">
-                            <span class="info-label">Password</span>
-                            <span class="info-value">••••••••••••</span>
-                            <button class="btn-sm">Change</button>
-                        </div>
-                        <div class="info-item">
-                            <span class="info-label">Last changed</span>
-                            <span class="info-value">3 months ago</span>
-                        </div>
-                        <div class="divider"></div>
-                        <div class="toggle-compact">
-                            <span>Require password on trades</span>
-                            <label class="switch"><input type="checkbox"><span class="slider"></span></label>
-                        </div>
-                        <div class="toggle-compact">
-                            <span>Auto-logout after 30 min</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
-                        </div>
-                    </div>
-
-                    <!-- Two-Factor Auth -->
-                    <div class="compact-card">
-                        <div class="card-title">Two-Factor Auth</div>
-                        <div class="security-option">
-                            <div class="security-icon enabled">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2">
-                                    <rect x="3" y="11" width="18" height="11" rx="2" />
-                                    <path d="M7 11V7a5 5 0 0110 0v4" />
-                                </svg>
-                            </div>
-                            <div class="security-text">
-                                <strong>Authenticator App</strong>
-                                <span class="status-badge success">Enabled</span>
-                            </div>
-                            <button class="btn-sm">Manage</button>
-                        </div>
-                        <div class="security-option">
-                            <div class="security-icon">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2">
-                                    <path
-                                        d="M22 16.92v3a2 2 0 01-2.18 2 19.79 19.79 0 01-8.63-3.07 19.5 19.5 0 01-6-6 19.79 19.79 0 01-3.07-8.67A2 2 0 014.11 2h3a2 2 0 012 1.72c.127.96.361 1.903.7 2.81a2 2 0 01-.45 2.11L8.09 9.91a16 16 0 006 6l1.27-1.27a2 2 0 012.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0122 16.92z" />
-                                </svg>
-                            </div>
-                            <div class="security-text">
-                                <strong>SMS Backup</strong>
-                                <span class="status-badge">Disabled</span>
-                            </div>
-                            <button class="btn-sm primary">Setup</button>
-                        </div>
-                    </div>
-
-                    <!-- Active Sessions -->
-                    <div class="compact-card">
-                        <div class="card-title">Active Sessions</div>
-                        <div class="session-row current">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <rect x="2" y="3" width="20" height="14" rx="2" />
-                                <path d="M8 21h8M12 17v4" />
-                            </svg>
-                            <div class="session-info">
-                                <strong>Chrome • Windows</strong>
-                                <span>Current session</span>
-                            </div>
-                            <span class="status-badge success">Active</span>
-                        </div>
-                        <div class="session-row">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                stroke-width="2">
-                                <rect x="5" y="2" width="14" height="20" rx="2" />
-                                <path d="M12 18h.01" />
-                            </svg>
-                            <div class="session-info">
-                                <strong>Safari • iPhone</strong>
-                                <span>2 hours ago</span>
-                            </div>
-                            <button class="btn-sm danger">Revoke</button>
-                        </div>
-                        <button class="btn-link danger" style="margin-top: 8px;">Sign out all other sessions</button>
-                    </div>
                 </div>
             </div>
 
@@ -381,7 +156,7 @@
                         <div class="card-title">Trading Defaults</div>
                         <div class="form-row">
                             <label>Primary Market</label>
-                            <select class="select-sm">
+                            <select class="select-sm" data-setting="primaryMarket">
                                 <option selected>Forex</option>
                                 <option>Stocks</option>
                                 <option>Crypto</option>
@@ -390,7 +165,7 @@
                         </div>
                         <div class="form-row">
                             <label>Default Timeframe</label>
-                            <select class="select-sm">
+                            <select class="select-sm" data-setting="defaultTimeframe">
                                 <option>1m</option>
                                 <option>5m</option>
                                 <option>15m</option>
@@ -402,7 +177,7 @@
                         <div class="form-row">
                             <label>Risk per Trade</label>
                             <div class="input-suffix-wrap">
-                                <input type="number" class="input-sm" value="1" step="0.1">
+                                <input type="number" class="input-sm" data-setting="riskPerTrade" value="1" step="0.1">
                                 <span>%</span>
                             </div>
                         </div>
@@ -413,19 +188,19 @@
                         <div class="card-title">Chart Analysis</div>
                         <div class="toggle-compact">
                             <span>Auto-detect swings</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="autoDetectSwings" checked><span class="slider"></span></label>
                         </div>
                         <div class="toggle-compact">
                             <span>Show CHoCH/BOS</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="showChochBos" checked><span class="slider"></span></label>
                         </div>
                         <div class="toggle-compact">
                             <span>Liquidity zones</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="showLiquidityZones" checked><span class="slider"></span></label>
                         </div>
                         <div class="toggle-compact">
                             <span>Order blocks</span>
-                            <label class="switch"><input type="checkbox"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="showOrderBlocks"><span class="slider"></span></label>
                         </div>
                     </div>
 
@@ -434,19 +209,19 @@
                         <div class="card-title">Notifications</div>
                         <div class="toggle-compact">
                             <span>Price alerts</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="priceAlerts" checked><span class="slider"></span></label>
                         </div>
                         <div class="toggle-compact">
                             <span>Structure breaks</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="structureBreaks" checked><span class="slider"></span></label>
                         </div>
                         <div class="toggle-compact">
                             <span>Risk warnings</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="riskWarnings" checked><span class="slider"></span></label>
                         </div>
                         <div class="toggle-compact">
                             <span>Daily reminder</span>
-                            <label class="switch"><input type="checkbox"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="dailyReminder"><span class="slider"></span></label>
                         </div>
                     </div>
 
@@ -473,11 +248,11 @@
                         </div>
                         <div class="toggle-compact">
                             <span>Compact mode</span>
-                            <label class="switch"><input type="checkbox"><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="compactMode"><span class="slider"></span></label>
                         </div>
                         <div class="toggle-compact">
                             <span>Show tooltips</span>
-                            <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+                            <label class="switch"><input type="checkbox" data-setting="showTooltips" checked><span class="slider"></span></label>
                         </div>
                     </div>
                 </div>
@@ -494,10 +269,8 @@
                                 <label>Category</label>
                                 <select class="select-sm">
                                     <option>Chart Analysis</option>
-                                    <option>Trading Journal</option>
                                     <option>Alerts & Notifications</option>
                                     <option>User Interface</option>
-                                    <option>Integrations</option>
                                     <option>Other</option>
                                 </select>
                             </div>
@@ -560,7 +333,7 @@
             <span class="toast-message">Changes saved successfully</span>
         </div>
     </div>
-    <script src="../../js/fragments/settings.js?v=2.0"></script>
+    <script src="../../js/fragments/settings.js?v=3.0"></script>
 </body>
 
 </html>

@@ -36,6 +36,7 @@
 
 .ap-engine-select {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     margin-bottom: 20px;
@@ -49,11 +50,29 @@
     color: var(--ap-text-secondary);
     font-size: 12px;
     font-weight: 500;
-    cursor: pointer;
+    cursor: default;
     display: inline-flex;
     align-items: center;
     gap: 6px;
     transition: all 0.2s;
+}
+
+.ap-data-status {
+    font-size: 10px;
+    line-height: 1.4;
+    color: var(--ap-text-muted);
+}
+
+.ap-data-status.ready {
+    color: var(--ap-bullish);
+}
+
+.ap-data-status.error {
+    color: var(--ap-bearish);
+}
+
+.ap-data-status.stale {
+    color: var(--ap-warning);
 }
 
 .ap-engine-dropdown:hover {
@@ -591,6 +610,13 @@
     box-shadow: 0 0 10px rgba(239, 68, 68, 0.6);
 }
 
+.ap-mtf-dot.neutral .ap-mtf-indicator,
+.ap-mtf-dot.unknown .ap-mtf-indicator,
+.ap-mtf-dot.error .ap-mtf-indicator {
+    background: rgba(148, 163, 184, 0.35);
+    box-shadow: none;
+}
+
 .ap-mtf-label {
     font-size: 10px;
     font-weight: 600;
@@ -781,6 +807,11 @@
     color: white;
 }
 
+.qs-badge.neutral {
+    background: rgba(148, 163, 184, 0.2);
+    color: var(--ap-neutral);
+}
+
 .qs-label {
     font-size: 11px;
     color: var(--ap-text-muted);
@@ -827,6 +858,16 @@
 .qs-state.ranging {
     background: rgba(234, 179, 8, 0.15);
     color: var(--ap-warning);
+}
+
+.qs-state.neutral,
+.qs-state.transitional,
+.qs-state.reversal,
+.qs-state.breakout,
+.qs-state.pullback,
+.qs-state.exhaustion {
+    background: rgba(148, 163, 184, 0.15);
+    color: var(--ap-neutral);
 }
 
 /* Protected Levels */
@@ -939,192 +980,6 @@
 }
 
 /* ============================================
-   SESSION CONTEXT IN HEADER
-   ============================================ */
-.ap-session-context {
-    width: 100%;
-    padding: 16px 0 8px;
-    margin-top: 12px;
-    border-top: 1px solid var(--ap-border);
-}
-
-.ap-session-current {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    margin-bottom: 12px;
-}
-
-.ap-session-name {
-    font-size: 14px;
-    font-weight: 700;
-    color: var(--ap-text-primary);
-}
-
-.ap-session-name.inactive {
-    color: var(--ap-text-muted);
-}
-
-.ap-session-name.asia {
-    color: #f87171;
-}
-
-.ap-session-name.london {
-    color: #60a5fa;
-}
-
-.ap-session-name.new_york {
-    color: #4ade80;
-}
-
-.ap-session-name.overlap {
-    color: #a78bfa;
-}
-
-.ap-session-status {
-    font-size: 10px;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    color: var(--ap-text-muted);
-}
-
-.ap-session-status.active {
-    color: var(--ap-bullish);
-}
-
-.ap-session-status.killzone {
-    color: #ef4444;
-    font-weight: 600;
-}
-
-.ap-session-status.overlap {
-    color: #a78bfa;
-    font-weight: 600;
-}
-
-/* Session Timeline in Header */
-.ap-session-timeline {
-    position: relative;
-    margin-bottom: 12px;
-    padding: 4px 0;
-}
-
-.ap-timeline-bar {
-    display: flex;
-    height: 22px;
-    background: rgba(255, 255, 255, 0.05);
-    border-radius: 6px;
-    overflow: hidden;
-    border: 1px solid var(--ap-border);
-}
-
-.ap-timeline-session {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 9px;
-    font-weight: 600;
-    color: var(--ap-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-    transition: all 0.3s ease;
-    border-right: 1px solid var(--ap-border);
-}
-
-.ap-timeline-session:last-child {
-    border-right: none;
-}
-
-.ap-timeline-session.asia {
-    background: rgba(248, 113, 113, 0.1);
-}
-
-.ap-timeline-session.london {
-    background: rgba(96, 165, 250, 0.1);
-}
-
-.ap-timeline-session.new-york {
-    background: rgba(74, 222, 128, 0.1);
-}
-
-.ap-timeline-session.active {
-    font-weight: 700;
-}
-
-.ap-timeline-session.asia.active {
-    background: rgba(248, 113, 113, 0.25);
-    color: #f87171;
-}
-
-.ap-timeline-session.london.active {
-    background: rgba(96, 165, 250, 0.25);
-    color: #60a5fa;
-}
-
-.ap-timeline-session.new-york.active {
-    background: rgba(74, 222, 128, 0.25);
-    color: #4ade80;
-}
-
-.ap-timeline-label {
-    font-size: inherit;
-}
-
-.ap-timeline-marker {
-    position: absolute;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    width: 3px;
-    height: 26px;
-    background: #ffffff;
-    border-radius: 2px;
-    box-shadow: 0 0 6px rgba(255, 255, 255, 0.5);
-    transition: left 1s ease;
-    left: 50%;
-}
-
-/* Countdown in Header */
-.ap-session-countdown {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    background: rgba(255, 255, 255, 0.03);
-    border-radius: 8px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
-}
-
-.ap-countdown-item {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    flex: 1;
-}
-
-.ap-countdown-label {
-    font-size: 9px;
-    color: var(--ap-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.3px;
-}
-
-.ap-countdown-value {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--ap-text-primary);
-}
-
-/* Session Note */
-.ap-session-note {
-    font-size: 10px;
-    color: var(--ap-text-muted);
-    text-align: center;
-    font-style: italic;
-}
-
-/* ============================================
    RESPONSIVE DESIGN
    ============================================ */
 
@@ -1166,12 +1021,38 @@
     }
 }
 
+/* At tablet and phone widths, keep the chart full-width and expose analysis as a drawer. */
+@media (max-width: 1100px) {
+    .ap-panel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        z-index: 1200;
+        width: min(360px, calc(100vw - 24px));
+        max-width: min(360px, calc(100vw - 24px));
+        min-width: 0;
+        height: 100dvh;
+        transform: translateX(105%);
+        transition: transform 0.25s ease;
+        box-shadow: -16px 0 40px rgba(0, 0, 0, 0.35);
+    }
+
+    .ap-panel.is-mobile-open {
+        transform: translateX(0);
+    }
+
+    .ap-tab-content {
+        overscroll-behavior: contain;
+    }
+}
+
 /* Smaller panels */
 @media (max-width: 400px) {
     .ap-panel {
-        width: 260px;
-        max-width: 260px;
-        min-width: 220px;
+        width: calc(100vw - 16px);
+        max-width: calc(100vw - 16px);
+        min-width: 0;
     }
 
     .ap-tab-btn {
@@ -1233,21 +1114,6 @@
         font-size: 24px;
     }
 
-    .ap-session-name {
-        font-size: 12px;
-    }
-
-    .ap-timeline-bar {
-        height: 20px;
-    }
-
-    .ap-timeline-session {
-        font-size: 8px;
-    }
-
-    .ap-countdown-value {
-        font-size: 10px;
-    }
 }
 
 /* Tab responsiveness */

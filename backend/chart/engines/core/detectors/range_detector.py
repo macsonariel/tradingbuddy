@@ -8,12 +8,7 @@ from typing import List, Optional
 
 from backend.chart.engines.core.schemas.candle import Candle
 from backend.chart.engines.core.schemas.range import PriceRange
-
-
-def generate_id(prefix: str) -> str:
-    import time
-    import random
-    return f"{prefix}_{int(time.time() * 1000) % 1000000}_{random.randint(100, 999)}"
+from backend.chart.engines.core.schemas.swing import SwingPoint
 
 
 class RangeDetector:
@@ -37,57 +32,101 @@ class RangeDetector:
         self,
         candles: List[Candle],
         timeframe: str,
+        swings: Optional[List[SwingPoint]] = None,
         lookback: int = 50
     ) -> List[PriceRange]:
-        """Detect consolidation ranges with strength scoring."""
-        if len(candles) < lookback:
-            lookback = len(candles)
+        """Detect a range from repeated swing boundaries.
+
+        Candle extrema alone cannot prove a range: the latest close is almost
+        always inside its own lookback high/low. A structural range therefore
+        requires at least two clustered swing highs and two clustered swing
+        lows, without both boundaries progressing directionally.
+        """
+        if not candles or not swings:
+            return []
+
+        lookback = min(lookback, len(candles))
+        # A structural touch is sparse by definition. Allow up to twice the
+        # candle lookback so two high/low cycles are not discarded at the
+        # boundary of the window.
+        start_index = max(0, len(candles) - lookback * 2)
+        recent_swings = sorted(
+            (
+                swing for swing in swings
+                if swing.valid and swing.index >= start_index
+            ),
+            key=lambda swing: swing.index,
+        )
+        highs = [swing for swing in recent_swings if swing.kind == "high"][-3:]
+        lows = [swing for swing in recent_swings if swing.kind == "low"][-3:]
+
+        if len(highs) < self.min_touches or len(lows) < self.min_touches:
+            return []
+
+        candidate_high = max(swing.price for swing in highs)
+        candidate_low = min(swing.price for swing in lows)
+        width = candidate_high - candidate_low
+        if width <= 0:
+            return []
+
+        midpoint = (candidate_high + candidate_low) / 2
+        cluster_tolerance = max(
+            midpoint * self.touch_tolerance_pct,
+            width * 0.12,
+        )
+
+        high_spread = max(swing.price for swing in highs) - min(swing.price for swing in highs)
+        low_spread = max(swing.price for swing in lows) - min(swing.price for swing in lows)
+        if high_spread > cluster_tolerance or low_spread > cluster_tolerance:
+            return []
+
+        # Reject orderly HH+HL or LH+LL progression. Those are trends, not
+        # consolidations, even if all values fit inside a wide candle box.
+        if len(highs) >= 2 and len(lows) >= 2:
+            high_delta = highs[-1].price - highs[-2].price
+            low_delta = lows[-1].price - lows[-2].price
+            if (
+                high_delta > cluster_tolerance and low_delta > cluster_tolerance
+            ) or (
+                high_delta < -cluster_tolerance and low_delta < -cluster_tolerance
+            ):
+                return []
         
         ranges: List[PriceRange] = []
-        recent = candles[-lookback:]
-        
-        # Find potential range bounds
-        high = max(c.high for c in recent)
-        low = min(c.low for c in recent)
-        
-        # Count touches
-        high_touches = self._count_touches(recent, high, "high")
-        low_touches = self._count_touches(recent, low, "low")
-        
-        if high_touches >= self.min_touches and low_touches >= self.min_touches:
-            # Check if still active (not broken)
-            last_candle = candles[-1]
-            active = low <= last_candle.close <= high
-            
-            equilibrium = (high + low) / 2
-            
-            # Calculate duration and total touches
-            duration_candles = len(recent)
-            boundary_touches = high_touches + low_touches
-            
-            # Calculate strength
-            strength = self._calculate_strength(
-                duration_candles=duration_candles,
-                boundary_touches=boundary_touches,
-                is_active=active,
-                total_candles=len(candles)
-            )
-            
-            ranges.append(PriceRange(
-                id=generate_id("rng"),
-                high=high,
-                low=low,
-                equilibrium=equilibrium,
-                premium_zone=equilibrium + (high - equilibrium) * 0.5,
-                discount_zone=equilibrium - (equilibrium - low) * 0.5,
-                start_timestamp=recent[0].timestamp,
-                start_index=len(candles) - lookback,
-                active=active,
-                timeframe=timeframe,
-                duration_candles=duration_candles,
-                boundary_touches=boundary_touches,
-                strength=strength
-            ))
+        range_start_index = min(swing.index for swing in [*highs, *lows])
+        range_start_index = max(0, min(range_start_index, len(candles) - 1))
+        last_candle = candles[-1]
+        breakout_buffer = cluster_tolerance * 0.25
+        active = (
+            candidate_low - breakout_buffer
+            <= last_candle.close
+            <= candidate_high + breakout_buffer
+        )
+        equilibrium = midpoint
+        duration_candles = len(candles) - range_start_index
+        boundary_touches = len(highs) + len(lows)
+        strength = self._calculate_strength(
+            duration_candles=duration_candles,
+            boundary_touches=boundary_touches,
+            is_active=active,
+            total_candles=len(candles),
+        )
+
+        ranges.append(PriceRange(
+            id=f"rng_{timeframe}_{range_start_index}_{candles[-1].index}",
+            high=candidate_high,
+            low=candidate_low,
+            equilibrium=equilibrium,
+            premium_zone=equilibrium + (candidate_high - equilibrium) * 0.5,
+            discount_zone=equilibrium - (equilibrium - candidate_low) * 0.5,
+            start_timestamp=candles[range_start_index].timestamp,
+            start_index=range_start_index,
+            active=active,
+            timeframe=timeframe,
+            duration_candles=duration_candles,
+            boundary_touches=boundary_touches,
+            strength=strength,
+        ))
         
         return ranges
     
@@ -143,16 +182,19 @@ class RangeDetector:
         return touches
 
 
-def detect_ranges(candles: List[Candle], timeframe: str) -> List[PriceRange]:
+def detect_ranges(
+    candles: List[Candle],
+    timeframe: str,
+    swings: Optional[List[SwingPoint]] = None,
+) -> List[PriceRange]:
     """Functional API for range detection."""
     detector = RangeDetector()
-    return detector.detect(candles, timeframe)
+    return detector.detect(candles, timeframe, swings=swings)
 
 
 # =============================================================================
 # Range Position Detection (Premium/Discount/Equilibrium)
 # =============================================================================
-from backend.chart.engines.core.schemas.swing import SwingPoint
 from backend.chart.engines.core.schemas.range_position import RangePosition
 
 
@@ -160,7 +202,9 @@ def detect_range_position(
     current_price: float,
     external_high: Optional['SwingPoint'] = None,
     external_low: Optional['SwingPoint'] = None,
-    swings: Optional[List['SwingPoint']] = None
+    swings: Optional[List['SwingPoint']] = None,
+    range_high: Optional[float] = None,
+    range_low: Optional[float] = None,
 ) -> RangePosition:
     """Detect current price position within the external range.
     
@@ -173,8 +217,10 @@ def detect_range_position(
     Returns:
         RangePosition with zone classification
     """
-    # Get high price
-    if external_high:
+    # Prefer the active detected range, then structural swing boundaries.
+    if range_high is not None:
+        high_price = range_high
+    elif external_high:
         high_price = external_high.price
     elif swings:
         highs = [s for s in swings if s.kind == 'high']
@@ -183,7 +229,9 @@ def detect_range_position(
         high_price = 0.0
     
     # Get low price
-    if external_low:
+    if range_low is not None:
+        low_price = range_low
+    elif external_low:
         low_price = external_low.price
     elif swings:
         lows = [s for s in swings if s.kind == 'low']

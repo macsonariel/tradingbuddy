@@ -7,22 +7,21 @@
     <title>Advanced Trading Chart - TradingView Style</title>
     <!-- Global Theme Variables (must be first) -->
     <link rel="stylesheet" href="../../css/theme.css">
-    <link rel="stylesheet" href="../../css/dashboard/fragments/market-chart.css">
+    <link rel="stylesheet" href="../../css/dashboard/fragments/market-chart.css?v=3.1">
     <link rel="stylesheet" href="../../css/dashboard/fragments/market-analysis-panel.css">
     <link rel="stylesheet" href="../../css/dashboard/market-analysis.css">
-    <link rel="stylesheet" href="../../css/analysis-panel/analysis-panel-v2.css">
     <link rel="stylesheet" href="../../css/dashboard/fragments/indicators.css">
     <link rel="stylesheet" href="../../css/dashboard/fragments/indicator-settings.css">
     <link rel="stylesheet" href="../../css/chart/chart-context-menu.css">
-    <link rel="stylesheet" href="../../css/chart/chart-interval-bar.css">
-    <!-- Chart narrator CSS loaded from dashboard.html -->
+    <link rel="stylesheet" href="../../css/chart/chart-interval-bar.css?v=3.1">
+    <link rel="stylesheet" href="../../css/chart/drawing-toolbar.css?v=1.1">
+    <link rel="stylesheet" href="../../css/dashboard/ui-polish.css?v=1.3">
+    <!-- Chart narrator CSS loaded from the dashboard index -->
     <!-- D3.js CDN -->
     <script src="https://d3js.org/d3.v7.min.js"></script>
-    <script src="../../js/chart/trendline-patterns.js" defer></script>
     <script src="../../js/chart/zone-visibility.js" defer></script>
-    <script src="../../js/chart/chart-context-menu.js" defer></script>
+    <script src="../../js/chart/chart-context-menu.js?v=2.1" defer></script>
     <script src="../../js/chart/chart-interval-bar.js?v=2" defer></script>
-    <script src="../../js/dashboard/market-analysis.js" defer></script>
 </head>
 
 <body>
@@ -189,71 +188,150 @@
                     <div class="active-indicators-chips" id="activeIndicatorsChips" style="display: none;"></div>
                 </div>
 
-                <!-- Spacer to push drawing tools to the right -->
+                <!-- Drawing toolbar UI; chart behavior is intentionally wired in a later pass. -->
+                <nav class="drawing-toolbar" id="drawingToolbar" aria-label="Drawing tools" data-ui-only="true">
+                    <div class="drawing-tool-menu">
+                        <button class="drawing-tool-trigger" id="drawingShapesToggle" type="button"
+                            aria-label="Shapes" aria-haspopup="menu" aria-controls="drawingShapesMenu"
+                            aria-expanded="false">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" aria-hidden="true">
+                                <path d="M4 19 19 4" />
+                                <rect x="4" y="5" width="7" height="7" rx="1" />
+                            </svg>
+                            <span class="drawing-trigger-label">Shapes</span>
+                            <svg class="drawing-trigger-chevron" viewBox="0 0 12 12" fill="none"
+                                stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                                <path d="m3 4.5 3 3 3-3" />
+                            </svg>
+                        </button>
+                        <div class="drawing-menu" id="drawingShapesMenu" role="menu" hidden>
+                            <span class="drawing-menu-label">Lines</span>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="trend-line">
+                                <span class="drawing-item-icon">╱</span><span>Trend line</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="horizontal-line">
+                                <span class="drawing-item-icon">━</span><span>Horizontal line</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="vertical-line">
+                                <span class="drawing-item-icon">┃</span><span>Vertical line</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="ray">
+                                <span class="drawing-item-icon">↗</span><span>Ray</span>
+                            </button>
+                            <span class="drawing-menu-label">Shapes</span>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="rectangle">
+                                <span class="drawing-item-icon">□</span><span>Rectangle</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="ellipse">
+                                <span class="drawing-item-icon">○</span><span>Ellipse</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="arrow">
+                                <span class="drawing-item-icon">→</span><span>Arrow</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="drawing-tool-menu">
+                        <button class="drawing-tool-trigger drawing-text-trigger" id="drawingTextToggle" type="button"
+                            aria-label="Text and annotation tools" aria-haspopup="menu" aria-controls="drawingTextMenu"
+                            aria-expanded="false">T</button>
+                        <div class="drawing-menu" id="drawingTextMenu" role="menu" hidden>
+                            <span class="drawing-menu-label">Text &amp; annotations</span>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="text">
+                                <span class="drawing-item-icon">T</span><span>Text</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="comment">
+                                <span class="drawing-item-icon">•••</span><span>Comment</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="callout">
+                                <span class="drawing-item-icon">▰</span><span>Callout</span>
+                            </button>
+                            <button class="drawing-menu-item" type="button" role="menuitemradio"
+                                aria-checked="false" data-drawing-tool="price-note">
+                                <span class="drawing-item-icon">$</span><span>Price note</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="drawing-tool-menu">
+                        <button class="drawing-tool-trigger" id="drawingsManagerToggle" type="button"
+                            aria-label="Drawings manager" aria-haspopup="dialog" aria-controls="drawingsManagerMenu"
+                            aria-expanded="false">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M4 6h16M4 12h16M4 18h10" />
+                                <circle cx="18" cy="18" r="3" />
+                            </svg>
+                            <span class="drawing-count" id="drawingCount">0</span>
+                        </button>
+                        <div class="drawing-menu drawing-manager-menu" id="drawingsManagerMenu" role="dialog"
+                            aria-modal="false" aria-labelledby="drawingsManagerTitle" hidden>
+                            <div class="drawing-manager-header">
+                                <div class="drawing-manager-heading">
+                                    <strong class="drawing-manager-title" id="drawingsManagerTitle">Drawings</strong>
+                                    <span class="drawing-manager-subtitle">Manage chart annotations</span>
+                                </div>
+                                <span class="drawing-count" aria-hidden="true">0</span>
+                            </div>
+                            <div class="drawing-manager-actions">
+                                <button class="drawing-manager-action" id="drawingShowAll" type="button" disabled>Show all</button>
+                                <button class="drawing-manager-action" id="drawingHideAll" type="button" disabled>Hide all</button>
+                                <button class="drawing-manager-action danger" id="drawingDeleteAll" type="button" disabled>Delete all</button>
+                            </div>
+                            <div class="drawing-manager-empty" id="drawingsEmptyState">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"
+                                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M4 6h16M4 12h16M4 18h10" />
+                                    <path d="m17 16 3 3m0-3-3 3" />
+                                </svg>
+                                <strong>No drawings yet</strong>
+                                <span>Each drawing will appear here with visibility and individual delete controls.</span>
+                            </div>
+                            <ul class="drawing-manager-list" id="drawingsList" hidden></ul>
+                            <template id="drawingManagerItemTemplate">
+                                <li class="drawing-manager-row">
+                                    <button class="drawing-row-button visibility" type="button"
+                                        aria-label="Toggle drawing visibility">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                            aria-hidden="true">
+                                            <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                                            <circle cx="12" cy="12" r="2.5" />
+                                        </svg>
+                                    </button>
+                                    <span class="drawing-row-copy">
+                                        <strong class="drawing-row-name">Drawing</strong>
+                                        <span class="drawing-row-meta">Type · timeframe</span>
+                                    </span>
+                                    <button class="drawing-row-button delete" type="button" aria-label="Delete drawing">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5" />
+                                        </svg>
+                                    </button>
+                                </li>
+                            </template>
+                        </div>
+                    </div>
+                </nav>
+
+                <!-- Spacer to push chart utilities to the right -->
                 <div class="header-controls-spacer"></div>
-
-                <!-- Drawing Tools (visual only; current JS does not use these yet) -->
-                <div class="control-group drawing-tools">
-                    <button class="tool-btn" id="cursorTool" data-tool="cursor" title="Cursor (Esc)">
-                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                            <path d="M3 3l14 7-6 1-1 6z" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" id="lineTool" data-tool="line" title="Trend Line (L)">
-                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
-                            <line x1="2" y1="18" x2="18" y2="2" stroke-width="2" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" id="horizontalTool" data-tool="horizontal" title="Horizontal Line (H)">
-                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
-                            <line x1="2" y1="10" x2="18" y2="10" stroke-width="2" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" id="verticalTool" data-tool="vertical" title="Vertical Line (V)">
-                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
-                            <line x1="10" y1="2" x2="10" y2="18" stroke-width="2" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" id="rectangleTool" data-tool="rectangle" title="Rectangle (R)">
-                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
-                            <rect x="3" y="3" width="14" height="10" stroke-width="2" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" id="fibTool" data-tool="fibonacci" title="Fibonacci (F)">
-                        <svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" fill="none">
-                            <line x1="2" y1="2" x2="18" y2="18" stroke-width="2" />
-                            <line x1="2" y1="6" x2="18" y2="6" stroke-width="1" opacity="0.5" />
-                            <line x1="2" y1="10" x2="18" y2="10" stroke-width="1" opacity="0.5" />
-                            <line x1="2" y1="14" x2="18" y2="14" stroke-width="1" opacity="0.5" />
-                        </svg>
-                    </button>
-                    <button class="tool-btn" id="clearDrawings" title="Clear All Drawings">
-                        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                            <path d="M3 3l14 14M17 3L3 17" stroke="currentColor" stroke-width="2" />
-                        </svg>
-                    </button>
-                </div>
-
-                <!-- Zoom Controls (visual only; current JS handles its own zoom) -->
-                <div class="control-group zoom-controls">
-                    <button class="icon-btn" id="zoomInBtn" title="Zoom In (+)">➕</button>
-                    <button class="icon-btn" id="zoomOutBtn" title="Zoom Out (-)">➖</button>
-                    <button class="icon-btn" id="resetZoomBtn" title="Reset Zoom (R)">🔄</button>
-                </div>
-
-                <!-- Animation Orchestrator Controls -->
-                <div class="control-group">
-                    <button class="icon-btn" id="orchestratorPlayBtn"
-                        title="Render Structure (Phases → Swings → Events → Key Levels)">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                            <polygon points="5,3 19,12 5,21" />
-                        </svg>
-                    </button>
-                </div>
 
                 <!-- Drawing Layers Toggle -->
                 <div class="control-group">
-                    <button class="icon-btn dropdown-toggle" id="layersToggle" title="Toggle Drawing Layers">
+                    <button class="icon-btn dropdown-toggle" id="layersToggle" type="button"
+                        aria-label="Chart layers" title="Chart layers">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2">
                             <polygon points="12 2 2 7 12 12 22 7 12 2" />
@@ -308,97 +386,9 @@
                                 <span>Liquidity Pools</span>
                             </label>
                             <label class="layer-toggle">
-                                <input type="checkbox" id="layer-core-sessions">
-                                <span class="layer-icon">🕐</span>
-                                <span>Sessions</span>
-                            </label>
-                        </div>
-
-                        <div class="layers-divider"></div>
-
-                        <!-- Candlestick Patterns (Price Action) -->
-                        <div class="layers-section">
-                            <div class="layers-header">🕯️ Candlestick Patterns</div>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-single">
-                                <span class="layer-icon">●</span>
-                                <span>Single Candle</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-twocandle">
-                                <span class="layer-icon">◐◑</span>
-                                <span>Two-Candle</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-threecandle">
-                                <span class="layer-icon">◐◑◐</span>
-                                <span>Three-Candle</span>
-                            </label>
-                        </div>
-
-                        <div class="layers-divider"></div>
-
-                        <!-- Chart Structures (Price Action) -->
-                        <div class="layers-section">
-                            <div class="layers-header">📈 Chart Structures</div>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-trendlines">
-                                <span class="layer-icon">╱</span>
-                                <span>Trendlines</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-channels">
-                                <span class="layer-icon">▱</span>
-                                <span>Channels</span>
-                            </label>
-                        </div>
-
-                        <div class="layers-divider"></div>
-
-                        <!-- Reversal Patterns (Price Action) -->
-                        <div class="layers-section">
-                            <div class="layers-header">🔄 Reversal Patterns</div>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-double">
-                                <span class="layer-icon">∩∪</span>
-                                <span>Double Top/Bottom</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-triple">
-                                <span class="layer-icon">∩∩∪</span>
-                                <span>Triple Top/Bottom</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-head_shoulders">
-                                <span class="layer-icon">◠◡◠</span>
-                                <span>Head & Shoulders</span>
-                            </label>
-                        </div>
-
-                        <div class="layers-divider"></div>
-
-                        <!-- Continuation Patterns (Price Action) -->
-                        <div class="layers-section">
-                            <div class="layers-header">📐 Continuation Patterns</div>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-flags">
-                                <span class="layer-icon">⚑</span>
-                                <span>Flags</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-pennants">
-                                <span class="layer-icon">▷</span>
-                                <span>Pennants</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-triangles">
-                                <span class="layer-icon">△</span>
-                                <span>Triangles</span>
-                            </label>
-                            <label class="layer-toggle">
-                                <input type="checkbox" id="layer-pa-rectangle">
-                                <span class="layer-icon">▭</span>
-                                <span>Rectangle/Range</span>
+                                <input type="checkbox" id="layer-core-moves">
+                                <span class="layer-icon">↗</span>
+                                <span>Market Moves</span>
                             </label>
                         </div>
 
@@ -414,172 +404,38 @@
                 </div>
 
 
-                <!-- Phase Config Toggle -->
+                <!-- Theme Toggle -->
                 <div class="control-group">
-                    <button class="icon-btn" id="phaseConfigToggle" title="Phase Tuning">⚙️</button>
-                </div>
-
-
-
-                <!-- Theme Toggle (visual only for now) -->
-                <div class="control-group">
-                    <button class="icon-btn" id="themeToggle" title="Toggle Theme">🌓</button>
-                </div>
-
-                <!-- More Actions (visual only for now) -->
-                <div class="control-group">
-                    <button class="icon-btn dropdown-toggle" id="moreActions" title="More Actions">⋮</button>
-                    <div class="dropdown-menu" id="actionsMenu">
-                        <button class="dropdown-item" id="exportPNG">📸 Export as PNG</button>
-                        <button class="dropdown-item" id="exportSVG">🖼️ Export as SVG</button>
-                        <button class="dropdown-item" id="exportCSV">📊 Export as CSV</button>
-                        <button class="dropdown-item" id="screenshotMode">📷 Screenshot Mode</button>
-                        <hr>
-                        <button class="dropdown-item" id="replayMode">⏮️ Replay Mode</button>
-                        <button class="dropdown-item" id="alertsPanel">🔔 Manage Alerts</button>
-                    </div>
-                </div>
-
-                <!-- Nav Right Controls (copied from dashboard.html) -->
-                <div class="nav-right-chart" style="margin-left: auto; display: flex; align-items: center; gap: 1rem;">
-                    <button class="nav-icon-btn" aria-label="Notifications">
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2">
-                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                    <button class="icon-btn" id="themeToggle" type="button" aria-label="Toggle theme"
+                        title="Toggle theme">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" />
                         </svg>
-                        <span class="notification-badge">3</span>
                     </button>
+                </div>
+
+                <!-- Profile and settings shortcut -->
+                <div class="nav-right-chart" style="margin-left: auto; display: flex; align-items: center; gap: 1rem;">
                     <div class="profile-dropdown">
-                        <div class="profile-icon" id="profileToggleChart">
+                        <button class="profile-icon" id="profileToggleChart" type="button"
+                            aria-label="Open profile menu" aria-haspopup="menu" aria-expanded="false">
                             <div class="profile-avatar">U</div>
-                        </div>
-                        <div class="dropdown-menu" id="profileDropdownChart">
-                            <a href="#" class="dropdown-item">
+                        </button>
+                        <div class="dropdown-menu" id="profileDropdownChart" role="menu">
+                            <button type="button" class="dropdown-item" id="openSettingsFromChart" role="menuitem">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                                     stroke-width="2">
                                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
                                     <circle cx="12" cy="7" r="4" />
                                 </svg>
-                                <span>Profile</span>
-                            </a>
-                            <a href="#" class="dropdown-item">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2">
-                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                                </svg>
-                                <span>Settings</span>
-                            </a>
-                            <div class="dropdown-divider"></div>
-                            <a href="#" class="dropdown-item">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                                    stroke-width="2">
-                                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                                    <polyline points="16 17 21 12 16 7" />
-                                    <line x1="21" y1="12" x2="9" y2="12" />
-                                </svg>
-                                <span>Logout</span>
-                            </a>
+                                <span>Profile &amp; Settings</span>
+                            </button>
                         </div>
                     </div>
                 </div>
             </div>
         </header>
-
-        <!-- Phase Analyzer Config Toolbar -->
-        <div id="phaseConfigToolbar" class="phase-config-toolbar" style="display: none;">
-            <div class="config-toolbar-header">
-                <h4>📊 Phase Detection Settings</h4>
-                <button class="close-btn" id="closePhaseConfig">×</button>
-            </div>
-            <div id="configToolbarContent" class="config-toolbar-content">
-                <!-- Simple Preset Selector -->
-                <div class="preset-section">
-                    <label class="preset-label">Analysis Style</label>
-                    <div class="preset-buttons">
-                        <button class="preset-btn" data-preset="conservative" title="Fewer signals, higher confidence">
-                            🛡️ Conservative
-                        </button>
-                        <button class="preset-btn active" data-preset="balanced" title="Balanced approach">
-                            ⚖️ Balanced
-                        </button>
-                        <button class="preset-btn" data-preset="aggressive" title="More signals, faster detection">
-                            ⚡ Aggressive
-                        </button>
-                    </div>
-                    <div class="preset-description" id="presetDescription">
-                        Balanced detection with moderate sensitivity
-                    </div>
-                </div>
-
-                <!-- Advanced Settings (Collapsed) -->
-                <details class="advanced-settings">
-                    <summary>Advanced Settings</summary>
-                    <div class="advanced-content">
-                        <div class="config-row">
-                            <label title="Number of events to analyze">Lookback Window
-                                <input type="number" id="cfg_lookback_window" min="3" max="50" value="15">
-                            </label>
-                            <label title="Number of swings to analyze">Swing Lookback
-                                <input type="number" id="cfg_swing_lookback_window" min="5" max="100" value="20">
-                            </label>
-                        </div>
-                        <div class="config-row">
-                            <label title="Minimum events to determine phase">Min Events
-                                <input type="number" id="cfg_min_events_for_primary" min="1" max="10" value="3">
-                            </label>
-                            <label title="Confidence threshold for phase detection">Confidence
-                                <input type="number" id="cfg_confidence_threshold" min="0.1" max="1" step="0.05"
-                                    value="0.55">
-                            </label>
-                        </div>
-                        <div class="config-row">
-                            <label title="Bullish BOS ratio for uptrend">Uptrend BOS Ratio
-                                <input type="number" id="cfg_uptrend_bos_ratio" min="0.3" max="0.9" step="0.05"
-                                    value="0.55">
-                            </label>
-                            <label title="Bearish BOS ratio for downtrend">Downtrend BOS Ratio
-                                <input type="number" id="cfg_downtrend_bos_ratio" min="0.3" max="0.9" step="0.05"
-                                    value="0.55">
-                            </label>
-                        </div>
-                        <div class="config-row">
-                            <label class="checkbox-label" title="Use volume confirmation">
-                                <input type="checkbox" id="cfg_use_volume_confirmation" checked> Volume Confirm
-                            </label>
-                            <label class="checkbox-label" title="Use momentum confirmation">
-                                <input type="checkbox" id="cfg_use_momentum_confirmation" checked> Momentum Confirm
-                            </label>
-                        </div>
-                        <!-- Hidden fields with defaults -->
-                        <input type="hidden" id="cfg_ranging_choch_threshold" value="0.45">
-                        <input type="hidden" id="cfg_pre_trend_bos_count" value="3">
-                        <input type="hidden" id="cfg_swing_uptrend_ratio" value="0.60">
-                        <input type="hidden" id="cfg_swing_downtrend_ratio" value="0.60">
-                        <input type="hidden" id="cfg_pre_trend_min_ratio" value="0.50">
-                        <input type="hidden" id="cfg_strong_impulse_threshold" value="2.5">
-                        <input type="hidden" id="cfg_volume_spike_threshold" value="2.0">
-                        <input type="hidden" id="cfg_enable_immediate_volume_trigger" value="false">
-                        <input type="hidden" id="cfg_fast_transition_from_ranging" value="true">
-                        <input type="hidden" id="cfg_ranging_exit_window" value="4">
-                        <input type="hidden" id="cfg_ranging_exit_bos_threshold" value="2">
-                        <input type="hidden" id="cfg_use_recency_weighting" value="true">
-                        <input type="hidden" id="cfg_recency_weight_factor" value="2.0">
-                        <input type="hidden" id="cfg_recency_half_window" value="3">
-                        <input type="hidden" id="cfg_use_neutral_transition" value="true">
-                        <input type="hidden" id="cfg_neutral_decision_events" value="3">
-                        <input type="hidden" id="cfg_neutral_confirmation_bos" value="2">
-                        <input type="hidden" id="cfg_neutral_to_range_choch" value="2">
-                        <input type="hidden" id="cfg_range_breakout_to_neutral" value="true">
-                    </div>
-                </details>
-
-                <div class="config-actions">
-                    <button id="applyConfigBtn" class="config-btn apply">Apply & Refresh</button>
-                    <button id="resetConfigBtn" class="config-btn reset">Reset Defaults</button>
-                </div>
-            </div>
-        </div>
 
         <!-- Main Chart Area -->
         <div class="chart-wrapper">
@@ -598,12 +454,6 @@
                 <!-- Chart Canvas -->
                 <div id="chartCanvas" class="chart-canvas">
                     <svg id="candlestickChart"></svg>
-
-                    <!-- Floating Tool Buttons (Bottom Right) -->
-                    <div class="chart-floating-tools">
-                        <button class="chart-tool-fab" id="riskCalcTrigger" title="Risk Calculator">📊</button>
-                        <button class="chart-tool-fab" id="checklistTrigger" title="Trade Checklist">✅</button>
-                    </div>
 
                     <!-- Reset Chart Button (Bottom Center) -->
                     <button id="resetChartBtn" class="chart-reset-btn" title="Reset chart to default view">
@@ -731,21 +581,21 @@
                 <!-- Bias Badge -->
                 <div class="qs-item">
                     <span class="qs-label">Bias</span>
-                    <span class="qs-badge bearish" id="qsBiasBadge">BEARISH ↓</span>
+                    <span class="qs-badge neutral" id="qsBiasBadge">LOADING</span>
                 </div>
                 <div class="qs-divider"></div>
 
                 <!-- Structure State -->
                 <div class="qs-item">
                     <span class="qs-label">State</span>
-                    <span class="qs-state trending" id="qsState">Trending</span>
+                    <span class="qs-state neutral" id="qsState">—</span>
                 </div>
                 <div class="qs-divider"></div>
 
                 <!-- Price Zone -->
                 <div class="qs-item">
                     <span class="qs-label">Zone</span>
-                    <span class="qs-value" id="qsZoneLabel">Equilibrium</span>
+                    <span class="qs-value" id="qsZoneLabel">—</span>
                 </div>
                 <div class="qs-divider"></div>
 
@@ -960,31 +810,21 @@
         <!-- Render modules intentionally removed. Renders handled server-side or disabled. -->
         <!-- Legacy indicators-api.js removed - use engine APIs instead -->
 
-        <!-- Legacy render modules removed (structure-client.js, structure-orchestrator.js) -->
-
         <!-- Core Engine (raw structure visualization) -->
-        <link rel="stylesheet" href="/backend/chart/engines/core/frontend/core-engine.css?v=1.0">
-        <script src="/backend/chart/engines/core/frontend/core-engine-api.js?v=1.0"></script>
-        <script src="/backend/chart/engines/core/frontend/drawing-zones.js?v=1.0"></script>
-        <script src="/backend/chart/engines/core/frontend/core-engine.js?v=1.2"></script>
+        <link rel="stylesheet" href="/css/engines/core/core-engine.css?v=1.0">
+        <script src="/js/engines/core/core-engine-api.js?v=1.0"></script>
+        <script src="/js/engines/core/drawing-zones.js?v=1.0"></script>
+        <script src="/js/engines/core/core-engine.js?v=1.3"></script>
 
-        <!-- Price Action Engine -->
-        <link rel="stylesheet" href="/backend/chart/engines/price_action/frontend/price-action.css?v=1.0">
-        <script src="/backend/chart/engines/price_action/frontend/price-action-api.js?v=1.0"></script>
-        <script src="/backend/chart/engines/price_action/frontend/price-action-engine.js?v=1.0"></script>
-        <script src="/backend/chart/engines/price_action/frontend/single-candle-patterns.js?v=1.0"></script>
-        <script src="/backend/chart/engines/price_action/frontend/two-candle-patterns.js?v=1.0"></script>
-        <script src="/backend/chart/engines/price_action/frontend/three-candle-patterns.js?v=1.0"></script>
-        <script src="/backend/chart/engines/price_action/frontend/trendlines.js?v=1.3"></script>
-        <script src="/backend/chart/engines/price_action/frontend/chart-patterns.js?v=1.0"></script>
-
-        <!-- Market Narrator script loaded from dashboard.html, not here -->
+        <!-- Market Narrator script loaded from the dashboard index, not here -->
 
         <!-- Main chart script with new modular architecture (ES6 module) -->
         <!-- Drawing Manager - centralized chart overlay management -->
         <script src="/js/chart/drawing-manager.js"></script>
         <script src="/js/chart/drawings/sr-zones.js"></script>
-        <script type="module" src="/js/fragments/market-chart.js?v=1.2.0"></script>
+        <script src="/js/chart/drawing-toolbar.js?v=1.0"></script>
+        <script src="/js/chart/profile-menu.js?v=1.2"></script>
+        <script type="module" src="/js/fragments/market-chart.js?v=1.2.5"></script>
 
         <!-- Indicators Manager & Popup -->
         <script src="../../js/indicators/indicator-manager.js"></script>

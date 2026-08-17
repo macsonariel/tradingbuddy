@@ -100,7 +100,9 @@ class RecentEvent:
     @classmethod
     def from_sweep(cls, sweep) -> 'RecentEvent':
         """Create event from a liquidity sweep."""
-        direction = "bullish" if sweep.direction == "up" else "bearish"
+        # Sweeping below lows takes sell-side liquidity and is bullish;
+        # sweeping above highs takes buy-side liquidity and is bearish.
+        direction = "bullish" if sweep.direction == "down" else "bearish"
         
         # Handle both PA LiquiditySweep (timestamp) and Core LiquiditySweep (sweep_timestamp)
         ts = getattr(sweep, 'sweep_timestamp', None) or getattr(sweep, 'timestamp', 0)

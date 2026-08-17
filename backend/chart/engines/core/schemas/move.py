@@ -51,6 +51,8 @@ class Move:
     # Boundaries
     start_index: int = 0
     end_index: Optional[int] = None  # None = ongoing
+    start_timestamp: int = 0
+    end_timestamp: Optional[int] = None
     
     # Relationships
     previous_move_id: Optional[str] = None

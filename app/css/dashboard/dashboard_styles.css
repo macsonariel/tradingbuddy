@@ -66,8 +66,6 @@ body {
     border-top: 1px solid var(--border-color);
 }
 
-
-
 /* Main Wrapper - uses main-content-wrapper from user_sidebar_styles.css instead */
 /* Legacy style kept for reference */
 .main-wrapper {
@@ -171,88 +169,6 @@ body {
     padding: 0;
     max-width: none;
 }
-
-/* Empty State */
-.empty-state-container {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: calc(100vh - 120px);
-    padding: 2rem;
-}
-
-.empty-state-card {
-    background: var(--bg-card);
-    border: 1px solid var(--border-color);
-    border-radius: 1.25rem;
-    padding: 3rem;
-    text-align: center;
-    max-width: 500px;
-    width: 100%;
-    box-shadow: var(--shadow-md);
-    transition: all 0.3s ease;
-}
-
-.empty-state-card:hover {
-    box-shadow: var(--shadow-lg);
-    transform: translateY(-4px);
-}
-
-.empty-state-image {
-    margin-bottom: 2rem;
-    display: flex;
-    justify-content: center;
-}
-
-.empty-state-image img {
-    width: 100%;
-    max-width: 300px;
-    height: auto;
-    border-radius: 0.75rem;
-    opacity: 0.9;
-}
-
-.empty-state-title {
-    font-size: 1.75rem;
-    font-weight: 700;
-    margin-bottom: 1rem;
-    color: var(--text-primary);
-}
-
-.empty-state-description {
-    font-size: 1.0625rem;
-    color: var(--text-secondary);
-    margin-bottom: 2rem;
-    line-height: 1.7;
-}
-
-.create-analyzer-btn {
-    background: var(--gradient-primary);
-    color: white;
-    border: none;
-    padding: 1rem 2.5rem;
-    border-radius: 0.75rem;
-    font-size: 1.125rem;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-    box-shadow: var(--shadow-md);
-    width: 100%;
-    max-width: 300px;
-    margin: 0 auto;
-    display: block;
-}
-
-.create-analyzer-btn:hover {
-    transform: translateY(-2px) scale(1.02);
-    box-shadow: var(--shadow-lg), var(--shadow-glow);
-}
-
-.create-analyzer-btn:active {
-    transform: translateY(0) scale(1);
-}
-
-/* Legacy chart-preview, feature-cards, chart-breakdown, and chart-label sections removed */
 
 /* Responsive Design */
 @media (max-width: 1024px) {

@@ -2,7 +2,7 @@
  * Dashboard Layout Styles
  * 
  * Core layout styles for the dashboard.
- * Migrated from dashboard.html inline styles.
+ * Migrated from dashboard index inline styles.
  */
 
 /* Reset html and body to fill viewport without overflow */
@@ -47,20 +47,15 @@ body {
     flex-direction: column !important;
 }
 
-/* Route-specific overflow handling - Enable scrolling for specific routes */
-#main-content[data-route="learning-hub"],
-#main-content[data-route="concepts"],
-#main-content[data-route="journal"],
+/* Settings scrolls independently from the fixed chart layout. */
 #main-content[data-route="settings"] {
     overflow-y: auto !important;
     overflow-x: hidden !important;
     -webkit-overflow-scrolling: touch;
 }
 
-/* Ensure home and chart routes maintain their layout */
-#main-content[data-route="home"],
-#main-content[data-route="new-analysis"],
-#main-content[data-route="live-chart"] {
+/* Home keeps the chart constrained to the viewport. */
+#main-content[data-route="home"] {
     overflow: hidden !important;
 }
 

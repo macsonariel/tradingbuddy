@@ -18,7 +18,6 @@ backend/
 │   ├── chart_data.py       # Chart data endpoints
 │   ├── core_api.py         # Core analysis endpoints
 │   └── narrative_api.py    # Narrative generation endpoints
-├── auth/                   # Firebase authentication
 └── README.md
 ```
 
@@ -60,7 +59,6 @@ All Python files are organized in the `backend/` directory:
 - `main.py` - FastAPI app entry point
 - `chart/chart_data_fetcher.py` - Real-time market data fetching
 - `api/` - API route handlers
-
 
 
 

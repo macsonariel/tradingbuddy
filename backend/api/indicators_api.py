@@ -332,4 +332,3 @@ async def get_indicators_summary(
 
 
 # Export for registration in main.py
-print("Indicators API router loaded successfully")

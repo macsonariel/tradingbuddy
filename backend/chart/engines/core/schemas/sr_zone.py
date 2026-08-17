@@ -1,8 +1,6 @@
 """S/R Zone - Support/Resistance zone models.
 
-Neutral terminology for Core engine.
-Price Action engine interprets as "Classic S/R".
-SMC engine could interpret as "Demand/Supply Zones".
+Neutral terminology for the Core Engine.
 """
 from dataclasses import dataclass, field
 from typing import List, Optional

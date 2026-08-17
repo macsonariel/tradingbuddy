@@ -1,4 +1,4 @@
-"""Direction Analysis Schema - HTF direction and swing pattern classification.
+"""Direction analysis schema with explicit swing-source provenance.
 
 Contains the result of direction detection from alternating swings.
 """
@@ -13,16 +13,16 @@ if TYPE_CHECKING:
 class PatternSwing:
     """A swing point with its HH/HL/LH/LL label."""
     index: int
-    timestamp: str
+    timestamp: int
     price: float
     kind: str  # "high" or "low"
-    label: str  # "H", "HH", "LH", "L", "HL", "LL"
+    label: str  # "H", "HH", "EH", "LH", "L", "HL", "EL", "LL"
     degree: str = "internal"  # "external" or "internal"
 
 
 @dataclass
 class DirectionAnalysis:
-    """HTF direction analysis from swing pattern.
+    """Direction analysis from an alternating swing pattern.
     
     Computed from 4 alternating swings (H-L-H-L pattern).
     """
@@ -47,6 +47,14 @@ class DirectionAnalysis:
     # Counts
     total_swings_analyzed: int = 0
     external_swings_count: int = 0
+
+    # Provenance. A direction is only HTF-derived when matched external swings
+    # from a higher timeframe were actually sufficient for the calculation.
+    source: str = "unavailable"
+    source_timeframe: str = ""
+    swing_degree: str = "none"
+    fallback_used: bool = False
+    quality: str = "insufficient"
     
     def to_dict(self) -> dict:
         """Convert to dictionary for API responses."""
@@ -70,5 +78,10 @@ class DirectionAnalysis:
                 } for s in self.pattern_swings
             ],
             "total_swings_analyzed": self.total_swings_analyzed,
-            "external_swings_count": self.external_swings_count
+            "external_swings_count": self.external_swings_count,
+            "source": self.source,
+            "source_timeframe": self.source_timeframe,
+            "swing_degree": self.swing_degree,
+            "fallback_used": self.fallback_used,
+            "quality": self.quality,
         }

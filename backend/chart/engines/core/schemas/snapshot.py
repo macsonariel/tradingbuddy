@@ -11,6 +11,7 @@ from .range import PriceRange, ProtectedLevel
 from .direction import DirectionAnalysis
 from .range_position import RangePosition
 from .sr_zone import SRZone, SRAnalysis
+from .regime import MarketRegime
 
 if TYPE_CHECKING:
     from .events import RecentEvent
@@ -60,6 +61,10 @@ class MarketSnapshot:
     
     # Current bias
     bias: str = "neutral"       # "bullish", "bearish", "neutral"
+
+    # Canonical interpretation. All public direction/bias/state/phase/confidence
+    # values are derived from this object.
+    regime: Optional[MarketRegime] = None
     
     # NEW: Direction analysis from alternating swings
     direction_analysis: Optional[DirectionAnalysis] = None
@@ -82,7 +87,8 @@ class MarketSnapshot:
     # Market analysis - consolidated Q1-Q9 answers
     analysis: Optional[Any] = None  # MarketAnalysis
     
-    # Interpreter result - state/bias/phase/confidence
+    # Backward-compatible serialized view of ``regime``. This is not a second
+    # interpretation authority.
     interpretation: Optional[Dict[str, Any]] = None
     
     @property
@@ -157,5 +163,4 @@ class MarketSnapshot:
         if self.active_move:
             return self.active_move.direction
         return "neutral"
-
 

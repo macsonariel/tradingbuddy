@@ -24,8 +24,12 @@ from backend.chart.engines.core.detectors.htf_swing_classifier import (
 )
 from backend.chart.rendering import detect_drawing_zones
 from backend.chart.engines.core.trackers import collect_recent_events
-from backend.chart.engines.core.analyzers import analyze_actionable, analyze_market
-from backend.chart.engines.core.core_interpreter import CoreInterpreter
+from backend.chart.engines.core.analyzers import (
+    analyze_actionable,
+    analyze_market,
+    analyze_regime,
+    regime_interpretation,
+)
 
 
 class Pipeline:
@@ -43,13 +47,9 @@ class Pipeline:
     6. FVGs (no dependencies)
     7. Ranges (no dependencies)
     8. Recent Events (depends on structure, sweeps, fvgs)
-    9. Actionable Context (depends on all levels + bias)
-    10. Interpreter (processes snapshot for state/bias/phase)
+    9. Canonical Regime (single interpretation of detected facts)
+    10. Actionable Context and presentation analysis (consume regime)
     """
-    
-    def __init__(self):
-        """Initialize pipeline with interpreter."""
-        self.interpreter = CoreInterpreter()
     
     def _get_lookback_for_timeframe(self, timeframe: str) -> int:
         """Get appropriate lookback for timeframe.
@@ -116,12 +116,16 @@ class Pipeline:
         htf = get_htf_for_timeframe(timeframe)
         if htf_swings and htf:
             swings = classify_swings_from_htf(swings, htf_swings, htf, ltf_timeframe=timeframe)
-            print(f"[Pipeline] HTF classification complete: {sum(1 for s in swings if s.degree == 'external')} external swings")
         
         # Stage 2: Structure (depends on swings) - detects BOS, CHoCH, moves
         swings, structure_breaks, character_changes, moves = detect_structure_events(
             candles, swings, timeframe
         )
+        for move in moves:
+            if 0 <= move.start_index < len(candles):
+                move.start_timestamp = candles[move.start_index].timestamp
+            if move.end_index is not None and 0 <= move.end_index < len(candles):
+                move.end_timestamp = candles[move.end_index].timestamp
         
         
         # Stage 3: Levels (depends on swings, structure)
@@ -148,7 +152,7 @@ class Pipeline:
         fvgs = detect_fvgs(candles, timeframe)
         
         # Stage 7: Ranges (no dependencies)
-        ranges = detect_ranges(candles, timeframe)
+        ranges = detect_ranges(candles, timeframe, swings=swings)
         
         # Stage 7b: S/R Zones (depends on swings)
         sr_analysis = detect_sr_zones(swings, candles, timeframe)
@@ -161,27 +165,44 @@ class Pipeline:
             highs = [s for s in external_swings if s.kind == "high"]
             lows = [s for s in external_swings if s.kind == "low"]
             if highs:
-                external_high = max(highs, key=lambda s: s.price)
+                external_high = max(highs, key=lambda s: s.index)
             if lows:
-                external_low = min(lows, key=lambda s: s.price)
+                external_low = max(lows, key=lambda s: s.index)
         
         # Stage 7c: Drawing Zones (depends on external swings)
         drawing_zones = detect_drawing_zones(swings, candles)
-        print(f"[Pipeline] Drawing zones created: {len(drawing_zones)}")
         
-        # Determine bias from recent structure
-        bias = self._determine_bias(structure_breaks, character_changes)
-        
-        # NEW Stage 8a: Direction Analysis (from alternating swings)
-        direction_analysis = detect_direction(swings, count=4)
+        # Stage 8a: Direction Analysis (from alternating structural swings).
+        # External swings are authoritative only when they form a complete
+        # pattern. Otherwise the result explicitly falls back to all swings.
+        direction_analysis = select_direction_analysis(
+            swings=swings,
+            external_swings=external_swings,
+            timeframe=timeframe,
+            htf_timeframe=htf if htf_swings else None,
+        )
+        direction_swings = (
+            external_swings
+            if direction_analysis.swing_degree == "external"
+            else swings
+        )
         
         # NEW Stage 8b: Range Position (premium/discount/equilibrium)
-        range_position = detect_range_position(
-            current_price=current_price,
-            external_high=external_high,
-            external_low=external_low,
-            swings=swings
-        )
+        active_ranges = [price_range for price_range in ranges if price_range.active]
+        if active_ranges:
+            active_range = max(active_ranges, key=lambda price_range: price_range.start_index)
+            range_position = detect_range_position(
+                current_price=current_price,
+                range_high=active_range.high,
+                range_low=active_range.low,
+            )
+        else:
+            range_position = detect_range_position(
+                current_price=current_price,
+                external_high=external_high,
+                external_low=external_low,
+                swings=direction_swings,
+            )
         
         # Stage 8: Collect recent events ("What just happened?")
         recent_events = collect_recent_events(
@@ -193,18 +214,7 @@ class Pipeline:
             current_index=current_index
         )
         
-        # Stage 9: Actionable context ("What matters now?")
-        actionable = analyze_actionable(
-            current_price=current_price,
-            bias=bias,
-            structure_breaks=structure_breaks,
-            character_changes=character_changes,
-            protected_levels=protected_levels,
-            fair_value_gaps=fvgs,
-            liquidity_pools=liquidity_pools
-        )
-        
-        # Build snapshot first (needed for Stage 10)
+        # Build the fact snapshot before interpretation.
         snapshot = MarketSnapshot(
             symbol=symbol,
             timeframe=timeframe,
@@ -222,51 +232,70 @@ class Pipeline:
             recent_sweeps=sweeps,
             fair_value_gaps=fvgs,
             moves=moves,                              # Market moves
-            bias=bias,
+            bias="neutral",
             direction_analysis=direction_analysis,
             range_position=range_position,
             sr_analysis=sr_analysis,
             drawing_zones=drawing_zones,              # Drawing zones
             recent_events=recent_events,
-            actionable=actionable
         )
-        
-        # Stage 10: Market analysis (Q1-Q9 answers)
+
+        # Stage 9: one canonical interpretation of the completed Core facts.
+        regime = analyze_regime(snapshot)
+        snapshot.regime = regime
+        snapshot.bias = regime.bias
+        snapshot.interpretation = regime_interpretation(snapshot, regime)
+
+        # Stage 10: consumers of the canonical regime.
+        snapshot.actionable = analyze_actionable(
+            current_price=current_price,
+            bias=regime.bias,
+            structure_breaks=structure_breaks,
+            character_changes=character_changes,
+            protected_levels=protected_levels,
+            fair_value_gaps=fvgs,
+            liquidity_pools=liquidity_pools,
+        )
         analysis = analyze_market(snapshot)
         snapshot.analysis = analysis
-        
-        # Stage 11: Interpreter (state/bias/phase from events)
-        # Reset interpreter for fresh analysis
-        self.interpreter.reset()
-        interpretation = self.interpreter.process_snapshot(snapshot)
-        snapshot.interpretation = interpretation
-        
+
         return snapshot
-    
-    def _determine_bias(
-        self,
-        structure_breaks: List[StructureBreak],
-        character_changes: List[CharacterChange]
-    ) -> str:
-        """Determine market bias from structure events."""
-        # Character changes take precedence (reversals)
-        if character_changes:
-            latest_cc = character_changes[-1]
-            return "bullish" if latest_cc.direction == "up" else "bearish"
-        
-        # Otherwise use structure breaks
-        if structure_breaks:
-            # Count recent breaks
-            recent = structure_breaks[-5:]  # Last 5
-            bullish = sum(1 for sb in recent if sb.direction == "up")
-            bearish = sum(1 for sb in recent if sb.direction == "down")
-            
-            if bullish > bearish:
-                return "bullish"
-            elif bearish > bullish:
-                return "bearish"
-        
-        return "neutral"
+
+
+def select_direction_analysis(
+    swings: List[SwingPoint],
+    external_swings: List[SwingPoint],
+    timeframe: str,
+    htf_timeframe: Optional[str] = None,
+):
+    """Select a complete structural direction and record its provenance."""
+    if external_swings:
+        external_result = detect_direction(external_swings, count=4)
+        if len(external_result.pattern_swings) >= 4:
+            external_result.source = (
+                "htf_matched_external" if htf_timeframe else "structural_external"
+            )
+            external_result.source_timeframe = htf_timeframe or timeframe
+            external_result.swing_degree = "external"
+            external_result.fallback_used = False
+            external_result.quality = (
+                "high" if external_result.direction != "neutral" else "mixed"
+            )
+            return external_result
+
+    result = detect_direction(swings, count=4)
+    result.source = "all_structural_swings"
+    result.source_timeframe = timeframe
+    result.swing_degree = "mixed"
+    result.fallback_used = bool(external_swings)
+    result.quality = (
+        "medium"
+        if len(result.pattern_swings) >= 4 and result.direction != "neutral"
+        else "mixed"
+        if len(result.pattern_swings) >= 4
+        else "insufficient"
+    )
+    return result
 
 
 def run_pipeline(
@@ -290,4 +319,4 @@ def run_pipeline(
     return pipeline.run(candles, symbol, timeframe, htf_swings)
 
 
-__all__ = ["Pipeline", "run_pipeline"]
+__all__ = ["Pipeline", "run_pipeline", "select_direction_analysis"]

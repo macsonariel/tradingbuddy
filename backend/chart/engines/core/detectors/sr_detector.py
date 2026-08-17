@@ -2,7 +2,7 @@
 
 CONTRACT:
 - FACT DETECTION ONLY
-- NO interpretation (Price Action engine adds that)
+- NO interpretation
 
 Algorithm:
 1. Collect swing highs → potential resistance points

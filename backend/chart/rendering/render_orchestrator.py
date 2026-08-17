@@ -488,6 +488,13 @@ class RenderOrchestrator:
         filtered_fvgs = self.filter_fvgs(snapshot.fair_value_gaps) if should_filter else snapshot.fair_value_gaps
         filtered_levels = self.filter_protected_levels(snapshot.protected_levels) if should_filter else snapshot.protected_levels
         filtered_pools = self.filter_liquidity_pools(snapshot.liquidity_pools) if should_filter else snapshot.liquidity_pools
+        filtered_moves = snapshot.moves
+        if should_filter:
+            filtered_moves = [
+                move for move in snapshot.moves
+                if move.start_index <= zone.end_index
+                and (move.end_index is None or move.end_index >= zone.start_index)
+            ]
         
         return {
             "active_zone": zone.to_dict() if zone else None,
@@ -500,6 +507,7 @@ class RenderOrchestrator:
             "fair_value_gaps": [asdict(f) for f in filtered_fvgs],
             "protected_levels": [asdict(l) for l in filtered_levels],
             "liquidity_pools": [asdict(p) for p in filtered_pools],
+            "moves": [asdict(move) for move in filtered_moves],
             # Include metadata
             "current_price": snapshot.current_price,
             "symbol": snapshot.symbol,
@@ -695,4 +703,3 @@ def render_for_zone(snapshot, zone_index: int = 0) -> Dict[str, Any]:
     
     orchestrator.set_active_zone(zone_index)
     return orchestrator.filter_snapshot(snapshot)
-
